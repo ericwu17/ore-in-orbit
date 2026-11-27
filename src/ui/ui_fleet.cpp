@@ -77,7 +77,11 @@ void DrawFleetStrip(World& world) {
     }
     if (fleet.get_ships().size() > 1) {
         ImGui::SameLine();
-        ImGui::TextColored(theme::kTextDim, "[ ] switch ships");
+        theme::KeyCap(KeyName(Action::PreviousShip));
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        theme::KeyCap(KeyName(Action::NextShip));
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::TextColored(theme::kTextDim, "switch ships");
     }
     // A ship's tab shows that ship's grid: off the star map, too.
     if (show) {
