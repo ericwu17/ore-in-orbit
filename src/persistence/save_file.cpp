@@ -361,7 +361,7 @@ struct SaveAccess {
 
     // A delivery or tech no longer known is left out, and what was delivered
     // of an item no longer known with it.
-    static Progress load_progress_of(const Json& j) {
+    static Progress load_progress_of(const Json& j, std::uint64_t fallback_seed) {
         Progress progress;
         progress.points_ = static_cast<int>(load_int(j.at("points"), 0, 1'000'000'000));
         const std::vector<Tech>& techs = all_techs();
@@ -393,7 +393,9 @@ struct SaveAccess {
                     throw LoadError(std::string(item_id(*weapon)) + " found twice");
             }
         // Saved with the seed since deliveries were made up per game; before
-        // then, the one table every game had.
+        // then, the one table every game had, and the standing orders after
+        // it are made up from `fallback_seed` (the game's own).
+        progress.seed_ = fallback_seed;
         if (const auto seed = j.find("delivery_seed"); seed != j.end()) {
             if (!seed->is_number_unsigned())
                 throw LoadError("expected the delivery seed, not " + seed->dump());
@@ -425,19 +427,16 @@ struct SaveAccess {
                             [&](const ItemStack& w) { return progress.delivered(d, w.kind) >= w.count; }))
                 throw LoadError("everything " + delivery.name + " wants delivered, but not complete");
         }
-        // Earned all game: saved since endless deliveries; before then, at
-        // least what's to spend and what the techs bought cost, and what the
-        // deliveries made paid.
-        long long spent = 0;
+        // Earned all game: saved since endless deliveries; before then, what
+        // the deliveries made paid (the only way to earn: currency the debug
+        // menu gave, and techs it granted, don't count).
         long long paid = 0;
-        for (std::size_t t = 0; t < techs.size(); ++t)
-            spent += progress.bought_[t] ? techs[t].cost : 0;
         for (std::size_t d = 0; d < progress.deliveries_.size(); ++d)
             paid += progress.complete_[d] ? progress.deliveries_[d].points : 0;
         if (const auto earned = j.find("earned"); earned != j.end())
             progress.earned_ = load_int(*earned, 0, 1'000'000'000'000'000);
         else
-            progress.earned_ = std::max(static_cast<long long>(progress.points_) + spent, paid);
+            progress.earned_ = paid;
         // An endless chain with nothing left to make (an older save's, its
         // table done) gets its next.
         progress.extend_endless();
@@ -803,12 +802,29 @@ struct SaveAccess {
         return j;
     }
 
+    // A number particular to `map` (from its sectors' names and places): a
+    // game's own seed, for what a save from before seeds were saved lacks.
+    static std::uint64_t map_fingerprint(const StarMap& map) {
+        std::uint64_t h = 0xCBF29CE484222325ull;  // FNV-1a
+        const auto mix = [&](std::string_view bytes) {
+            for (const char c : bytes) {
+                h ^= static_cast<unsigned char>(c);
+                h *= 0x100000001B3ull;
+            }
+        };
+        for (const Sector& s : map.sectors) {
+            mix(s.name);
+            mix(std::to_string(s.x) + "," + std::to_string(s.y) + ";");
+        }
+        return h;
+    }
+
     // `now`: the World's tick, which cargo in flight lands after; ships are
     // in one of `map`'s visited sectors.
     static Fleet load_fleet(const Json& j, Tick now, const StarMap& map) {
         Fleet fleet;
         fleet.next_id = static_cast<int>(load_int(j.at("next_ship_id"), 2, 1'000'000));
-        *fleet.progress = load_progress_of(j.at("progress"));
+        *fleet.progress = load_progress_of(j.at("progress"), map_fingerprint(map));
         for (const Json& s : load_array(j.at("ships"), "ships")) {
             const int id = static_cast<int>(load_int(s.at("id"), 1, fleet.next_id - 1));
             if (fleet.find(id))
@@ -1015,7 +1031,8 @@ SaveHeader load_header(const Json& j) {
     if (format == j.end() || *format != kFormat)
         throw LoadError("not an Ore in Orbit save");
     const Json& version = j.at("version");
-    if (version != kSaveVersion)
+    if (!version.is_number_integer() || version.get<std::int64_t>() < kOldestSaveVersion ||
+        version.get<std::int64_t>() > kSaveVersion)
         throw LoadError("saved by another version of the game (format " + version.dump() + ")");
     SaveHeader header;
     header.name = load_string(j.at("name"), "a name");

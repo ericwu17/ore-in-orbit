@@ -3,6 +3,7 @@
 #include "sim/deliveries.h"
 
 #include "sim/rng.h"
+#include "sim/sector.h"
 
 #include <algorithm>
 #include <cassert>
@@ -31,12 +32,14 @@ struct ChainTheme {
 const std::vector<ChainTheme>& themes() {
     using enum ItemKind;
     // Five chains, one per sector, nearest home first. The nearest, a
-    // shipyard, and the fuel depot keep ordering for good; the rest have
+    // shipyard, and the fuel depot keep ordering for good (the depot
+    // never fuel cells, which the fleet jumps on: a provider fed from the
+    // bridge would hand over its jump fuel); the rest have
     // four orders each, the first of what a new ship can make (plates,
     // gears, circuits, glass; the furthest, the frontier outpost's, steel,
     // so it's out of sight till then), climbing from there.
     static const std::vector<ChainTheme> table = {
-        {"Shipyard", true, {IronPlate, Gear, Steel, StructuralFrame, IridiumPlate}, {},
+        {"Shipyard", true, {IronPlate, Gear, Steel, StructuralFrame, AdvancedCircuit, IridiumPlate}, {},
          {"hull order", "keel contract", "dock requisition"}},
         {"Electronics works", false, {},
          {
@@ -46,7 +49,7 @@ const std::vector<ChainTheme>& themes() {
              {{Processor}, {AdvancedCircuit, Plastic}},
          },
          {"wiring order", "board contract", "component run"}},
-        {"Fuel depot", true, {FuelCell, IronPlate, Steel, Silicon, FocusCrystal}, {},
+        {"Fuel depot", true, {IronPlate, Gear, Steel, Plastic, Silicon, FocusCrystal}, {},
          {"fuel run", "tanker contract", "reactor feed"}},
         {"Observatory", false, {},
          {
@@ -87,6 +90,28 @@ const T& pick(Rng& rng, const std::vector<T>& from) {
     return from[static_cast<std::size_t>(rng.range(0, static_cast<int>(from.size()) - 1))];
 }
 
+// What `count` of `kind` take of each raw resource, by kRawResources index.
+Reserves raw_by_resource(ItemKind kind, double count) {
+    std::array<double, kRawResourceCount> cost{};
+    const auto add = [&](auto& self, ItemKind k, double n) -> void {
+        if (const std::optional<int> r = raw_resource_index(k)) {
+            cost[static_cast<std::size_t>(*r)] += n;
+            return;
+        }
+        const Recipe* recipe = recipe_for(k);
+        if (!recipe)
+            return;
+        const double runs = n / recipe->outputs.front().count;
+        for (const ItemStack& in : recipe->inputs)
+            self(self, in.kind, runs * in.count);
+    };
+    add(add, kind, count);
+    Reserves rounded{};
+    for (std::size_t r = 0; r < cost.size(); ++r)
+        rounded[r] = static_cast<int>(std::ceil(cost[r]));
+    return rounded;
+}
+
 // Goods taking about `raw` raw resources: `main` the most of it (three
 // fifths to three quarters), `side` (if any) the rest, each rounded to a
 // whole five (at least five).
@@ -102,11 +127,32 @@ std::vector<ItemStack> goods(Rng& rng, double raw, ItemKind main, std::optional<
     return wants;
 }
 
+// `wants` cut down (each count by the same share, to a whole five, at least
+// five) so that none of the raw resources it takes is more than
+// kEndlessMaxSectorShare of what a fresh sector holds of it.
+void fit_to_a_sector(std::vector<ItemStack>& wants) {
+    double scale = 1.0;
+    for (std::size_t r = 0; r < static_cast<std::size_t>(kRawResourceCount); ++r) {
+        double need = 0.0;
+        for (const ItemStack& s : wants)
+            need += raw_by_resource(s.kind, s.count)[r];
+        const double most = kEndlessMaxSectorShare * kSectorReserves[r];
+        if (need > most)
+            scale = std::min(scale, most / need);
+    }
+    if (scale >= 1.0)
+        return;
+    for (ItemStack& s : wants)
+        s.count = std::max(5, static_cast<int>(std::floor(s.count * scale / 5.0)) * 5);
+}
+
 Delivery make_delivery(const ChainTheme& theme, Rng& rng, int chain, int step, std::vector<ItemStack> wants) {
     std::string name = item_name(wants.front().kind);
-    name += std::string(" ") + pick(rng, theme.nouns);
-    if (theme.endless)
-        name += " #" + std::to_string(step + 1);
+    if (theme.endless)  // named by its main good, so a standing order keeps its name
+        name += std::string(" ") + theme.nouns[static_cast<std::size_t>(wants.front().kind) % theme.nouns.size()] +
+                " #" + std::to_string(step + 1);
+    else
+        name += std::string(" ") + pick(rng, theme.nouns);
     const int points = delivery_points(wants);
     return {std::move(name), chain, std::move(wants), points};
 }
@@ -126,31 +172,64 @@ Delivery finite_delivery(std::uint64_t seed, int chain, int step) {
     return make_delivery(theme, rng, chain, step, goods(rng, raw, main, side));
 }
 
-// Step `step` of endless chain `chain`, from what `unlocked` says can be
-// made, sized for `earned` points earned so far. Its main good is one of
-// the two most advanced the player can make (highest tier, then most raw
-// resources a piece), and anything else unlocked goes with it.
+// What endless chain `chain` could ask for now (`unlocked`), the most
+// advanced first (highest tier, then most raw resources a piece).
 template <typename Unlocked>
-Delivery endless_delivery(std::uint64_t seed, int chain, int step, long long earned, Unlocked unlocked) {
-    const ChainTheme& theme = themes()[static_cast<std::size_t>(chain)];
-    Rng rng = step_rng(seed, chain, step);
+std::vector<ItemKind> endless_choices(int chain, Unlocked unlocked) {
     std::vector<ItemKind> can;
-    for (const ItemKind k : theme.items)
+    for (const ItemKind k : themes()[static_cast<std::size_t>(chain)].items)
         if (unlocked(k))
             can.push_back(k);
-    assert(!can.empty() && "an endless chain asks for something made from the start");
     std::stable_sort(can.begin(), can.end(), [](ItemKind a, ItemKind b) {
         if (item_tier(a) != item_tier(b))
             return item_tier(a) > item_tier(b);
         return raw_resources_in(a, 1.0) > raw_resources_in(b, 1.0);
     });
-    const std::size_t top = std::min<std::size_t>(2, can.size());
-    const std::size_t m = static_cast<std::size_t>(rng.range(0, static_cast<int>(top) - 1));
-    const ItemKind main = can[m];
-    can.erase(can.begin() + static_cast<std::ptrdiff_t>(m));
-    const std::optional<ItemKind> side = can.empty() ? std::nullopt : std::optional(pick(rng, can));
+    return can;
+}
+
+// How the next order of an endless chain picks its goods.
+enum class Goods {
+    Keep,    // the last order's, if it had any of this chain's (so lines built for it keep working)
+    Change,  // another main good than the last order's, the next down the list
+};
+
+// Step `step` of endless chain `chain`, from what `unlocked` says can be
+// made, sized for `earned` points earned so far; `last` is the chain's
+// order before it (or the one it replaces), if any. With no last order (or
+// one of goods the chain no longer takes), its main good is one of the two
+// most advanced the player can make, and anything else unlocked goes with
+// it.
+template <typename Unlocked>
+Delivery endless_delivery(std::uint64_t seed, int chain, int step, long long earned, Unlocked unlocked,
+                          const Delivery* last, Goods how) {
+    const ChainTheme& theme = themes()[static_cast<std::size_t>(chain)];
+    Rng rng = step_rng(seed, chain, step);
+    std::vector<ItemKind> can = endless_choices(chain, unlocked);
+    assert(!can.empty() && "an endless chain asks for something made from the start");
+    const auto takes = [&](ItemKind k) { return std::find(can.begin(), can.end(), k) != can.end(); };
+    ItemKind main = can.front();
+    std::optional<ItemKind> side;
+    if (last && how == Goods::Keep && takes(last->wants.front().kind)) {
+        main = last->wants.front().kind;
+        if (last->wants.size() > 1 && takes(last->wants[1].kind))
+            side = last->wants[1].kind;
+    } else {
+        std::size_t m = static_cast<std::size_t>(rng.range(0, static_cast<int>(std::min<std::size_t>(2, can.size())) - 1));
+        if (last && how == Goods::Change) {
+            // The next in the list after the last order's main good.
+            const auto at = std::find(can.begin(), can.end(), last->wants.front().kind);
+            m = at == can.end() ? 0 : static_cast<std::size_t>(at - can.begin() + 1) % can.size();
+        }
+        main = can[m];
+        can.erase(can.begin() + static_cast<std::ptrdiff_t>(m));
+        if (!can.empty())
+            side = pick(rng, can);
+    }
     const double raw = endless_target_points(earned) * kRawPerPoint;
-    return make_delivery(theme, rng, chain, step, goods(rng, raw, main, side));
+    std::vector<ItemStack> wants = goods(rng, raw, main, side);
+    fit_to_a_sector(wants);
+    return make_delivery(theme, rng, chain, step, std::move(wants));
 }
 
 }  // namespace
@@ -175,7 +254,8 @@ std::vector<ItemKind> chain_items(int chain) {
 }
 
 int endless_target_points(long long earned) {
-    return kEndlessBasePoints + static_cast<int>(std::lround(kEndlessEarnedShare * static_cast<double>(std::max(0LL, earned))));
+    const double grown = kEndlessGrowth * std::sqrt(static_cast<double>(std::max(0LL, earned)));
+    return std::min(kEndlessMaxPoints, kEndlessBasePoints + static_cast<int>(std::lround(grown)));
 }
 
 const std::vector<Tech>& all_techs() {
@@ -191,7 +271,7 @@ const std::vector<Tech>& all_techs() {
         {"Sorting", 5, {}, {FilterSorter, ReverseSorter, Router}, "Split and merge belts"},
         {"Unloading", 5, {}, {Unloader, BeltTunnel},
          "Pull items out of the bridge and other buildings, and tunnel belts under others"},
-        {"Optics", 8, {}, {FocusCrystal}, "Focus crystals: the burst laser's ammunition, and two late deliveries"},
+        {"Optics", 8, {}, {FocusCrystal}, "Focus crystals: the burst laser's ammunition, and wanted by some deliveries"},
         // Tier 2.
         {"Refining", 15, {"Steelworks"}, {Refinery, Plastic, Silicon}, "The refinery, for plastic and silicon"},
         {"Structures", 12, {"Steelworks"}, {StructuralFrame}, "Structural frames, from steel and gears"},
@@ -317,12 +397,32 @@ void Progress::extend_endless() {
     for (int chain = 0; chain < kDeliveryChains; ++chain) {
         if (!chain_endless(chain) || chain_current(chain))
             continue;
-        const int step = static_cast<int>(chain_deliveries(chain).size());
-        deliveries_.push_back(
-            endless_delivery(seed_, chain, step, earned_, [this](ItemKind k) { return unlocked(k); }));
+        const std::vector<std::size_t> before = chain_deliveries(chain);
+        const int step = static_cast<int>(before.size());
+        const Delivery* last = before.empty() ? nullptr : &deliveries_[before.back()];
+        Delivery next = endless_delivery(seed_, chain, step, earned_, [this](ItemKind k) { return unlocked(k); },
+                                         last, Goods::Keep);
+        deliveries_.push_back(std::move(next));
         complete_.push_back(false);
         delivered_.push_back({});
     }
+}
+
+bool Progress::can_change_order(int chain) const {
+    return chain_endless(chain) && chain_current(chain) &&
+           endless_choices(chain, [this](ItemKind k) { return unlocked(k); }).size() >= 2;
+}
+
+bool Progress::change_order(int chain) {
+    if (!can_change_order(chain))
+        return false;
+    const std::size_t d = *chain_current(chain);
+    const int step = static_cast<int>(chain_deliveries(chain).size()) - 1;
+    const Delivery now = deliveries_[d];
+    deliveries_[d] = endless_delivery(seed_, chain, step, earned_, [this](ItemKind k) { return unlocked(k); }, &now,
+                                      Goods::Change);
+    delivered_[d] = {};
+    return true;
 }
 
 void Progress::finish(std::size_t d) {

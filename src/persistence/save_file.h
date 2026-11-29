@@ -5,7 +5,7 @@
 //
 //   {
 //     "format": "ore-in-orbit-save",
-//     "version": 11,               (kSaveVersion)
+//     "version": 12,               (kSaveVersion)
 //     "name": "Ship 1",
 //     "saved_at": 1760000000,      (Unix seconds)
 //     "played": 3600,              (ticks: a copy of the World's, for the list)
@@ -34,7 +34,8 @@
 #include <optional>
 #include <string>
 
-// The version write_save() writes; read_save() reads only this one. Bump it
+// The version write_save() writes; read_save() reads it and those back to
+// kOldestSaveVersion. Bump it
 // when the format changes (or a building's footprint or a ship layout
 // changes, which can leave saved ones overlapping or off their hull). An
 // item or recipe removed needs none: loading leaves out what it doesn't
@@ -43,7 +44,12 @@
 // is renamed with that item's display name). A new key whose absence means
 // what older saves meant (none, off) can be optional instead, read with
 // that default.
-constexpr int kSaveVersion = 11;
+constexpr int kSaveVersion = 12;
+// The oldest version read_save() still reads: 11, from before deliveries
+// were made up per game, whose deliveries load from the table every game
+// had then (and are written back as 12). A build from then refuses a 12
+// with a clear message rather than misreading it.
+constexpr int kOldestSaveVersion = 11;
 
 // What the save list shows about a save, read without loading the World.
 struct SaveHeader {

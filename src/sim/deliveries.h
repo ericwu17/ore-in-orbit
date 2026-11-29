@@ -17,9 +17,12 @@
 // spread over several sectors, for the player to pick between.
 //
 // The others are endless (chain_endless): standing orders, one at a time,
-// a new one made up as soon as the last is made, from what the player can
-// make by then, so it's open at once. Each asks for more the more points
-// the player has earned all game (Progress::earned): endless_target_points.
+// a new one made up as soon as the last is made, open at once. It asks for
+// the same goods as the last (so a line built for them keeps working,
+// whatever techs are bought), more of them the more points the player has
+// earned all game (Progress::earned): endless_target_points. The player
+// can change a standing order (Progress::change_order) for one of other
+// goods, from what they can make by then.
 //
 // The fleet's providers (see building.h) in that sector hand over what
 // they hold of what it wants, and what's delivered is used up (see
@@ -99,11 +102,15 @@ double raw_resources_in(ItemKind kind, double count);
 // What the finite chains' deliveries aim to pay, step by step (the goods
 // are rounded to whole fives, so they pay about this).
 constexpr std::array<int, kFiniteChainLength> kFiniteStepPoints = {5, 11, 20, 34};
-// What an endless chain's next delivery aims to pay: a base, plus a share
-// of every point earned so far, so standing orders keep up with the
-// factory that made them.
+// What an endless chain's next delivery aims to pay: a base, growing with
+// the square root of every point earned so far (so standing orders keep up
+// with the factory without running away from it), up to a most. And
+// however big, none takes more than kEndlessMaxSectorShare of what a fresh
+// sector holds of any raw resource (fewer goods, paying less, if it would).
 constexpr int kEndlessBasePoints = 6;
-constexpr double kEndlessEarnedShare = 0.1;
+constexpr double kEndlessGrowth = 2.0;
+constexpr int kEndlessMaxPoints = 60;
+constexpr double kEndlessMaxSectorShare = 0.25;
 int endless_target_points(long long earned);
 
 // The indices of the techs that tech `t` comes after.
@@ -139,7 +146,7 @@ private:
     std::vector<bool> complete_;
     std::vector<std::array<int, kItemKindCount>> delivered_;
     int points_ = 0;          // to spend
-    long long earned_ = 0;    // every point ever paid out (or given)
+    long long earned_ = 0;    // every point deliveries ever paid out
     std::vector<bool> bought_;  // per tech
     // The kinds of weapon the fleet has found, in the order it did.
     std::vector<ItemKind> found;
@@ -190,20 +197,26 @@ public:
     // Completes open delivery `d` at once, paying out (the debug menu);
     // false if it isn't open.
     bool complete(std::size_t d);
+    // Whether endless chain `chain`'s standing order can be changed: there
+    // are other goods it takes that can be made.
+    bool can_change_order(int chain) const;
+    // Replaces endless chain `chain`'s standing order with one of other
+    // goods (its next main good down the list of what can be made), the
+    // same size; what was delivered toward it is lost. False (and no
+    // change) unless can_change_order(chain).
+    bool change_order(int chain);
     // The deliveries not yet made asking for something tech `t` unlocks
     // (which wait for it).
     std::vector<std::size_t> deliveries_opened_by(std::size_t t) const;
 
     // --- Points and the shop ---
     int points() const { return points_; }
-    // Every point earned all game, spent or not: what endless deliveries
-    // grow with.
+    // Every point deliveries have paid out all game, spent or not: what
+    // endless deliveries grow with.
     long long earned() const { return earned_; }
-    // Adds `n` points (the debug menu), earned like any others.
-    void add_points(int n) {
-        points_ += n;
-        earned_ += n;
-    }
+    // Adds `n` points to spend (the debug menu): not earned, so standing
+    // orders don't grow with them.
+    void add_points(int n) { points_ += n; }
     // Whether tech `t` has been bought.
     bool bought(std::size_t t) const { return t < bought_.size() && bought_[t]; }
     // Whether it's for sale: not bought, and every one it comes after is.

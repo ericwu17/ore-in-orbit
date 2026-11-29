@@ -133,10 +133,16 @@ its own, from its map's seed, out of each sector's line of goods.
   the one before (about 5, 11, 20 and 34 currency's worth); then they're
   done.
 - The shipyard (next to home) and the fuel depot keep ordering for good:
-  standing orders, a new one made up as soon as the last is made, from the
-  goods in their line the player can make by then (the most advanced
-  first), so it's open at once. Each aims to pay 6 currency plus a tenth of
-  all the currency earned so far, so they grow with the factory.
+  standing orders, a new one made up as soon as the last is made, open at
+  once, of the same goods as the last (so a line built for them keeps
+  working whatever techs are bought). Each aims to pay 6 currency plus
+  twice the square root of all the currency deliveries have paid so far,
+  up to 60 (1,500 raw resources), and never takes more than a quarter of a
+  fresh sector's reserves of anything. "Change goods" in the deliveries
+  list swaps a standing order for one of other goods its sector takes,
+  from what the player can make by then (what was delivered toward it is
+  lost); the orders after it keep the new goods. The fuel depot never asks
+  for fuel cells, the fleet's jump fuel.
 
 Fly a ship there, belt the goods into a
 provider on it, and the provider hands them straight over, 12 a second,
@@ -182,8 +188,9 @@ is for and the deliveries waiting on it.
 
 Every tech costs 375 currency in all. The finite deliveries pay about 210
 of it; the standing orders the rest (a player who makes every delivery
-they can has bought the whole tree after about a dozen of them, with about
-400 earned), and keep paying after.
+they can, never changing the standing orders' goods, has bought the whole
+tree after about ten of them, with about 420 earned), and keep paying
+after, up to 60 an order.
 
 ### The fleet
 
@@ -452,8 +459,11 @@ and every minute while you play. The save list (Play) loads a save (Load,
 or double-click it), renames it (the pencil), copies it, or deletes it
 (after asking). Saves are JSON, so you can read them; one the game can't
 read stays in the list, greyed out, with the reason in its tooltip. That
-goes for saves from an older save format too (`kSaveVersion`): there are no
-upgrades between formats. Items and recipes the game no longer knows don't
+goes for saves from an older save format too (`kSaveVersion`), with one
+exception: format 11 saves, from before deliveries were made up per game,
+still load (their deliveries from the table every game had then, their
+standing orders made up after it) and are written back as format 12, which
+a build from then refuses. Items and recipes the game no longer knows don't
 make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).

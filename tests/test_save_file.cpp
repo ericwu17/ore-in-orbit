@@ -422,6 +422,9 @@ void test_refused() {
     const Json save = minimal();
     refused_after(save, "the wrong format", [](Json& j) { j["format"] = "something-else"; });
     refused_after(save, "another format version", [](Json& j) { j["version"] = 99; });
+    refused_after(save, "a format version older than the oldest read",
+                  [](Json& j) { j["version"] = kOldestSaveVersion - 1; });
+    refused_after(save, "a format version that isn't a number", [](Json& j) { j["version"] = "12"; });
     refused_after(save, "no name", [](Json& j) { j.erase("name"); });
     refused_after(save, "a name that isn't text", [](Json& j) { j["name"] = 42; });
     refused_after(save, "a negative play time", [](Json& j) { j["played"] = -1; });
@@ -957,8 +960,9 @@ void test_delivery_progress() {
     assert(p.points() == 5 && p.bought(tech_index("Steelworks")) && p.bought_count() == 1);
     assert(p.unlocked(ItemKind::Steel) && !p.unlocked(ItemKind::Refinery));
     assert(loaded->world.get_map().delivery_sector(p.delivery(named(p, "Command spire"))) == 1);
-    // Earned all game: at least what's to spend and what the techs cost.
-    assert(p.earned() == 5 + all_techs()[tech_index("Steelworks")].cost);
+    // Earned all game: what the deliveries made paid (not what's to spend,
+    // or the techs, which the debug menu may have given).
+    assert(p.earned() == p.delivery(named(p, "Hull plating")).points);
     // The old table's deliveries, as they were: what they want and pay.
     assert(p.delivery_count() == std::size(kOldDeliveries));
     assert(p.delivery(named(p, "Hull plating")).wants ==
@@ -974,6 +978,7 @@ void test_old_save_goes_on() {
     for (const char* name : {"Hull plating", "Girders", "Frame order", "Armored keel"})
         progress(save)["deliveries"][name] = {{"done", true}};
     progress(save)["points"] = 200;
+    save["version"] = 11;  // as the old build wrote it
     progress(save)["techs"] = Json::array();
     for (const char* tech : {"Steelworks", "Structures", "Sorting", "Unloading", "Refining", "Microelectronics",
                              "Tractor beams", "Iridium refining"})
@@ -989,9 +994,22 @@ void test_old_save_goes_on() {
     assert(next == std::size(kOldDeliveries) && p.open(next));
     assert(p.delivery(next).name.ends_with(" #5"));
     assert(std::abs(p.delivery(next).points - endless_target_points(p.earned())) <= endless_target_points(p.earned()) / 4);
-    assert(p.earned() >= 200);
-    // Saved again, it's in the new form, and loads back the same.
+    assert(p.earned() == 5 + 10 + 21 + 34);  // what the old shipyard deliveries paid
+    // Of the goods of the last order made there (the old table's, which
+    // the shipyard takes): a line built for it keeps working.
+    assert(p.delivery(next).wants.front().kind == ItemKind::StructuralFrame);
+    // Saved again, it's in the new form (and version), and loads back the
+    // same; its standing orders made up from a seed of the game's own.
     const std::string text = save_text(loaded->world);
+    const Json rewritten = Json::parse(text);
+    assert(rewritten["version"] == kSaveVersion);
+    const std::uint64_t seed = rewritten["world"]["fleet"]["progress"]["delivery_seed"].get<std::uint64_t>();
+    assert(seed != 0);
+    Json other = save;
+    sectors(other)[1]["name"] = "Somewhere else";
+    const std::optional<LoadedSave> elsewhere = load_text(other.dump(), error);
+    assert(elsewhere);
+    assert(Json::parse(save_text(elsewhere->world))["world"]["fleet"]["progress"]["delivery_seed"] != seed);
     const std::optional<LoadedSave> again = load_text(text, error);
     assert(again && save_text(again->world) == text);
 }

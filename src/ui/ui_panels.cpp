@@ -813,8 +813,8 @@ void ItemIcons(const std::vector<ItemKind>& kinds) {
 // Each sector's current request: the open ones (where each is taken, what
 // it wants, how much has been delivered, and what it pays), then those
 // waiting on a tech (and which); the points to spend, and the Shop.
-void DrawDeliveries(const World& world, const FleetShip& current) {
-    const Progress& progress = world.get_fleet().get_progress();
+void DrawDeliveries(World& world, const FleetShip& current) {
+    Progress& progress = world.get_fleet().get_progress();
     const std::string label = "Deliveries (" + std::to_string(progress.done_count()) + " made)###deliveries";
     if (!theme::CollapsingSection(label.c_str()))
         return;
@@ -840,14 +840,18 @@ void DrawDeliveries(const World& world, const FleetShip& current) {
         const bool here = sector == current.sector;
         ImGui::Separator();
         ImGui::PushID(static_cast<int>(d));
+        const bool endless = chain_endless(delivery.chain);
+        // The name on a line of its own, and what it pays under it (each
+        // wrapping as a whole, so neither is squeezed beside the other).
         ImGui::Text("%s", delivery.name.c_str());
-        ImGui::SameLine();
-        ImGui::TextColored(theme::kGood, "+%d %s", delivery.points, kPointsShort);
-        if (chain_endless(delivery.chain)) {
-            ImGui::SameLine();
-            ImGui::TextColored(theme::kTextDim, "(standing order)");
-            ImGui::SetItemTooltip("%s keeps ordering: another after each one, bigger the more %s you've earned",
-                                  sector >= 0 ? map.at(sector).name.c_str() : "This sector", kPointsName);
+        if (endless) {
+            ImGui::TextColored(theme::kGood, "+%d %s, %s standing order", delivery.points, kPointsShort,
+                               chain_role(delivery.chain));
+            ImGui::SetItemTooltip("The %s keeps ordering these goods: another after each one, bigger the more %s "
+                                  "you've earned (up to %d %s an order)",
+                                  chain_role(delivery.chain), kPointsName, kEndlessMaxPoints, kPointsShort);
+        } else {
+            ImGui::TextColored(theme::kGood, "+%d %s, %s", delivery.points, kPointsShort, chain_role(delivery.chain));
         }
         const std::string see_map = std::string(" (see the map, ") + KeyName(Action::StarMap) + ")";
         ImGui::TextColored(here ? theme::kGood : theme::kTextDim, "%s %s%s", here ? "Here, in" : "To",
@@ -864,6 +868,21 @@ void DrawDeliveries(const World& world, const FleetShip& current) {
         }
         if (here && !has_provider)
             ImGui::TextColored(theme::kWarnText, "Belt the goods into a provider on this ship to deliver them");
+        if (endless) {
+            ImGui::BeginDisabled(!progress.can_change_order(delivery.chain));
+            const bool change = ImGui::SmallButton("Change goods");
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip(
+                "Swap this standing order for one of other goods the %s takes, from what you can make now "
+                "(the next ones keep those goods). What's delivered toward this one is lost.",
+                chain_role(delivery.chain));
+            if (change) {
+                progress.change_order(delivery.chain);
+                PlayUi(audio::Sound::UiPanelOpen);
+                ImGui::PopID();
+                break;  // the list changed under it
+            }
+        }
         ImGui::PopID();
     }
     for (const std::size_t d : waiting) {
@@ -872,8 +891,7 @@ void DrawDeliveries(const World& world, const FleetShip& current) {
         ImGui::Separator();
         ImGui::PushID(static_cast<int>(d));
         ImGui::TextColored(theme::kTextDim, "%s", delivery.name.c_str());
-        ImGui::SameLine();
-        ImGui::TextColored(theme::kTextDim, "+%d %s", delivery.points, kPointsShort);
+        ImGui::TextColored(theme::kTextDim, "+%d %s, %s", delivery.points, kPointsShort, chain_role(delivery.chain));
         ImGui::TextColored(theme::kTextDim, "%s %s", sector == current.sector ? "Here, in" : "To",
                            sector >= 0 ? map.at(sector).name.c_str() : "?");
         ItemIcons([&] {
