@@ -992,12 +992,21 @@ void test_old_save_goes_on() {
     assert(p.delivery_count() == std::size(kOldDeliveries) + 1);
     const std::size_t next = *p.chain_current(kEndlessChain);
     assert(next == std::size(kOldDeliveries) && p.open(next));
-    assert(p.delivery(next).name.ends_with(" #5"));
-    assert(std::abs(p.delivery(next).points - endless_target_points(p.earned())) <= endless_target_points(p.earned()) / 4);
+    // A standing order (which the old table's, kept as they were, aren't:
+    // they can't be changed), of goods that can be made now.
+    assert(p.delivery(next).name.ends_with(" #5") && p.delivery(next).standing);
+    for (std::size_t d = 0; d < std::size(kOldDeliveries); ++d)
+        assert(!p.delivery(d).standing);
+    for (const ItemStack& w : p.delivery(next).wants)
+        assert(p.unlocked(w.kind) && w.kind != ItemKind::FuelCell);
+    assert(p.delivery(next).points <= endless_target_points(p.earned()) + 3);
     assert(p.earned() == 5 + 10 + 21 + 34);  // what the old shipyard deliveries paid
-    // Of the goods of the last order made there (the old table's, which
-    // the shipyard takes): a line built for it keeps working.
-    assert(p.delivery(next).wants.front().kind == ItemKind::StructuralFrame);
+    // The depot's old orders want no fuel cells now (struck from them).
+    for (const std::size_t d : p.chain_deliveries(2))
+        for (const ItemStack& w : p.delivery(d).wants)
+            assert(w.kind != ItemKind::FuelCell);
+    assert(p.delivery(named(p, "Fuel run")).wants ==
+           (std::vector<ItemStack>{{ItemKind::IronPlate, 40}}));
     // Saved again, it's in the new form (and version), and loads back the
     // same; its standing orders made up from a seed of the game's own.
     const std::string text = save_text(loaded->world);
@@ -1012,6 +1021,33 @@ void test_old_save_goes_on() {
     assert(Json::parse(save_text(elsewhere->world))["world"]["fleet"]["progress"]["delivery_seed"] != seed);
     const std::optional<LoadedSave> again = load_text(text, error);
     assert(again && save_text(again->world) == text);
+}
+
+// An old save part way through the depot's last old order, which wanted
+// fuel cells: they're struck from it, and with everything else in, it's
+// made on loading, paying what it pays now.
+void test_old_depot_fuel_struck() {
+    Json save = minimal();
+    save["version"] = 11;
+    for (const char* name : {"Fuel run", "Tanker contract", "Reactor feed"})
+        progress(save)["deliveries"][name] = {{"done", true}};
+    progress(save)["deliveries"]["Picket resupply"] =
+        Json::parse(R"({"done": false, "delivered": {"FuelCell": 100, "FocusCrystal": 30}})");
+    progress(save)["techs"] = {"Steelworks", "Optics", "Refining"};
+    progress(save)["points"] = 3;
+    std::string error;
+    const std::optional<LoadedSave> loaded = load_text(save.dump(), error);
+    if (!loaded)
+        std::fprintf(stderr, "refused: %s\n", error.c_str());
+    assert(loaded);
+    const Progress& p = loaded->world.get_fleet().get_progress();
+    const std::size_t picket = named(p, "Picket resupply");
+    assert(p.done(picket));
+    assert(p.delivery(picket).wants == (std::vector<ItemStack>{{ItemKind::FocusCrystal, 30}}));
+    assert(p.points() == 3 + p.delivery(picket).points);
+    // And the depot goes on with a standing order.
+    const std::size_t next = *p.chain_current(2);
+    assert(p.delivery(next).standing && p.open(next));
 }
 
 // Deliveries made up for the game: what a save says of them is checked.
@@ -1183,6 +1219,7 @@ int main() {
     test_before_requests();
     test_delivery_progress();
     test_old_save_goes_on();
+    test_old_depot_fuel_struck();
     test_made_up_refused();
     test_provider_round_trip();
     test_reserves_round_trip();

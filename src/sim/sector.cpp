@@ -35,6 +35,14 @@ bool StarMap::known(int i) const {
     return false;
 }
 
+Reserves StarMap::total_left() const {
+    Reserves left{};
+    for (const Sector& s : sectors)
+        for (std::size_t r = 0; r < left.size(); ++r)
+            left[r] += s.reserves[r];
+    return left;
+}
+
 void StarMap::visit(int i) {
     sectors[static_cast<std::size_t>(i)].visited = true;
 }

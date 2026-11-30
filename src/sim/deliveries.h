@@ -17,12 +17,17 @@
 // spread over several sectors, for the player to pick between.
 //
 // The others are endless (chain_endless): standing orders, one at a time,
-// a new one made up as soon as the last is made, open at once. It asks for
-// the same goods as the last (so a line built for them keeps working,
-// whatever techs are bought), more of them the more points the player has
-// earned all game (Progress::earned): endless_target_points. The player
-// can change a standing order (Progress::change_order) for one of other
-// goods, from what they can make by then.
+// a new one made up as soon as the last is made, open at once, more of
+// them the more points the player has earned all game (Progress::earned):
+// endless_target_points. Most ask for the same goods as the last (so a line
+// built for them keeps working, whatever techs are bought); every
+// kEndlessGoodsRun-th picks afresh, the most advanced goods the player can
+// make by then, and the player can see the next order's goods coming
+// (Progress::next_goods). None asks for more than the map can give: each
+// is sized to what's left (StarMap::total_left, which the fleet keeps
+// Progress told of), and once a good's ore runs short on the map, orders
+// turn to others. The player can change a standing order for one of other
+// goods (Progress::order_options, Progress::change_order).
 //
 // The fleet's providers (see building.h) in that sector hand over what
 // they hold of what it wants, and what's delivered is used up (see
@@ -43,6 +48,7 @@
 
 #include "sim/game_types.h"
 #include "sim/recipes.h"
+#include "sim/reserves.h"
 
 #include <array>
 #include <cstddef>
@@ -62,6 +68,9 @@ struct Delivery {
     int chain = 0;                 // which chain (so which sector) it belongs to
     std::vector<ItemStack> wants;  // what to deliver
     int points = 0;                // what it pays (delivery_points of `wants`)
+    // A standing order, made up for an endless chain (not one of the table
+    // older saves had, which a sector that's endless now may still have).
+    bool standing = false;
 };
 
 struct Tech {
@@ -111,6 +120,17 @@ constexpr int kEndlessBasePoints = 6;
 constexpr double kEndlessGrowth = 2.0;
 constexpr int kEndlessMaxPoints = 60;
 constexpr double kEndlessMaxSectorShare = 0.25;
+// Nor more than this share of what the whole map has left of it (so
+// standing orders shrink as the map runs low, rather than wanting what
+// isn't there).
+constexpr double kEndlessMaxLeftShare = 0.1;
+// A good is short on the map once less than this many standing orders'
+// worth (at kEndlessMaxSectorShare of a sector) of a raw resource it takes
+// is left: standing orders then turn to other goods.
+constexpr double kScarceOrders = 4.0;
+// Every this-many standing orders, a chain picks its goods afresh: the
+// most advanced it can make by then (in between, each keeps the last's).
+constexpr int kEndlessGoodsRun = 4;
 int endless_target_points(long long earned);
 
 // The indices of the techs that tech `t` comes after.
@@ -151,8 +171,15 @@ private:
     // The kinds of weapon the fleet has found, in the order it did.
     std::vector<ItemKind> found;
 
+    // What the map has left of each raw resource (StarMap::total_left), as
+    // last told: standing orders are made up to fit it. Unknown (a Progress
+    // on its own, in tests): every sector as fresh.
+    std::optional<Reserves> supply_;
+
     // Adds the next delivery of each endless chain with none left to make.
     void extend_endless();
+    // The order endless chain `chain` would get next, made up now.
+    Delivery next_order(int chain) const;
     // Delivery `d` complete: pays out, and makes up the next of an endless
     // chain.
     void finish(std::size_t d);
@@ -197,14 +224,32 @@ public:
     // Completes open delivery `d` at once, paying out (the debug menu);
     // false if it isn't open.
     bool complete(std::size_t d);
-    // Whether endless chain `chain`'s standing order can be changed: there
-    // are other goods it takes that can be made.
+    // The goods endless chain `chain`'s next standing order will ask for,
+    // were the one now made with things as they are (nullopt for a finite
+    // chain, or one on an order older saves had).
+    std::optional<std::vector<ItemKind>> next_goods(int chain) const;
+    // What the standing order of endless chain `chain` could be changed to:
+    // one order for each other main good the chain takes that can be made
+    // and isn't short on the map, aiming to pay what the order now does.
+    // Empty if it can't be changed (a finite chain, or an older save's order).
+    std::vector<Delivery> order_options(int chain) const;
     bool can_change_order(int chain) const;
-    // Replaces endless chain `chain`'s standing order with one of other
-    // goods (its next main good down the list of what can be made), the
-    // same size; what was delivered toward it is lost. False (and no
-    // change) unless can_change_order(chain).
-    bool change_order(int chain);
+    // Replaces endless chain `chain`'s standing order with order_options'
+    // `option`. What was delivered of goods the new one wants too is kept
+    // (short of completing it); the rest is lost. False (no change) for an
+    // option that isn't there.
+    bool change_order(int chain, std::size_t option);
+    // How many items delivered toward the order now changing to `option`
+    // would keep (the rest of delivered_total is lost).
+    int kept_on_change(int chain, std::size_t option) const;
+    // Everything delivered toward delivery `d`, all kinds together.
+    int delivered_total(std::size_t d) const;
+    // Whether `kind` takes an ore the map is short of (see kScarceOrders).
+    bool short_on_map(ItemKind kind) const;
+    // Tells it what the map has left (StarMap::total_left), which standing
+    // orders made up from now on fit.
+    void set_supply(const Reserves& left) { supply_ = left; }
+
     // The deliveries not yet made asking for something tech `t` unlocks
     // (which wait for it).
     std::vector<std::size_t> deliveries_opened_by(std::size_t t) const;

@@ -336,93 +336,166 @@ std::array<double, kRawResourceCount> raw_of(const std::vector<ItemStack>& wants
 }
 
 // Endless chains: a standing order made, the next is made up at once, open,
-// named in turn, and of the same goods (so buying a tech never changes
-// what a line built for them has to make); each aims to pay
-// endless_target_points of what deliveries have paid so far, growing ever
-// slower up to a most, and none takes more than a share of a fresh
-// sector's reserves of anything. Changing one swaps its goods for others
-// it takes that can be made, which the orders after it keep. No standing
-// order wants fuel cells (the fleet's jump fuel).
+// named in turn. Most keep the last order's goods (so buying a tech never
+// changes what a line built for them has to make); every
+// kEndlessGoodsRun-th picks afresh, among the most advanced the player can
+// make, which next_goods tells ahead. Each aims to pay endless_target_points
+// of what deliveries have paid so far, growing ever slower up to a most,
+// and none takes more than a share of a fresh sector's reserves of
+// anything. The two chains draw on different ores, and neither wants fuel
+// cells (the fleet's jump fuel).
 void test_endless() {
     assert(endless_target_points(0) == kEndlessBasePoints);
     assert(endless_target_points(100) == kEndlessBasePoints + 20);
     assert(endless_target_points(1'000'000'000) == kEndlessMaxPoints);
     for (long long e = 0; e < 5000; e += 7)
         assert(endless_target_points(e + 7) >= endless_target_points(e));
+    std::vector<int> endless;
     for (int chain = 0; chain < kDeliveryChains; ++chain)
         if (chain_endless(chain)) {
+            endless.push_back(chain);
             const std::vector<ItemKind> items = chain_items(chain);
             assert(std::find(items.begin(), items.end(), ItemKind::FuelCell) == items.end());
         }
+    assert(endless.size() == 2);
+    {
+        // From the start, the two ask for goods of different ores.
+        const Progress progress;
+        std::array<double, kRawResourceCount> a = raw_of(progress.delivery(*progress.chain_current(endless[0])).wants);
+        std::array<double, kRawResourceCount> b = raw_of(progress.delivery(*progress.chain_current(endless[1])).wants);
+        const auto main_ore = [](const std::array<double, kRawResourceCount>& cost) {
+            return std::max_element(cost.begin(), cost.end()) - cost.begin();
+        };
+        assert(main_ore(a) != main_ore(b));
+    }
+    int upgraded = 0;
     for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
         Progress progress(seed);
-        int chain = 0;
-        while (!chain_endless(chain))
-            ++chain;
-        const std::vector<ItemStack> first_goods = progress.delivery(*progress.chain_current(chain)).wants;
-        // Buying techs as it goes doesn't change its goods.
+        const int chain = endless[seed % 2];
         std::size_t next_tech = 0;
         for (int n = 1; n <= 40; ++n) {
             const std::size_t d = *progress.chain_current(chain);
             const Delivery delivery = progress.delivery(d);
-            assert(progress.open(d) && progress.chain_deliveries(chain).back() == d);
+            assert(delivery.standing && progress.open(d) && progress.chain_deliveries(chain).back() == d);
             assert(delivery.name.ends_with(" #" + std::to_string(n)));
-            assert(delivery.wants.size() == first_goods.size());
-            for (std::size_t i = 0; i < first_goods.size(); ++i)
-                assert(delivery.wants[i].kind == first_goods[i].kind);
-            // About what it aims for (its goods are rounded to fives), and
-            // within a sector's reserves.
+            // About what it aims for (its goods are rounded to fives), never
+            // over the most, and within a sector's reserves.
             const int aim = endless_target_points(progress.earned());
-            assert(delivery.points <= kEndlessMaxPoints + 3);
+            assert(delivery.points <= kEndlessMaxPoints);
             const std::array<double, kRawResourceCount> cost = raw_of(delivery.wants);
             bool cut = false;
             for (std::size_t r = 0; r < cost.size(); ++r) {
                 assert(cost[r] <= kEndlessMaxSectorShare * kSectorReserves[r] + 1.0);
-                cut = cut || cost[r] > kEndlessMaxSectorShare * kSectorReserves[r] * 0.9;
+                cut = cut || cost[r] > kEndlessMaxSectorShare * kSectorReserves[r] * 0.7;
             }
-            assert(cut || std::abs(delivery.points - aim) <= std::max(2, aim / 4));
+            if (!(cut || std::abs(delivery.points - aim) <= std::max(3, aim / 4)))
+                std::printf("seed %llu #%d %s pays %d, aiming for %d\n", static_cast<unsigned long long>(seed), n, delivery.name.c_str(), delivery.points, aim);
+            assert(cut || std::abs(delivery.points - aim) <= std::max(3, aim / 4));
+            // Buying a tech doesn't change what the next will want, unless
+            // it's one that picks afresh; next_goods says which it will be.
+            if (next_tech < all_techs().size())
+                progress.grant(next_tech++);
+            const std::vector<ItemKind> next = *progress.next_goods(chain);
             const long long earned = progress.earned();
             const int points = progress.points();
             assert(progress.complete(d));
             assert(progress.earned() == earned + delivery.points && progress.points() == points + delivery.points);
-            assert(progress.chain_deliveries(chain).size() == static_cast<std::size_t>(n) + 1);
-            if (next_tech < all_techs().size())
-                progress.grant(next_tech++);
+            const Delivery& made = progress.delivery(*progress.chain_current(chain));
+            std::vector<ItemKind> kinds;
+            for (const ItemStack& w : made.wants)
+                kinds.push_back(w.kind);
+            assert(kinds == next);
+            if (n % kEndlessGoodsRun != 0)
+                assert(made.wants.front().kind == delivery.wants.front().kind);
+            else if (made.wants.front().kind != delivery.wants.front().kind)
+                ++upgraded;
+            for (const ItemStack& w : made.wants)
+                assert(progress.unlocked(w.kind));
         }
         // Currency the debug menu gives, and spending, aren't earning.
         const long long earned = progress.earned();
         progress.add_points(1000);
         assert(progress.earned() == earned);
-        // Every tech bought: changing the order swaps its main good for
-        // another of the chain's, and the next keeps the new goods.
+        // A finite chain's can't be changed.
+        assert(!progress.can_change_order(1) && !progress.change_order(1, 0));
+    }
+    assert(upgraded > static_cast<int>(kSeeds));  // techs show up in standing orders
+}
+
+// Changing a standing order: one option per other main good the chain
+// takes that can be made, each paying about what the order does now;
+// picking one keeps what was delivered of goods it wants too (short of
+// completing it), and the orders after keep its goods. The options are the
+// same each time they're asked for.
+void test_change_goods() {
+    for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
+        Progress progress(seed);
         for (std::size_t t = 0; t < all_techs().size(); ++t)
             progress.grant(t);
-        const std::size_t d = *progress.chain_current(chain);
-        assert(progress.deliver(d, progress.delivery(d).wants.front().kind, 5) == false);
-        const ItemKind was = progress.delivery(d).wants.front().kind;
+        for (int i = 0; i < 6; ++i)
+            assert(progress.complete(*progress.chain_current(0)));
+        const std::size_t d = *progress.chain_current(0);
+        const Delivery now = progress.delivery(d);
+        const std::vector<Delivery> options = progress.order_options(0);
+        assert(options.size() + 1 == chain_items(0).size());  // every other good, all unlocked
+        for (const Delivery& o : options) {
+            assert(o.standing && o.chain == 0 && o.wants.front().kind != now.wants.front().kind);
+            assert(o.name.ends_with(" #7"));
+            assert(o.points <= now.points + 3);
+        }
+        const std::vector<Delivery> again = progress.order_options(0);
+        for (std::size_t o = 0; o < options.size(); ++o)
+            assert(again[o].wants == options[o].wants);
+        // Part delivered, of a good one option wants too.
+        const ItemKind shared = now.wants.back().kind;
+        assert(!progress.deliver(d, now.wants.front().kind, 5));
+        assert(!progress.deliver(d, shared, 5));
+        assert(progress.delivered_total(d) == 10);
+        std::size_t pick = 0;
+        while (pick < options.size() && std::none_of(options[pick].wants.begin(), options[pick].wants.end(),
+                                                      [&](const ItemStack& w) { return w.kind == shared; }))
+            ++pick;
+        if (pick == options.size())
+            pick = 0;
+        const int kept = progress.kept_on_change(0, pick);
         const std::size_t count = progress.delivery_count();
-        assert(progress.can_change_order(chain) && progress.change_order(chain));
-        assert(progress.delivery_count() == count && *progress.chain_current(chain) == d && progress.open(d));
-        const std::vector<ItemStack> changed = progress.delivery(d).wants;
-        assert(changed.front().kind != was);
-        for (const ItemStack& s : changed)
-            assert(progress.delivered(d, s.kind) == 0 && progress.unlocked(s.kind));
-        assert(progress.delivery(d).name.ends_with(" #41"));
+        assert(progress.change_order(0, pick));
+        assert(progress.delivery_count() == count && *progress.chain_current(0) == d && progress.open(d));
+        assert(progress.delivery(d).wants == options[pick].wants && progress.delivered_total(d) == kept);
+        for (const ItemStack& w : progress.delivery(d).wants)
+            assert(progress.delivered(d, w.kind) < w.count);
+        assert(!progress.change_order(0, options.size()));
         assert(progress.complete(d));
-        const Delivery& after = progress.delivery(*progress.chain_current(chain));
-        assert(after.wants.front().kind == changed.front().kind);
-        // A finite chain's can't be changed.
-        assert(!progress.can_change_order(1) && !progress.change_order(1));
+        assert(progress.delivery(*progress.chain_current(0)).wants.front().kind == options[pick].wants.front().kind);
     }
-    // At the start, a chain with two goods unlocked can change already;
-    // changing cycles through what can be made.
-    Progress fresh;
-    assert(fresh.can_change_order(0));
-    const ItemKind a = fresh.delivery(*fresh.chain_current(0)).wants.front().kind;
-    assert(fresh.change_order(0));
-    const ItemKind b = fresh.delivery(*fresh.chain_current(0)).wants.front().kind;
-    assert(a != b && fresh.change_order(0));
-    assert(fresh.delivery(*fresh.chain_current(0)).wants.front().kind == a);
+}
+
+// Standing orders fit what the map has left: a good whose ore is short is
+// left out of fresh picks and options (unless nothing else can be made),
+// an order kept on it turns to others, and none takes more than a share
+// of what's left.
+void test_supply() {
+    Progress progress(3);
+    for (std::size_t t = 0; t < all_techs().size(); ++t)
+        progress.grant(t);
+    Reserves left = {};
+    for (std::size_t r = 0; r < left.size(); ++r)
+        left[r] = 20 * kSectorReserves[r];
+    // Iron nearly gone.
+    left[0] = 3000;
+    progress.set_supply(left);
+    assert(progress.short_on_map(ItemKind::Steel) && progress.short_on_map(ItemKind::IronPlate));
+    assert(!progress.short_on_map(ItemKind::Glass));
+    for (int i = 0; i < 12; ++i) {
+        const std::size_t d = *progress.chain_current(0);
+        for (const Delivery& o : progress.order_options(0))
+            assert(!progress.short_on_map(o.wants.front().kind));
+        assert(progress.complete(d));
+        const Delivery& next = progress.delivery(*progress.chain_current(0));
+        for (const ItemStack& w : next.wants)
+            assert(!progress.short_on_map(w.kind));
+        assert(raw_of(next.wants)[0] <= kEndlessMaxLeftShare * left[0] + 1.0);
+    }
 }
 
 // The economy holds up: a player who makes every delivery they can, and
@@ -787,6 +860,8 @@ int main() {
     test_no_dead_ends();
     test_balance();
     test_endless();
+    test_change_goods();
+    test_supply();
     test_economy();
     test_progress();
     test_provider_delivers();

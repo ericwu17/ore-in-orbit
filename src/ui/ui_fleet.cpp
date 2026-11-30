@@ -367,14 +367,14 @@ void DrawSectorRequest(const Progress& progress, const StarMap& map, int index) 
         chains_seen.push_back(delivery.chain);
         if (progress.open(d)) {
             ImGui::TextColored(theme::kGood, "%s %s: %s", chain_role(delivery.chain),
-                               chain_endless(delivery.chain) ? "standing order" : "request", delivery.name.c_str());
+                               delivery.standing ? "standing order" : "request", delivery.name.c_str());
             for (const ItemStack& want : delivery.wants)
                 AmountLine(ItemIcon(want.kind),
                            std::to_string(progress.delivered(d, want.kind)) + " / " + std::to_string(want.count),
                            theme::kText, true);
             ImGui::TextColored(theme::kAccent, "Pays %d %s", delivery.points, kPointsName);
-            if (chain_endless(delivery.chain))
-                ImGui::TextColored(theme::kTextDim, "Another of the same goods after it, bigger the more %s you've earned",
+            if (delivery.standing)
+                ImGui::TextColored(theme::kTextDim, "Another after it, bigger the more %s you've earned",
                                    kPointsName);
             continue;
         }

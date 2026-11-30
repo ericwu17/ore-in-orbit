@@ -32,6 +32,7 @@ bool engines_ready(const Ship& ship) {
 
 World::World(std::uint64_t map_seed) : map(StarMap::generate(map_seed)), rng{map_seed ^ 0x5EC7012ull} {
     // The deliveries, made up from the same seed (another stream of it).
+    fleet.get_progress().set_supply(map.total_left());
     fleet.get_progress().make_up_deliveries(map_seed ^ 0xDE11E7ull);
 }
 

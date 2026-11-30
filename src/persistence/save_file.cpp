@@ -258,6 +258,7 @@ struct SaveAccess {
                        {"chain", delivery.chain},
                        {"wants", std::move(wants)},
                        {"points", delivery.points},
+                       {"standing", delivery.standing},
                        {"done", static_cast<bool>(progress.complete_[d])}};
             if (!delivered.empty())
                 jd["delivered"] = std::move(delivered);
@@ -346,6 +347,10 @@ struct SaveAccess {
                 delivery.wants.push_back({*kind, static_cast<int>(load_int(jw.at("count"), 1, 100'000'000))});
             }
             delivery.points = static_cast<int>(load_int(jd.at("points"), 1, 1'000'000'000));
+            // Saved since standing orders were told from older saves' table
+            // orders; before then, every delivery of an endless chain was one.
+            const auto standing = jd.find("standing");
+            delivery.standing = standing != jd.end() ? standing->get<bool>() : chain_endless(delivery.chain);
             if (delivery.wants.empty())
                 continue;
             progress.deliveries_.push_back(std::move(delivery));
@@ -361,8 +366,9 @@ struct SaveAccess {
 
     // A delivery or tech no longer known is left out, and what was delivered
     // of an item no longer known with it.
-    static Progress load_progress_of(const Json& j, std::uint64_t fallback_seed) {
+    static Progress load_progress_of(const Json& j, std::uint64_t fallback_seed, const Reserves& left) {
         Progress progress;
+        progress.supply_ = left;
         progress.points_ = static_cast<int>(load_int(j.at("points"), 0, 1'000'000'000));
         const std::vector<Tech>& techs = all_techs();
         for (const Json& jt : load_array(j.at("techs"), "techs")) {
@@ -406,6 +412,31 @@ struct SaveAccess {
             load_table_deliveries(deliveries, progress);
         else
             load_made_up_deliveries(deliveries, progress);
+        // No endless chain's order still to make wants fuel cells (the
+        // fleet's jump fuel, which a provider fed from the bridge would hand
+        // over), as older saves' did: they're struck from it (with what was
+        // delivered of them), and one with everything else in is made,
+        // paying what it pays now.
+        long long made_on_load = 0;
+        for (std::size_t d = 0; d < progress.deliveries_.size(); ++d) {
+            Delivery& delivery = progress.deliveries_[d];
+            if (progress.complete_[d] || !chain_endless(delivery.chain))
+                continue;
+            std::vector<ItemStack>& wants = delivery.wants;
+            const auto cells = std::find_if(wants.begin(), wants.end(),
+                                            [](const ItemStack& w) { return w.kind == ItemKind::FuelCell; });
+            if (cells == wants.end() || wants.size() == 1)
+                continue;
+            wants.erase(cells);
+            progress.delivered_[d][static_cast<std::size_t>(ItemKind::FuelCell)] = 0;
+            delivery.points = delivery_points(wants);
+            if (std::all_of(wants.begin(), wants.end(),
+                            [&](const ItemStack& w) { return progress.delivered(d, w.kind) >= w.count; })) {
+                progress.complete_[d] = true;
+                progress.points_ += delivery.points;
+                made_on_load += delivery.points;
+            }
+        }
         // Each chain's complete ones before the rest, something delivered
         // only toward open ones, and none with everything in but not complete.
         for (std::size_t d = 0; d < progress.deliveries_.size(); ++d) {
@@ -434,7 +465,7 @@ struct SaveAccess {
         for (std::size_t d = 0; d < progress.deliveries_.size(); ++d)
             paid += progress.complete_[d] ? progress.deliveries_[d].points : 0;
         if (const auto earned = j.find("earned"); earned != j.end())
-            progress.earned_ = load_int(*earned, 0, 1'000'000'000'000'000);
+            progress.earned_ = load_int(*earned, 0, 1'000'000'000'000'000) + made_on_load;
         else
             progress.earned_ = paid;
         // An endless chain with nothing left to make (an older save's, its
@@ -824,7 +855,7 @@ struct SaveAccess {
     static Fleet load_fleet(const Json& j, Tick now, const StarMap& map) {
         Fleet fleet;
         fleet.next_id = static_cast<int>(load_int(j.at("next_ship_id"), 2, 1'000'000));
-        *fleet.progress = load_progress_of(j.at("progress"), map_fingerprint(map));
+        *fleet.progress = load_progress_of(j.at("progress"), map_fingerprint(map), map.total_left());
         for (const Json& s : load_array(j.at("ships"), "ships")) {
             const int id = static_cast<int>(load_int(s.at("id"), 1, fleet.next_id - 1));
             if (fleet.find(id))

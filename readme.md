@@ -134,15 +134,25 @@ its own, from its map's seed, out of each sector's line of goods.
   done.
 - The shipyard (next to home) and the fuel depot keep ordering for good:
   standing orders, a new one made up as soon as the last is made, open at
-  once, of the same goods as the last (so a line built for them keeps
-  working whatever techs are bought). Each aims to pay 6 currency plus
-  twice the square root of all the currency deliveries have paid so far,
-  up to 60 (1,500 raw resources), and never takes more than a quarter of a
-  fresh sector's reserves of anything. "Change goods" in the deliveries
-  list swaps a standing order for one of other goods its sector takes,
-  from what the player can make by then (what was delivered toward it is
-  lost); the orders after it keep the new goods. The fuel depot never asks
-  for fuel cells, the fleet's jump fuel.
+  once. The shipyard wants iron and what's made from it (gears, circuits,
+  steel, frames, advanced circuits, iridium plates); the depot glass,
+  copper and what the refinery makes (and never fuel cells, the fleet's
+  jump fuel). Each aims to pay 6 currency plus twice the square root of all
+  the currency deliveries have paid so far, up to 60 (1,500 raw resources).
+  - Goods: most orders ask for the same goods as the last, so a line built
+    for them keeps working whatever techs are bought. Every 4th picks
+    afresh, among the most advanced goods the player can make by then. The
+    deliveries list shows the next order's goods ("Next order: ...", marked
+    "new goods" when they change), so there's time to get a line ready.
+  - Running out: no order takes more than a quarter of a fresh sector's
+    reserves of any ore, nor a tenth of what the whole map has left of it.
+    Once the map is down to a few orders' worth of an ore, fresh orders
+    turn to goods made from others, and an order of goods from it says so.
+  - "Change goods..." opens a list of what a standing order could ask for
+    instead: one order for each other good its sector takes that the
+    player can make, each with its goods and pay. Picking one keeps what
+    was delivered of goods it wants too; the rest is lost (the list says
+    how much). The orders after it keep the new goods.
 
 Fly a ship there, belt the goods into a
 provider on it, and the provider hands them straight over, 12 a second,
@@ -188,9 +198,9 @@ is for and the deliveries waiting on it.
 
 Every tech costs 375 currency in all. The finite deliveries pay about 210
 of it; the standing orders the rest (a player who makes every delivery
-they can, never changing the standing orders' goods, has bought the whole
-tree after about ten of them, with about 420 earned), and keep paying
-after, up to 60 an order.
+they can has bought the whole tree after about ten of them, with about 410
+earned), and keep paying after, up to 60 an order, for about 300 orders
+before the whole map's ore is gone.
 
 ### The fleet
 

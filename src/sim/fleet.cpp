@@ -476,6 +476,9 @@ void Fleet::limit_providers(const StarMap* map) {
 }
 
 void Fleet::tick(Tick now, EventLog& events, StarMap* map) {
+    // Standing orders made up this tick fit what the map has left.
+    if (map)
+        progress->set_supply(map->total_left());
     limit_providers(map);
     for (const std::unique_ptr<FleetShip>& s : ships)
         s->ship.tick(map ? &map->at(s->sector).reserves : nullptr);

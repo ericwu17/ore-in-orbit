@@ -64,7 +64,7 @@ float DrawBanner(const char* title, const char* subtitle, ImVec4 color, ImVec4 b
 
 // Announces a delivery just completed, for a few seconds, at the top of
 // the grid (`grid_min`, `grid_size`); not over the star map (`over_map`),
-// where it would cover the sector panel. Returns its height (0 when there's
+// where it would cover the sector panel, but once the map is closed. Returns its height (0 when there's
 // none).
 float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_size, bool over_map) {
     const std::size_t count = progress.delivery_count();
@@ -80,8 +80,13 @@ float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
             banner.until = ImGui::GetTime() + 5.0;
         }
     banner.seen = done;
-    if (ImGui::GetTime() >= banner.until || banner.shown >= count || over_map)
+    if (ImGui::GetTime() >= banner.until || banner.shown >= count)
         return 0.0f;
+    if (over_map) {
+        // Held back till the map closes, then shown in full.
+        banner.until = ImGui::GetTime() + 5.0;
+        return 0.0f;
+    }
 
     const Delivery& made = progress.delivery(banner.shown);
     const std::string title = "DELIVERY COMPLETE: " + made.name;

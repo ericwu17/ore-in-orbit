@@ -28,6 +28,7 @@
 #pragma once
 
 #include "sim/deliveries.h"
+#include "sim/reserves.h"
 #include "sim/enemies.h"
 #include "sim/game_types.h"
 
@@ -37,31 +38,8 @@
 #include <string>
 #include <vector>
 
-// The raw resources, the ones collectors gather, in ItemKind order: what a
-// sector's reserves are listed by.
-constexpr ItemKind kRawResources[] = {ItemKind::IronOre, ItemKind::CopperOre, ItemKind::Silica, ItemKind::Carbon,
-                                      ItemKind::IridiumOre};
-constexpr int kRawResourceCount = static_cast<int>(std::size(kRawResources));
-
-// Where `kind` is in kRawResources, or nullopt if it isn't a raw resource.
-std::optional<int> raw_resource_index(ItemKind kind);
-
 // The highest threat a sector has.
 constexpr int kMaxThreat = 5;
-
-// How many of each raw resource are left to gather in a sector, by
-// kRawResources index. 0: run out (or never there).
-using Reserves = std::array<int, kRawResourceCount>;
-
-// What home starts with: enough of each to reach the "Escape velocity"
-// delivery (weapons) with a factory of a fair size, a jump and a first
-// fight's ammunition, and a margin over (see the readme's
-// "Running out" section for the sums); and some of everything, iridium
-// included, so no recipe is out of reach at home.
-constexpr Reserves kHomeReserves = {7000, 1200, 1100, 1700, 1000};
-// What a sector other than home starts with of each resource it has (none
-// of the others): more than home.
-constexpr Reserves kSectorReserves = {10'500, 1800, 1650, 2550, 1500};
 
 struct Sector {
     std::string name;
@@ -111,6 +89,9 @@ public:
     // Visited, or next to a sector that is: shown on the map, with what's
     // there.
     bool known(int i) const;
+
+    // What every sector together has left of each raw resource.
+    Reserves total_left() const;
 
     // A ship arrived in `i`: visited from now on.
     void visit(int i);
