@@ -1021,6 +1021,20 @@ void test_old_save_goes_on() {
     assert(Json::parse(save_text(elsewhere->world))["world"]["fleet"]["progress"]["delivery_seed"] != seed);
     const std::optional<LoadedSave> again = load_text(text, error);
     assert(again && save_text(again->world) == text);
+    // Saved again by a build before standing orders were told apart in
+    // saves: the old table's orders (no "#n" in their names) still aren't
+    // standing orders, the one made up for it still is.
+    Json unmarked = rewritten;
+    for (Json& jd : unmarked["world"]["fleet"]["progress"]["deliveries"]) {
+        jd.erase("standing");
+        jd.erase("known");
+    }
+    const std::optional<LoadedSave> unmarked_loaded = load_text(unmarked.dump(), error);
+    assert(unmarked_loaded);
+    const Progress& u = unmarked_loaded->world.get_fleet().get_progress();
+    for (std::size_t d = 0; d < u.delivery_count(); ++d)
+        assert(u.delivery(d).standing == (d == next));
+    assert(!u.can_change_order(1));
 }
 
 // An old save part way through the depot's last old order, which wanted

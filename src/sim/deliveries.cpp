@@ -33,15 +33,17 @@ const std::vector<ChainTheme>& themes() {
     using enum ItemKind;
     // Five chains, one per sector, nearest home first. The nearest, a
     // shipyard, and the fuel depot keep ordering for good: the shipyard
-    // iron and what's made from it, the depot glass, copper and what the
-    // refinery makes (so the two don't draw on the same ore; and never fuel
-    // cells, which the fleet jumps on: a provider fed from the bridge would
-    // hand over its jump fuel); the rest have
+    // iron and what's made from it (and iridium), the depot glass, copper
+    // and what the refinery makes, so the two draw mostly on different
+    // ores (the shipyard's steel takes some carbon, the depot's focus
+    // crystals some iron). Never fuel cells,
+    // which the fleet jumps on: a provider fed from the bridge would hand
+    // over its jump fuel. The rest have
     // four orders each, the first of what a new ship can make (plates,
     // gears, circuits, glass; the furthest, the frontier outpost's, steel,
     // so it's out of sight till then), climbing from there.
     static const std::vector<ChainTheme> table = {
-        {"Shipyard", true, {IronPlate, Gear, Circuit, Steel, StructuralFrame, AdvancedCircuit, IridiumPlate}, {},
+        {"Shipyard", true, {IronPlate, Gear, Steel, StructuralFrame, IridiumPlate}, {},
          {"hull order", "keel contract", "dock requisition"}},
         {"Electronics works", false, {},
          {
@@ -51,7 +53,7 @@ const std::vector<ChainTheme>& themes() {
              {{Processor}, {AdvancedCircuit, Plastic}},
          },
          {"wiring order", "board contract", "component run"}},
-        {"Fuel depot", true, {Glass, CopperPlate, Steel, Plastic, Silicon, FocusCrystal}, {},
+        {"Fuel depot", true, {Glass, CopperPlate, Plastic, Silicon, FocusCrystal}, {},
          {"fuel run", "tanker contract", "reactor feed"}},
         {"Observatory", false, {},
          {
@@ -128,57 +130,64 @@ std::vector<ItemStack> goods(Rng& rng, double raw, ItemKind main, std::optional<
 
 // The most of raw resource `r` (a kRawResources index) one standing order
 // may take: kEndlessMaxSectorShare of a fresh sector's, and, with `left`
-// (what the map has left of each) known, kEndlessMaxLeftShare of that.
+// (what the map has left of each) known, kEndlessMaxLeftShare of that, or
+// kEndlessLeastPoints' worth if that's more (so the last of an ore goes in
+// a few orders of a fair size, not ever smaller ones), as far as there is.
 double most_for_an_order(std::size_t r, const std::optional<Reserves>& left) {
     double most = kEndlessMaxSectorShare * kSectorReserves[r];
-    if (left)
-        most = std::min(most, kEndlessMaxLeftShare * (*left)[r]);
+    if (left) {
+        const double there = (*left)[r];
+        most = std::min(most, std::max(kEndlessMaxLeftShare * there, std::min(there, kEndlessLeastPoints * kRawPerPoint)));
+    }
     return most;
 }
 
-// The most an order of `kind` alone could pay, within most_for_an_order.
-double most_points_of(ItemKind kind, const std::optional<Reserves>& left) {
-    const std::array<double, kRawResourceCount> per = raw_by_resource(kind, 1.0);
+using RawCost = std::array<double, kRawResourceCount>;
+
+// The fewest of a good an order asks for.
+constexpr int kLeastCount = 5;
+
+// The most of `kind` (in whole fives) an order may ask for beside goods
+// taking `used` of each raw resource, within most_for_an_order.
+int most_count(ItemKind kind, const RawCost& used, const std::optional<Reserves>& left) {
+    const RawCost per = raw_by_resource(kind, 1.0);
+    double most = 1e9;
+    for (std::size_t r = 0; r < per.size(); ++r)
+        if (per[r] > 0.0)
+            most = std::min(most, (most_for_an_order(r, left) - used[r]) / per[r]);
+    return std::max(0, static_cast<int>(std::floor(most / kLeastCount)) * kLeastCount);
+}
+
+// How many of `kind` the map (`left`) has the raw resources for, all told.
+double pieces_left(ItemKind kind, const std::optional<Reserves>& left) {
+    if (!left)
+        return 1e18;
+    const RawCost per = raw_by_resource(kind, 1.0);
     double most = 1e18;
     for (std::size_t r = 0; r < per.size(); ++r)
         if (per[r] > 0.0)
-            most = std::min(most, most_for_an_order(r, left) / per[r]);
-    return most * raw_resources_in(kind, 1.0) / kRawPerPoint;
+            most = std::min(most, (*left)[r] / per[r]);
+    return most;
 }
-
-// A fresh pick's main good must be able to pay at least this share of the
-// order's aim on its own.
-constexpr double kFullOrderShare = 0.75;
 
 // Whether `kind` takes a raw resource the map (`left`) is short of: less
 // than kScarceOrders standing orders' worth of it left.
 bool short_of(ItemKind kind, const std::optional<Reserves>& left) {
     if (!left)
         return false;
-    const std::array<double, kRawResourceCount> per = raw_by_resource(kind, 1.0);
+    const RawCost per = raw_by_resource(kind, 1.0);
     for (std::size_t r = 0; r < per.size(); ++r)
         if (per[r] > 0.0 && (*left)[r] < kScarceOrders * kEndlessMaxSectorShare * kSectorReserves[r])
             return true;
     return false;
 }
 
-// `wants` cut down (each count by the same share, to a whole five, at least
-// five) so that none of the raw resources it takes is more than
-// most_for_an_order.
-void fit_to_supply(std::vector<ItemStack>& wants, const std::optional<Reserves>& left) {
-    double scale = 1.0;
-    for (std::size_t r = 0; r < static_cast<std::size_t>(kRawResourceCount); ++r) {
-        double need = 0.0;
-        for (const ItemStack& s : wants)
-            need += raw_by_resource(s.kind, s.count)[r];
-        const double most = most_for_an_order(r, left);
-        if (need > most)
-            scale = std::min(scale, most / need);
-    }
-    if (scale >= 1.0)
-        return;
-    for (ItemStack& s : wants)
-        s.count = std::max(5, static_cast<int>(std::floor(s.count * scale / 5.0)) * 5);
+// Whether `a` is a more advanced good than `b`: a higher tier, or as high
+// and more raw resources a piece.
+bool more_advanced(ItemKind a, ItemKind b) {
+    if (item_tier(a) != item_tier(b))
+        return item_tier(a) > item_tier(b);
+    return raw_resources_in(a, 1.0) > raw_resources_in(b, 1.0);
 }
 
 Delivery make_delivery(const ChainTheme& theme, Rng& rng, int chain, int step, std::vector<ItemStack> wants) {
@@ -207,85 +216,199 @@ Delivery finite_delivery(std::uint64_t seed, int chain, int step) {
     return make_delivery(theme, rng, chain, step, goods(rng, raw, main, side));
 }
 
-// What endless chain `chain` could ask for now (`unlocked`, and not short
-// on the map, `left`; or, were everything short, anything unlocked), the
-// most advanced first (highest tier, then most raw resources a piece).
+// What endless chain `chain` could ask for now, of what `unlocked` says
+// can be made:
+// - the goods not short on the map (`left`) that it has enough of for an
+//   order, the most advanced first;
+// - or, were every good short, those it has enough of for an order, the
+//   one with the most left first;
+// - or, were there none (the map run dry of all of them), every one, the
+//   one with the most left first.
 template <typename Unlocked>
 std::vector<ItemKind> endless_choices(int chain, Unlocked unlocked, const std::optional<Reserves>& left) {
-    std::vector<ItemKind> can;
+    std::vector<ItemKind> plenty;
     std::vector<ItemKind> short_too;
-    for (const ItemKind k : themes()[static_cast<std::size_t>(chain)].items)
-        if (unlocked(k))
-            (short_of(k, left) ? short_too : can).push_back(k);
-    if (can.empty())
-        can = short_too;
-    std::stable_sort(can.begin(), can.end(), [](ItemKind a, ItemKind b) {
-        if (item_tier(a) != item_tier(b))
-            return item_tier(a) > item_tier(b);
-        return raw_resources_in(a, 1.0) > raw_resources_in(b, 1.0);
-    });
+    std::vector<ItemKind> all;
+    for (const ItemKind k : themes()[static_cast<std::size_t>(chain)].items) {
+        if (!unlocked(k))
+            continue;
+        all.push_back(k);
+        if (most_count(k, {}, left) >= kLeastCount)
+            (short_of(k, left) ? short_too : plenty).push_back(k);
+    }
+    if (!plenty.empty()) {
+        std::stable_sort(plenty.begin(), plenty.end(), more_advanced);
+        return plenty;
+    }
+    std::vector<ItemKind>& can = short_too.empty() ? all : short_too;
+    std::stable_sort(can.begin(), can.end(),
+                     [&](ItemKind a, ItemKind b) { return pieces_left(a, left) > pieces_left(b, left); });
     return can;
 }
 
-// Whether step `step` of an endless chain picks its goods afresh (every
-// kEndlessGoodsRun-th), rather than keeping the last order's.
+// An order moving on to other goods must pay at least this share of what
+// it would otherwise.
+constexpr double kFullOrderShare = 0.75;
+
+// Whether step `step` of an endless chain may move on to better goods
+// (every kEndlessGoodsRun-th), rather than keeping the last order's.
 bool fresh_goods_at(int step) {
     return step % kEndlessGoodsRun == 0;
 }
 
-// An order of endless chain `chain` at step `step`, of `main` (and a good
-// from `can` to go with it, drawn from `rng`), aiming to pay `points`,
-// fitted to the map's supply `left`.
-Delivery endless_order(int chain, int step, Rng& rng, int points, ItemKind main, std::optional<ItemKind> side,
-                       const std::vector<ItemKind>& can, const std::optional<Reserves>& left) {
-    if (!side) {
-        std::vector<ItemKind> others;
-        for (const ItemKind k : can)
-            if (k != main)
-                others.push_back(k);
-        if (!others.empty())
-            side = pick(rng, others);
+// The goods of an order aiming to pay `points`, of `main` (three fifths to
+// three quarters of it, by `share`, or all of it alone) and `side`, if
+// any (the rest): each in whole fives, at least five (or the side left
+// out), none taking more than most_for_an_order of any raw resource. A
+// main good held short by that leaves more to its side.
+std::vector<ItemStack> endless_goods(int points, double share, ItemKind main, std::optional<ItemKind> side,
+                                     const std::optional<Reserves>& left) {
+    const double raw = points * kRawPerPoint;
+    const auto count = [](ItemKind kind, double part) {
+        const double per = std::max(1.0, raw_resources_in(kind, 1.0));
+        return std::max(kLeastCount, static_cast<int>(std::lround(part / per / kLeastCount)) * kLeastCount);
+    };
+    const int main_count =
+        std::max(kLeastCount, std::min(count(main, side ? raw * share : raw), most_count(main, {}, left)));
+    std::vector<ItemStack> wants = {{main, main_count}};
+    if (side) {
+        const double rest = raw - raw_resources_in(main, main_count);
+        const int side_count =
+            std::min(count(*side, rest), most_count(*side, raw_by_resource(main, main_count), left));
+        if (rest >= raw_resources_in(*side, kLeastCount) / 2.0 && side_count >= kLeastCount)
+            wants.push_back({*side, side_count});
     }
-    std::vector<ItemStack> wants = goods(rng, points * kRawPerPoint, main, side);
-    fit_to_supply(wants, left);
     // Rounded to fives, it may pay a little over the most: never more.
-    while (delivery_points(wants) > kEndlessMaxPoints && wants.front().count > 5)
-        wants.front().count -= 5;
-    return make_delivery(themes()[static_cast<std::size_t>(chain)], rng, chain, step, std::move(wants));
+    while (delivery_points(wants) > kEndlessMaxPoints && wants.front().count > kLeastCount)
+        wants.front().count -= kLeastCount;
+    return wants;
+}
+
+// An order of endless chain `chain` at step `step`, of `main` and a good
+// from `can` to go with it (`prefer`, if it's one, otherwise whichever
+// lets it pay the most, drawn from `rng` among those about as good), aiming
+// to pay `points`, fitted to the map's supply `left`; `known` is
+// Delivery::known.
+Delivery endless_order(int chain, int step, Rng& rng, int points, ItemKind main, std::optional<ItemKind> prefer,
+                       const std::vector<ItemKind>& can, const std::optional<Reserves>& left, int known) {
+    const double share = 0.6 + 0.15 * static_cast<double>(rng.unit());
+    std::vector<ItemStack> wants;
+    const auto in = [](const std::vector<ItemStack>& goods, ItemKind k) {
+        return std::any_of(goods.begin(), goods.end(), [&](const ItemStack& s) { return s.kind == k; });
+    };
+    if (prefer && *prefer != main && std::find(can.begin(), can.end(), *prefer) != can.end()) {
+        wants = endless_goods(points, share, main, prefer, left);
+    } else {
+        std::vector<std::vector<ItemStack>> tries;
+        int best = 0;
+        for (const ItemKind k : can)
+            if (k != main) {
+                tries.push_back(endless_goods(points, share, main, k, left));
+                best = std::max(best, delivery_points(tries.back()));
+            }
+        std::vector<std::vector<ItemStack>> good;
+        for (std::vector<ItemStack>& t : tries)
+            if (delivery_points(t) * 10 >= best * 9)
+                good.push_back(std::move(t));
+        wants = good.empty() ? endless_goods(points, share, main, std::nullopt, left) : pick(rng, good);
+    }
+    // Two goods held short by their ores: a third (of other ores, the one
+    // making up the most of the rest) to make the order up.
+    if (wants.size() == 2 && delivery_points(wants) < points * kFullOrderShare) {
+        RawCost used{};
+        for (const ItemStack& s : wants) {
+            const RawCost of = raw_by_resource(s.kind, s.count);
+            for (std::size_t r = 0; r < used.size(); ++r)
+                used[r] += of[r];
+        }
+        const double rest = points * kRawPerPoint - raw_resources_in(main, wants[0].count) -
+                            raw_resources_in(wants[1].kind, wants[1].count);
+        std::optional<ItemStack> third;
+        for (const ItemKind k : can) {
+            if (in(wants, k))
+                continue;
+            const double per = std::max(1.0, raw_resources_in(k, 1.0));
+            const int n = std::min(static_cast<int>(std::floor(rest / per / kLeastCount)) * kLeastCount,
+                                   most_count(k, used, left));
+            if (n >= kLeastCount && (!third || raw_resources_in(k, n) > raw_resources_in(third->kind, third->count)))
+                third = ItemStack{k, n};
+        }
+        if (third)
+            wants.push_back(*third);
+    }
+    Delivery order = make_delivery(themes()[static_cast<std::size_t>(chain)], rng, chain, step, std::move(wants));
+    order.known = known;
+    return order;
 }
 
 // Step `step` of endless chain `chain`, from what `unlocked` says can be
-// made and the map has (`left`), sized for `earned` points earned so far;
-// `last` is the chain's order before it, if any. It keeps the last order's
-// goods, unless the step picks afresh (fresh_goods_at), there's no last
-// standing order, or one of its goods is short on the map: then its main
-// good is one of the two most advanced the player can make, and another
-// goes with it.
+// made (`known` of the chain's goods) and the map has (`left`), sized for
+// `earned` points earned so far; `last` is the chain's order before it, if
+// any. It keeps the last standing order's goods, but:
+// - at a step that may move on (fresh_goods_at), once more goods can be
+//   made than when those were picked, it moves on to a more advanced one
+//   (with the last's main good beside it), if one can fill an order about
+//   as big;
+// - if the last's main good can't be asked for now (short on the map, or
+//   too little left of it for an order of kEndlessLeastPoints), or there's
+//   no last standing order, it picks afresh: of the goods that can
+//   fill an order about as big as the best can, the first endless_choices
+//   gives (or, with no last order, one of the first two), with one of the
+//   last's goods beside it if it can.
 template <typename Unlocked>
-Delivery endless_delivery(std::uint64_t seed, int chain, int step, long long earned, Unlocked unlocked,
+Delivery endless_delivery(std::uint64_t seed, int chain, int step, long long earned, Unlocked unlocked, int known,
                           const std::optional<Reserves>& left, const Delivery* last) {
     Rng rng = step_rng(seed, chain, step);
     std::vector<ItemKind> can = endless_choices(chain, unlocked, left);
     assert(!can.empty() && "an endless chain asks for something made from the start");
     const auto takes = [&](ItemKind k) { return std::find(can.begin(), can.end(), k) != can.end(); };
     const int points = endless_target_points(earned);
-    if (last && last->standing && !fresh_goods_at(step) && takes(last->wants.front().kind)) {
-        std::optional<ItemKind> side;
-        if (last->wants.size() > 1 && takes(last->wants[1].kind))
-            side = last->wants[1].kind;
-        return endless_order(chain, step, rng, points, last->wants.front().kind, side, can, left);
+    std::optional<ItemKind> worn_out;  // the last's main good, if too little is left for an order of it
+    if (last && last->standing && takes(last->wants.front().kind)) {
+        const ItemKind main = last->wants.front().kind;
+        const std::optional<ItemKind> side =
+            last->wants.size() > 1 ? std::optional(last->wants[1].kind) : std::nullopt;
+        Rng keep_rng = rng;
+        Delivery keep = endless_order(chain, step, keep_rng, points, main, side, can, left, last->known);
+        // Not kept once the map has too little left for an order of a fair
+        // size of them (others may have more).
+        if (keep.points < std::min<double>(points, kEndlessLeastPoints) - 1.0) {
+            worn_out = main;
+        } else {
+            if (!fresh_goods_at(step) || known <= last->known)
+                return keep;
+            keep.known = known;
+            for (const ItemKind k : can) {
+                if (!more_advanced(k, main))
+                    break;
+                Rng up_rng = rng;
+                Delivery up = endless_order(chain, step, up_rng, points, k, main, can, left, known);
+                if (up.points >= std::min(keep.points, points) * kFullOrderShare)
+                    return up;
+            }
+            return keep;
+        }
     }
-    // Afresh: of goods an order can be made of in full (one whose ore is
-    // scarce in every sector, as iridium is, would be cut far short), one
-    // of the two most advanced.
+    // Afresh, of goods that can fill an order about as big as the best can.
+    std::optional<ItemKind> prefer;
+    if (last)
+        for (const ItemStack& s : last->wants)
+            if (!prefer && takes(s.kind) && s.kind != worn_out)
+                prefer = s.kind;
     std::vector<ItemKind> full;
-    for (const ItemKind k : can)
-        if (most_points_of(k, left) >= points * kFullOrderShare)
-            full.push_back(k);
-    const std::vector<ItemKind>& from = full.empty() ? can : full;
-    const ItemKind main =
-        from[static_cast<std::size_t>(rng.range(0, static_cast<int>(std::min<std::size_t>(2, from.size())) - 1))];
-    return endless_order(chain, step, rng, points, main, std::nullopt, can, left);
+    int best = 0;
+    std::vector<int> pays;
+    for (const ItemKind k : can) {
+        Rng try_rng = rng;
+        pays.push_back(endless_order(chain, step, try_rng, points, k, prefer, can, left, known).points);
+        best = std::max(best, pays.back());
+    }
+    for (std::size_t i = 0; i < can.size(); ++i)
+        if (pays[i] >= best * kFullOrderShare)
+            full.push_back(can[i]);
+    const int choices = last ? 1 : static_cast<int>(std::min<std::size_t>(2, full.size()));
+    const ItemKind main = full[static_cast<std::size_t>(rng.range(0, choices - 1))];
+    return endless_order(chain, step, rng, points, main, prefer, can, left, known);
 }
 
 }  // namespace
@@ -460,15 +583,51 @@ void Progress::extend_endless() {
 }
 
 Delivery Progress::next_order(int chain) const {
+    return order_at(chain, chain_deliveries(chain).size());
+}
+
+Delivery Progress::order_at(int chain, std::size_t step) const {
     const std::vector<std::size_t> before = chain_deliveries(chain);
-    const Delivery* last = before.empty() ? nullptr : &deliveries_[before.back()];
-    return endless_delivery(seed_, chain, static_cast<int>(before.size()), earned_,
-                            [this](ItemKind k) { return unlocked(k); }, supply_, last);
+    const Delivery* last = step == 0 ? nullptr : &deliveries_[before[step - 1]];
+    return endless_delivery(seed_, chain, static_cast<int>(step), earned_,
+                            [this](ItemKind k) { return unlocked(k); }, goods_known(chain), supply_, last);
+}
+
+void Progress::set_supply(const Reserves& left) {
+    supply_ = left;
+    // A standing order the map can no longer fill (the other chain took
+    // the last of an ore it shares), with nothing delivered toward it yet,
+    // is made up again, for goods the map has.
+    for (int chain = 0; chain < kDeliveryChains; ++chain) {
+        const std::optional<std::size_t> d = chain_current(chain);
+        if (!chain_endless(chain) || !d || !deliveries_[*d].standing || delivered_total(*d) > 0 || map_can_fill(*d))
+            continue;
+        const std::vector<std::size_t> in_chain = chain_deliveries(chain);
+        if (in_chain.back() != *d)
+            continue;
+        Delivery again = order_at(chain, in_chain.size() - 1);
+        if (again.wants == deliveries_[*d].wants)
+            continue;
+        std::swap(deliveries_[*d], again);
+        if (!map_can_fill(*d))
+            std::swap(deliveries_[*d], again);  // no better
+    }
 }
 
 std::optional<std::vector<ItemKind>> Progress::next_goods(int chain) const {
     const std::optional<std::size_t> d = chain_current(chain);
-    if (!chain_endless(chain) || !d || !deliveries_[*d].standing)
+    if (!chain_endless(chain) || !d)
+        return std::nullopt;
+    // An older save's order with more of its own after it: the next of them.
+    const std::vector<std::size_t> in_chain = chain_deliveries(chain);
+    if (in_chain.back() != *d) {
+        const std::size_t next = *std::upper_bound(in_chain.begin(), in_chain.end(), *d);
+        std::vector<ItemKind> kinds;
+        for (const ItemStack& s : deliveries_[next].wants)
+            kinds.push_back(s.kind);
+        return kinds;
+    }
+    if (!deliveries_[*d].standing)
         return std::nullopt;
     // As if the order now were made (its points earned).
     Progress after = *this;
@@ -484,6 +643,26 @@ bool Progress::short_on_map(ItemKind kind) const {
     return short_of(kind, supply_);
 }
 
+bool Progress::map_can_fill(std::size_t d) const {
+    if (!supply_)
+        return true;
+    RawCost need{};
+    for (const ItemStack& s : deliveries_[d].wants) {
+        const RawCost of = raw_by_resource(s.kind, std::max(0, s.count - delivered(d, s.kind)));
+        for (std::size_t r = 0; r < need.size(); ++r)
+            need[r] += of[r];
+    }
+    for (std::size_t r = 0; r < need.size(); ++r)
+        if (need[r] > (*supply_)[r])
+            return false;
+    return true;
+}
+
+int Progress::goods_known(int chain) const {
+    const std::vector<ItemKind>& items = themes()[static_cast<std::size_t>(chain)].items;
+    return static_cast<int>(std::count_if(items.begin(), items.end(), [this](ItemKind k) { return unlocked(k); }));
+}
+
 std::vector<Delivery> Progress::order_options(int chain) const {
     const std::optional<std::size_t> d = chain_current(chain);
     if (!chain_endless(chain) || !d || !deliveries_[*d].standing)
@@ -492,14 +671,48 @@ std::vector<Delivery> Progress::order_options(int chain) const {
     const std::vector<std::size_t> in_chain = chain_deliveries(chain);
     const int step = static_cast<int>(std::find(in_chain.begin(), in_chain.end(), *d) - in_chain.begin());
     const std::vector<ItemKind> can = endless_choices(chain, [this](ItemKind k) { return unlocked(k); }, supply_);
+    const auto takes = [&](ItemKind k) { return std::find(can.begin(), can.end(), k) != can.end(); };
+    // Aiming at what a new order would pay, not this one (which may have
+    // been cut short, or changed to goods that pay less).
+    const int points = endless_target_points(earned_);
+    const int known = goods_known(chain);
+    // Each a set of goods once (main and side either way round).
+    const auto kinds_of = [](const Delivery& order) {
+        std::vector<ItemKind> kinds;
+        for (const ItemStack& s : order.wants)
+            kinds.push_back(s.kind);
+        std::sort(kinds.begin(), kinds.end());
+        return kinds;
+    };
+    std::vector<std::vector<ItemKind>> seen = {kinds_of(now)};
     std::vector<Delivery> options;
+    const auto offer = [&](Delivery order) {
+        const std::vector<ItemKind> kinds = kinds_of(order);
+        if (std::find(seen.begin(), seen.end(), kinds) != seen.end())
+            return;
+        seen.push_back(kinds);
+        options.push_back(std::move(order));
+    };
+    // The goods of the order before, as they were (a line built for them
+    // can go back to them).
+    if (step > 0) {
+        const Delivery& before = deliveries_[in_chain[static_cast<std::size_t>(step - 1)]];
+        const ItemKind main = before.wants.front().kind;
+        if (before.standing && takes(main)) {
+            Rng rng = step_rng(seed_ ^ 0x5851F42D4C957F2Dull, chain, step);
+            const std::optional<ItemKind> side =
+                before.wants.size() > 1 ? std::optional(before.wants[1].kind) : std::nullopt;
+            offer(endless_order(chain, step, rng, points, main, side, can, supply_, known));
+        }
+    }
+    // Then each other main good, with this order's main good beside it
+    // (so what's delivered of that is kept) where it can be.
     for (const ItemKind main : can) {
         if (main == now.wants.front().kind)
             continue;
         // Its own draw, the same each time it's offered.
         Rng rng = step_rng(seed_ ^ (static_cast<std::uint64_t>(main) + 1) * 0xA24BAED4963EE407ull, chain, step);
-        options.push_back(endless_order(chain, step, rng, std::max(now.points, kEndlessBasePoints), main, std::nullopt,
-                                        can, supply_));
+        offer(endless_order(chain, step, rng, points, main, now.wants.front().kind, can, supply_, known));
     }
     return options;
 }

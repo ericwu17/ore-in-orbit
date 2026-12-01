@@ -134,25 +134,37 @@ its own, from its map's seed, out of each sector's line of goods.
   done.
 - The shipyard (next to home) and the fuel depot keep ordering for good:
   standing orders, a new one made up as soon as the last is made, open at
-  once. The shipyard wants iron and what's made from it (gears, circuits,
-  steel, frames, advanced circuits, iridium plates); the depot glass,
-  copper and what the refinery makes (and never fuel cells, the fleet's
-  jump fuel). Each aims to pay 6 currency plus twice the square root of all
-  the currency deliveries have paid so far, up to 60 (1,500 raw resources).
-  - Goods: most orders ask for the same goods as the last, so a line built
-    for them keeps working whatever techs are bought. Every 4th picks
-    afresh, among the most advanced goods the player can make by then. The
-    deliveries list shows the next order's goods ("Next order: ...", marked
-    "new goods" when they change), so there's time to get a line ready.
+  once. The shipyard wants iron and what's made from it (plates, gears,
+  steel, frames) and iridium plates; the depot glass, copper, focus
+  crystals and what the refinery makes (and never fuel cells, the fleet's
+  jump fuel). So the two draw on different ores: the shipyard on iron,
+  iridium and a little carbon (in steel), the depot on copper, silica and
+  carbon. Each aims to pay 6 currency plus twice the square root of all the
+  currency deliveries have paid so far, up to 60 (1,500 raw resources).
+  - Goods: each order asks for the same goods as the last, so a line built
+    for them keeps working. Only when a tech the player buys brings a more
+    advanced good the sector takes does it move on to it, at the next 4th
+    order, keeping the last order's main good beside the new one (so the
+    shipyard goes from plates and gears to steel, frames, then iridium, as
+    the techs come). The deliveries list shows the next order's goods
+    ("Next order: ...", marked "new goods" when they change), so there's
+    time to get a line ready.
   - Running out: no order takes more than a quarter of a fresh sector's
-    reserves of any ore, nor a tenth of what the whole map has left of it.
-    Once the map is down to a few orders' worth of an ore, fresh orders
-    turn to goods made from others, and an order of goods from it says so.
-  - "Change goods..." opens a list of what a standing order could ask for
-    instead: one order for each other good its sector takes that the
-    player can make, each with its goods and pay. Picking one keeps what
-    was delivered of goods it wants too; the rest is lost (the list says
-    how much). The orders after it keep the new goods.
+    reserves of any ore, nor more than a tenth of what the whole map has
+    left of it (though always up to 10 currency's worth, while it lasts, so
+    the last orders aren't tiny). Once the map is down to a few orders'
+    worth of an ore, orders turn to goods made from others, and an order
+    of goods from it says so; once every good is short, to the one with the
+    most left. An order the map can no longer fill (the other sector took
+    the last of an ore) is made up again, if nothing was delivered toward
+    it yet; otherwise it says so.
+  - "Change goods..." (or Escape to back out) opens a list of what a
+    standing order could ask for instead: the order before's goods, then
+    one order for each other good its sector takes that the player can
+    make, each with its goods and pay (what a new order would pay). Picking
+    one keeps what was delivered of goods it wants too, short of
+    completing it; the rest is lost (the list says how much). The orders
+    after it keep the new goods, until a tech brings better ones.
 
 Fly a ship there, belt the goods into a
 provider on it, and the provider hands them straight over, 12 a second,
@@ -199,8 +211,9 @@ is for and the deliveries waiting on it.
 Every tech costs 375 currency in all. The finite deliveries pay about 210
 of it; the standing orders the rest (a player who makes every delivery
 they can has bought the whole tree after about ten of them, with about 410
-earned), and keep paying after, up to 60 an order, for about 300 orders
-before the whole map's ore is gone.
+earned), and keep paying after, up to 60 an order, for about 270 orders
+before the whole map's ore is gone (about 100 of the depot's, 170 of the
+shipyard's; nearly all paying 60, the last few of each about 10).
 
 ### The fleet
 

@@ -832,6 +832,10 @@ bool DrawChangeGoods(Progress& progress, std::size_t d) {
     ImGui::TextColored(theme::kGood, "Pays %d %s", now.points, kPointsShort);
     ImGui::SeparatorText("It could ask for instead");
     const int in = progress.delivered_total(d);
+    // The options scroll, rather than run off a small screen.
+    const float most_height = ImGui::GetMainViewport()->Size.y * 0.55f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, most_height));
+    ImGui::BeginChild("##options", ImVec2(ImGui::GetFontSize() * 25.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
     for (std::size_t o = 0; o < options.size(); ++o) {
         ImGui::PushID(static_cast<int>(o));
         std::string goods;
@@ -859,8 +863,9 @@ bool DrawChangeGoods(Progress& progress, std::size_t d) {
     }
     if (options.empty())
         ImGui::TextColored(theme::kTextDim, "Nothing else it takes can be made now");
+    ImGui::EndChild();
     ImGui::Spacing();
-    if (ImGui::Button("Keep it as it is"))
+    if (ImGui::Button("Keep it as it is") || ShortcutPressed(ImGuiKey_Escape))
         ImGui::CloseCurrentPopup();
     ImGui::PopTextWrapPos();
     ImGui::EndPopup();
@@ -905,8 +910,9 @@ void DrawDeliveries(World& world, const FleetShip& current) {
             ImGui::TextColored(theme::kGood, "+%d %s, %s standing order", delivery.points, kPointsShort,
                                chain_role(delivery.chain));
             ImGui::SetItemTooltip("The %s keeps ordering: another after each one, bigger the more %s you've earned "
-                                  "(up to %d %s an order). Most keep the same goods; every %dth picks the most "
-                                  "advanced you can make.",
+                                  "(up to %d %s an order).\nEach keeps the same goods, unless a tech you buy\n"
+                                  "brings better ones (then, every %dth order, it moves on to them),\n"
+                                  "or the map runs short of their ore.",
                                   chain_role(delivery.chain), kPointsName, kEndlessMaxPoints, kPointsShort,
                                   kEndlessGoodsRun);
         } else {
@@ -928,11 +934,21 @@ void DrawDeliveries(World& world, const FleetShip& current) {
         if (here && !has_provider)
             ImGui::TextColored(theme::kWarnText, "Belt the goods into a provider on this ship to deliver them");
         if (endless) {
-            // Goods whose ore the map is running out of: a reason to change.
-            for (const ItemStack& s : delivery.wants)
-                if (progress.short_on_map(s.kind))
-                    ImGui::TextColored(theme::kWarnText, "The map is running out of what %s takes: change goods?",
-                                       item_name(s.kind));
+            // Goods whose ore the map is running out of: a reason to change,
+            // if there's something better to change to.
+            bool better = false;
+            for (const Delivery& option : progress.order_options(delivery.chain))
+                better = better || std::none_of(option.wants.begin(), option.wants.end(), [&](const ItemStack& s) {
+                             return progress.short_on_map(s.kind);
+                         });
+            const char* ask = better ? ": change goods?" : "";
+            if (!progress.map_can_fill(d))
+                ImGui::TextColored(theme::kWarnText, "The map hasn't the ore left to fill this order%s", ask);
+            else
+                for (const ItemStack& s : delivery.wants)
+                    if (progress.short_on_map(s.kind) && progress.delivered(d, s.kind) < s.count)
+                        ImGui::TextColored(theme::kWarnText, "The map is running out of what %s takes%s",
+                                           item_name(s.kind), ask);
             // What the next order will want, so a line can be ready for it.
             if (const std::optional<std::vector<ItemKind>> next = progress.next_goods(delivery.chain)) {
                 std::vector<ItemKind> now;
@@ -951,8 +967,9 @@ void DrawDeliveries(World& world, const FleetShip& current) {
                 ImGui::OpenPopup("Change goods");
             }
             ImGui::EndDisabled();
-            ImGui::SetItemTooltip("Pick other goods for this standing order, from what the %s takes that you can "
-                                  "make now (the next orders keep them)",
+            ImGui::SetItemTooltip("Pick other goods for this standing order, from what the %s takes\n"
+                                  "that you can make now. The next orders keep them, until a tech\n"
+                                  "you buy brings better goods.",
                                   chain_role(delivery.chain));
             if (DrawChangeGoods(progress, d)) {
                 ImGui::PopID();

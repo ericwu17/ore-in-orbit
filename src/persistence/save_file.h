@@ -19,7 +19,7 @@
 //         "progress": { "delivery_seed": 98765,
 //                       "deliveries": [ { "name": "Circuit wiring order", "chain": 1,
 //                                         "wants": [ { "item": "Circuit", "count": 40 }, ... ],
-//                                         "points": 5, "standing": false, "done": false,
+//                                         "points": 5, "standing": false, "known": 0, "done": false,
 //                                         "delivered": {...} }, ... ],
 //                       "points": 12, "earned": 20, "techs": ["Steelworks"],
 //                       "found_weapons": [...] },

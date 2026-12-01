@@ -259,6 +259,7 @@ struct SaveAccess {
                        {"wants", std::move(wants)},
                        {"points", delivery.points},
                        {"standing", delivery.standing},
+                       {"known", delivery.known},
                        {"done", static_cast<bool>(progress.complete_[d])}};
             if (!delivered.empty())
                 jd["delivered"] = std::move(delivered);
@@ -348,9 +349,17 @@ struct SaveAccess {
             }
             delivery.points = static_cast<int>(load_int(jd.at("points"), 1, 1'000'000'000));
             // Saved since standing orders were told from older saves' table
-            // orders; before then, every delivery of an endless chain was one.
+            // orders; before then, every delivery of an endless chain named
+            // with its number ("... #3") was one, and the table's weren't.
             const auto standing = jd.find("standing");
-            delivery.standing = standing != jd.end() ? standing->get<bool>() : chain_endless(delivery.chain);
+            delivery.standing = standing != jd.end()
+                                    ? standing->get<bool>()
+                                    : chain_endless(delivery.chain) && delivery.name.find(" #") != std::string::npos;
+            // Saved since orders moved on to better goods only once a tech
+            // brought one; before then, as if the goods were picked now.
+            const auto known = jd.find("known");
+            delivery.known = known != jd.end() ? static_cast<int>(load_int(*known, 0, 1000))
+                                               : progress.goods_known(delivery.chain);
             if (delivery.wants.empty())
                 continue;
             progress.deliveries_.push_back(std::move(delivery));

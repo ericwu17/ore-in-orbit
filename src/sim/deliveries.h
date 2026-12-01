@@ -19,15 +19,18 @@
 // The others are endless (chain_endless): standing orders, one at a time,
 // a new one made up as soon as the last is made, open at once, more of
 // them the more points the player has earned all game (Progress::earned):
-// endless_target_points. Most ask for the same goods as the last (so a line
-// built for them keeps working, whatever techs are bought); every
-// kEndlessGoodsRun-th picks afresh, the most advanced goods the player can
-// make by then, and the player can see the next order's goods coming
-// (Progress::next_goods). None asks for more than the map can give: each
-// is sized to what's left (StarMap::total_left, which the fleet keeps
-// Progress told of), and once a good's ore runs short on the map, orders
-// turn to others. The player can change a standing order for one of other
-// goods (Progress::order_options, Progress::change_order).
+// endless_target_points. Each asks for the same goods as the last (so a line
+// built for them keeps working), except: every kEndlessGoodsRun-th, if a
+// tech has since let the player make a more advanced good the chain takes,
+// it moves on to that, keeping one of the last order's goods beside it; and
+// once a good's ore runs short on the map, orders turn to others (then, if
+// every good is short, to those with the most left). The player can see the
+// next order's goods coming (Progress::next_goods). None asks for more than
+// the map can give: each is sized to what's left (StarMap::total_left,
+// which the fleet keeps Progress told of). The player can change a standing
+// order for one of other goods (Progress::order_options,
+// Progress::change_order), and the next orders keep those until another
+// tech brings better goods.
 //
 // The fleet's providers (see building.h) in that sector hand over what
 // they hold of what it wants, and what's delivered is used up (see
@@ -71,6 +74,10 @@ struct Delivery {
     // A standing order, made up for an endless chain (not one of the table
     // older saves had, which a sector that's endless now may still have).
     bool standing = false;
+    // A standing order's: how many of its chain's goods the player could
+    // make (Progress::goods_known) when its goods were picked. An order
+    // moves on to better goods only once more can be made than then.
+    int known = 0;
 };
 
 struct Tech {
@@ -124,12 +131,16 @@ constexpr double kEndlessMaxSectorShare = 0.25;
 // standing orders shrink as the map runs low, rather than wanting what
 // isn't there).
 constexpr double kEndlessMaxLeftShare = 0.1;
+// But an order may always take this many points' worth of an ore, as long
+// as the map has it (so orders don't dwindle to nothing).
+constexpr double kEndlessLeastPoints = 10.0;
 // A good is short on the map once less than this many standing orders'
 // worth (at kEndlessMaxSectorShare of a sector) of a raw resource it takes
 // is left: standing orders then turn to other goods.
 constexpr double kScarceOrders = 4.0;
-// Every this-many standing orders, a chain picks its goods afresh: the
-// most advanced it can make by then (in between, each keeps the last's).
+// Every this-many standing orders, a chain may move on to better goods (if
+// a tech has brought one since its goods were picked); in between, each
+// keeps the last's.
 constexpr int kEndlessGoodsRun = 4;
 int endless_target_points(long long earned);
 
@@ -180,6 +191,9 @@ private:
     void extend_endless();
     // The order endless chain `chain` would get next, made up now.
     Delivery next_order(int chain) const;
+    // Its order at step `step` (its `step`th, from 0), made up now (after
+    // those before it).
+    Delivery order_at(int chain, std::size_t step) const;
     // Delivery `d` complete: pays out, and makes up the next of an endless
     // chain.
     void finish(std::size_t d);
@@ -229,9 +243,10 @@ public:
     // chain, or one on an order older saves had).
     std::optional<std::vector<ItemKind>> next_goods(int chain) const;
     // What the standing order of endless chain `chain` could be changed to:
-    // one order for each other main good the chain takes that can be made
-    // and isn't short on the map, aiming to pay what the order now does.
-    // Empty if it can't be changed (a finite chain, or an older save's order).
+    // the order before's goods again (if they differ), then one order for
+    // each other main good the chain takes that can be made and isn't short
+    // on the map, each aiming to pay what a new order would. Empty if it
+    // can't be changed (a finite chain, or an older save's order).
     std::vector<Delivery> order_options(int chain) const;
     bool can_change_order(int chain) const;
     // Replaces endless chain `chain`'s standing order with order_options'
@@ -246,9 +261,16 @@ public:
     int delivered_total(std::size_t d) const;
     // Whether `kind` takes an ore the map is short of (see kScarceOrders).
     bool short_on_map(ItemKind kind) const;
+    // Whether the map has left (as last told) the raw resources that what
+    // delivery `d` still wants takes (true when not told).
+    bool map_can_fill(std::size_t d) const;
+    // How many of the goods endless chain `chain` takes the player can
+    // make now.
+    int goods_known(int chain) const;
     // Tells it what the map has left (StarMap::total_left), which standing
-    // orders made up from now on fit.
-    void set_supply(const Reserves& left) { supply_ = left; }
+    // orders made up from now on fit. A standing order with nothing
+    // delivered toward it that the map can no longer fill is made up again.
+    void set_supply(const Reserves& left);
 
     // The deliveries not yet made asking for something tech `t` unlocks
     // (which wait for it).
