@@ -27,6 +27,8 @@
 // and enemy.
 #pragma once
 
+#include "sim/deliveries.h"
+#include "sim/reserves.h"
 #include "sim/enemies.h"
 #include "sim/game_types.h"
 
@@ -36,31 +38,8 @@
 #include <string>
 #include <vector>
 
-// The raw resources, the ones collectors gather, in ItemKind order: what a
-// sector's reserves are listed by.
-constexpr ItemKind kRawResources[] = {ItemKind::IronOre, ItemKind::CopperOre, ItemKind::Silica, ItemKind::Carbon,
-                                      ItemKind::IridiumOre};
-constexpr int kRawResourceCount = static_cast<int>(std::size(kRawResources));
-
-// Where `kind` is in kRawResources, or nullopt if it isn't a raw resource.
-std::optional<int> raw_resource_index(ItemKind kind);
-
 // The highest threat a sector has.
 constexpr int kMaxThreat = 5;
-
-// How many of each raw resource are left to gather in a sector, by
-// kRawResources index. 0: run out (or never there).
-using Reserves = std::array<int, kRawResourceCount>;
-
-// What home starts with: enough of each to reach the "Escape velocity"
-// delivery (weapons) with a factory of a fair size, a jump and a first
-// fight's ammunition, and a margin over (see the readme's
-// "Running out" section for the sums); and some of everything, iridium
-// included, so no recipe is out of reach at home.
-constexpr Reserves kHomeReserves = {7000, 1200, 1100, 1700, 1000};
-// What a sector other than home starts with of each resource it has (none
-// of the others): more than home.
-constexpr Reserves kSectorReserves = {10'500, 1800, 1650, 2550, 1500};
 
 struct Sector {
     std::string name;
@@ -92,8 +71,8 @@ private:
     friend struct SaveAccess;
 
     std::vector<Sector> sectors;
-    // The sector each delivery is taken in, by delivery index.
-    std::vector<int> delivery_sectors;
+    // The sector each delivery chain is taken in, by chain.
+    std::vector<int> chain_sectors;
 
 public:
     // About kStarMapSize sectors scattered around home (sector 0, visited),
@@ -111,13 +90,19 @@ public:
     // there.
     bool known(int i) const;
 
+    // What every sector together has left of each raw resource.
+    Reserves total_left() const;
+
     // A ship arrived in `i`: visited from now on.
     void visit(int i);
 
-    // The sector delivery `d` is taken in (-1 if the map has none for it).
-    int delivery_sector(std::size_t d) const;
-    // The deliveries taken in sector `i`, in table order.
-    std::vector<std::size_t> deliveries_at(int i) const;
+    // The sector delivery chain `chain` is taken in (-1 if the map has
+    // none for it).
+    int chain_sector(int chain) const;
+    // The sector `delivery` is taken in (its chain's).
+    int delivery_sector(const Delivery& delivery) const { return chain_sector(delivery.chain); }
+    // The deliveries of `progress` taken in sector `i`, in order.
+    std::vector<std::size_t> deliveries_at(int i, const Progress& progress) const;
 };
 
 // How many sectors StarMap::generate() makes.

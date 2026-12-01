@@ -124,9 +124,49 @@ and a frontier outpost), each marked on the star map with a green diamond
 while it has a request open (a hollow one while its next request waits on a
 tech). Hover a sector on the map to see what it asks
 for, how much is in, and what it pays. Each sector asks for one delivery at
-a time, the next once that one is made, each asking for more, and for parts
-further up the production chain, than the one before; make them in any
-order, in whichever sectors suit. Fly a ship there, belt the goods into a
+a time, the next once that one is made; make them in any order, in
+whichever sectors suit. No delivery is written out by hand: each game makes
+its own, from its map's seed, out of each sector's line of goods.
+
+- The electronics works, the observatory and the frontier outpost each ask
+  for four, each asking for more, and for parts needing later techs, than
+  the one before (about 5, 11, 20 and 34 currency's worth); then they're
+  done.
+- The shipyard (next to home) and the fuel depot keep ordering for good:
+  standing orders, a new one made up as soon as the last is made, open at
+  once. The shipyard wants iron and what's made from it (plates, gears,
+  steel, frames) and iridium plates; the depot glass, copper, focus
+  crystals and what the refinery makes (and never fuel cells, the fleet's
+  jump fuel). So the two draw on different ores: the shipyard on iron,
+  iridium and a little carbon (in steel), the depot on copper, silica and
+  carbon. Each aims to pay 6 currency plus twice the square root of all the
+  currency deliveries have paid so far, up to 60 (1,500 raw resources).
+  - Goods: each order asks for the same goods as the last, so a line built
+    for them keeps working. Only when a tech the player buys brings a more
+    advanced good the sector takes does it move on to it, at the next 4th
+    order, keeping the last order's main good beside the new one (so the
+    shipyard goes from plates and gears to steel, frames, then iridium, as
+    the techs come). The deliveries list shows the next order's goods
+    ("Next order: ...", marked "new goods" when they change), so there's
+    time to get a line ready.
+  - Running out: no order takes more than a quarter of a fresh sector's
+    reserves of any ore, nor more than a tenth of what the whole map has
+    left of it (though always up to 10 currency's worth, while it lasts, so
+    the last orders aren't tiny). Once the map is down to a few orders'
+    worth of an ore, orders turn to goods made from others, and an order
+    of goods from it says so; once every good is short, to the one with the
+    most left. An order the map can no longer fill (the other sector took
+    the last of an ore) is made up again, if nothing was delivered toward
+    it yet; otherwise it says so.
+  - "Change goods..." (or Escape to back out) opens a list of what a
+    standing order could ask for instead: the order before's goods, then
+    one order for each other good its sector takes that the player can
+    make, each with its goods and pay (what a new order would pay). Picking
+    one keeps what was delivered of goods it wants too, short of
+    completing it; the rest is lost (the list says how much). The orders
+    after it keep the new goods, until a tech brings better ones.
+
+Fly a ship there, belt the goods into a
 provider on it, and the provider hands them straight over, 12 a second,
 and they're used up. A provider holds nothing: it only takes what the
 delivery still wants, and what requesters there are ready for, so a
@@ -168,7 +208,12 @@ is for and the deliveries waiting on it.
 - Tier 7, the capstones: Starforge (Fabricator Mk3), after Fabrication and
   Processors; Carrier hull, after Frigate hull and Processors.
 
-Every delivery pays 402 currency in all, and every tech costs 375.
+Every tech costs 375 currency in all. The finite deliveries pay about 210
+of it; the standing orders the rest (a player who makes every delivery
+they can has bought the whole tree after about ten of them, with about 410
+earned), and keep paying after, up to 60 an order, for about 270 orders
+before the whole map's ore is gone (about 100 of the depot's, 170 of the
+shipyard's; nearly all paying 60, the last few of each about 10).
 
 ### The fleet
 
@@ -437,8 +482,11 @@ and every minute while you play. The save list (Play) loads a save (Load,
 or double-click it), renames it (the pencil), copies it, or deletes it
 (after asking). Saves are JSON, so you can read them; one the game can't
 read stays in the list, greyed out, with the reason in its tooltip. That
-goes for saves from an older save format too (`kSaveVersion`): there are no
-upgrades between formats. Items and recipes the game no longer knows don't
+goes for saves from an older save format too (`kSaveVersion`), with one
+exception: format 11 saves, from before deliveries were made up per game,
+still load (their deliveries from the table every game had then, their
+standing orders made up after it) and are written back as format 12, which
+a build from then refuses. Items and recipes the game no longer knows don't
 make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).
@@ -591,11 +639,13 @@ One directory per layer under `src/`; includes name their layer
     action kept as what it changed at each building's top-left cell
     (before and after, as blueprint pieces), and undoing the last one, all
     or nothing.
-  - `deliveries.h/.cpp` — the deliveries (their chains, what each wants,
-    what each pays), the techs (price, what each comes after, what it
-    unlocks) and `Progress`, the fleet's way through them (deliveries made,
-    currency, techs bought; every bridge shares one), which gates
-    hand-crafting and machine recipes.
+  - `deliveries.h/.cpp` — the delivery chains (each sector's line of goods,
+    finite or endless) and how a game's deliveries are made up from them,
+    the techs (price, what each comes after, what it unlocks) and
+    `Progress`, the fleet's way through them (the deliveries made up so far
+    and how far along each is, currency to spend and earned all game, techs
+    bought; every bridge shares one), which gates hand-crafting and machine
+    recipes.
   - `fleet.h/.cpp` — `Fleet`: the player's ships (`FleetShip`: an id, a
     name, a `Ship` and the sector it's in), the `Progress` they share,
     building a new ship in a layout, cargo pods in flight between ships

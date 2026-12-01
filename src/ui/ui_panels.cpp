@@ -810,13 +810,74 @@ void ItemIcons(const std::vector<ItemKind>& kinds) {
     }
 }
 
+// The endless chain whose standing order the "Change goods" window is for.
+int g_change_goods_chain = -1;
+
+// The "Change goods" window (opened by the button beside standing order
+// `d`): each order it could become, its goods and pay, and how much of
+// what's delivered toward it would be kept; picking one swaps it. True if
+// it did.
+bool DrawChangeGoods(Progress& progress, std::size_t d) {
+    const int chain = g_change_goods_chain;
+    bool changed = false;
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 26.0f, 0.0f), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("Change goods", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return false;
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 25.0f);
+    const std::vector<Delivery> options = chain >= 0 ? progress.order_options(chain) : std::vector<Delivery>{};
+    const Delivery& now = progress.delivery(d);
+    ImGui::Text("%s now asks for:", now.name.c_str());
+    for (const ItemStack& s : now.wants)
+        ImGui::BulletText("%d %s (%d in)", s.count, item_name(s.kind), progress.delivered(d, s.kind));
+    ImGui::TextColored(theme::kGood, "Pays %d %s", now.points, kPointsShort);
+    ImGui::SeparatorText("It could ask for instead");
+    const int in = progress.delivered_total(d);
+    // The options scroll, rather than run off a small screen.
+    const float most_height = ImGui::GetMainViewport()->Size.y * 0.55f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, most_height));
+    ImGui::BeginChild("##options", ImVec2(ImGui::GetFontSize() * 25.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
+    for (std::size_t o = 0; o < options.size(); ++o) {
+        ImGui::PushID(static_cast<int>(o));
+        std::string goods;
+        for (const ItemStack& s : options[o].wants)
+            goods += (goods.empty() ? "" : " + ") + std::to_string(s.count) + " " + item_name(s.kind);
+        if (ImGui::Button("Pick")) {
+            changed = progress.change_order(chain, o);
+            PlayUi(audio::Sound::UiPanelOpen);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        ImGui::Text("%s", goods.c_str());
+        ImGui::TextColored(theme::kGood, "Pays %d %s", options[o].points, kPointsShort);
+        if (in > 0) {
+            const int kept = progress.kept_on_change(chain, o);
+            ImGui::SameLine();
+            ImGui::TextColored(kept < in ? theme::kWarnText : theme::kTextDim, "keeps %d of the %d delivered", kept, in);
+        }
+        for (const ItemStack& s : options[o].wants)
+            if (progress.short_on_map(s.kind))
+                ImGui::TextColored(theme::kWarnText, "The map is running out of what %s takes", item_name(s.kind));
+        ImGui::PopID();
+        if (changed)
+            break;
+    }
+    if (options.empty())
+        ImGui::TextColored(theme::kTextDim, "Nothing else it takes can be made now");
+    ImGui::EndChild();
+    ImGui::Spacing();
+    if (ImGui::Button("Keep it as it is") || ShortcutPressed(ImGuiKey_Escape))
+        ImGui::CloseCurrentPopup();
+    ImGui::PopTextWrapPos();
+    ImGui::EndPopup();
+    return changed;
+}
+
 // Each sector's current request: the open ones (where each is taken, what
 // it wants, how much has been delivered, and what it pays), then those
 // waiting on a tech (and which); the points to spend, and the Shop.
-void DrawDeliveries(const World& world, const FleetShip& current) {
-    const Progress& progress = world.get_fleet().get_progress();
-    const std::string label = "Deliveries (" + std::to_string(progress.done_count()) + " / " +
-                              std::to_string(all_deliveries().size()) + ")###deliveries";
+void DrawDeliveries(World& world, const FleetShip& current) {
+    Progress& progress = world.get_fleet().get_progress();
+    const std::string label = "Deliveries (" + std::to_string(progress.done_count()) + " made)###deliveries";
     if (!theme::CollapsingSection(label.c_str()))
         return;
     ImGui::PushTextWrapPos(0.0f);
@@ -825,11 +886,6 @@ void DrawDeliveries(const World& world, const FleetShip& current) {
     if (ImGui::SmallButton("Shop")) {
         g_fleet.show_shop = true;
         PlayUi(audio::Sound::UiPanelOpen);
-    }
-    if (progress.all_complete()) {
-        ImGui::TextColored(theme::kGood, "Every delivery made");
-        ImGui::PopTextWrapPos();
-        return;
     }
     const std::vector<std::size_t> open = progress.open_deliveries();
     if (open.empty())
@@ -841,14 +897,27 @@ void DrawDeliveries(const World& world, const FleetShip& current) {
     const StarMap& map = world.get_map();
     const bool has_provider = current.ship.has_building(ItemKind::Provider);
     for (const std::size_t d : open) {
-        const Delivery& delivery = all_deliveries()[d];
-        const int sector = map.delivery_sector(d);
+        const Delivery& delivery = progress.delivery(d);
+        const int sector = map.delivery_sector(delivery);
         const bool here = sector == current.sector;
         ImGui::Separator();
         ImGui::PushID(static_cast<int>(d));
-        ImGui::Text("%s", delivery.name);
-        ImGui::SameLine();
-        ImGui::TextColored(theme::kGood, "+%d %s", delivery_points(d), kPointsShort);
+        const bool endless = delivery.standing;
+        // The name on a line of its own, and what it pays under it (each
+        // wrapping as a whole, so neither is squeezed beside the other).
+        ImGui::Text("%s", delivery.name.c_str());
+        if (endless) {
+            ImGui::TextColored(theme::kGood, "+%d %s, %s standing order", delivery.points, kPointsShort,
+                               chain_role(delivery.chain));
+            ImGui::SetItemTooltip("The %s keeps ordering: another after each one, bigger the more %s you've earned "
+                                  "(up to %d %s an order).\nEach keeps the same goods, unless a tech you buy\n"
+                                  "brings better ones (then, every %dth order, it moves on to them),\n"
+                                  "or the map runs short of their ore.",
+                                  chain_role(delivery.chain), kPointsName, kEndlessMaxPoints, kPointsShort,
+                                  kEndlessGoodsRun);
+        } else {
+            ImGui::TextColored(theme::kGood, "+%d %s, %s", delivery.points, kPointsShort, chain_role(delivery.chain));
+        }
         const std::string see_map = std::string(" (see the map, ") + KeyName(Action::StarMap) + ")";
         ImGui::TextColored(here ? theme::kGood : theme::kTextDim, "%s %s%s", here ? "Here, in" : "To",
                            sector >= 0 ? map.at(sector).name.c_str() : "?", here ? "" : see_map.c_str());
@@ -864,16 +933,58 @@ void DrawDeliveries(const World& world, const FleetShip& current) {
         }
         if (here && !has_provider)
             ImGui::TextColored(theme::kWarnText, "Belt the goods into a provider on this ship to deliver them");
+        if (endless) {
+            // Goods whose ore the map is running out of: a reason to change,
+            // if there's something better to change to.
+            bool better = false;
+            for (const Delivery& option : progress.order_options(delivery.chain))
+                better = better || std::none_of(option.wants.begin(), option.wants.end(), [&](const ItemStack& s) {
+                             return progress.short_on_map(s.kind);
+                         });
+            const char* ask = better ? ": change goods?" : "";
+            if (!progress.map_can_fill(d))
+                ImGui::TextColored(theme::kWarnText, "The map hasn't the ore left to fill this order%s", ask);
+            else
+                for (const ItemStack& s : delivery.wants)
+                    if (progress.short_on_map(s.kind) && progress.delivered(d, s.kind) < s.count)
+                        ImGui::TextColored(theme::kWarnText, "The map is running out of what %s takes%s",
+                                           item_name(s.kind), ask);
+            // What the next order will want, so a line can be ready for it.
+            if (const std::optional<std::vector<ItemKind>> next = progress.next_goods(delivery.chain)) {
+                std::vector<ItemKind> now;
+                for (const ItemStack& s : delivery.wants)
+                    now.push_back(s.kind);
+                std::string names;
+                for (const ItemKind k : *next)
+                    names += (names.empty() ? "" : ", ") + std::string(item_name(k));
+                const bool same = *next == now;
+                ImGui::TextColored(same ? theme::kTextDim : theme::kWarnText, "Next order: %s%s", names.c_str(),
+                                   same ? "" : " (new goods)");
+            }
+            ImGui::BeginDisabled(!progress.can_change_order(delivery.chain));
+            if (ImGui::SmallButton("Change goods...")) {
+                g_change_goods_chain = delivery.chain;
+                ImGui::OpenPopup("Change goods");
+            }
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("Pick other goods for this standing order, from what the %s takes\n"
+                                  "that you can make now. The next orders keep them, until a tech\n"
+                                  "you buy brings better goods.",
+                                  chain_role(delivery.chain));
+            if (DrawChangeGoods(progress, d)) {
+                ImGui::PopID();
+                break;  // the list changed under it
+            }
+        }
         ImGui::PopID();
     }
     for (const std::size_t d : waiting) {
-        const Delivery& delivery = all_deliveries()[d];
-        const int sector = map.delivery_sector(d);
+        const Delivery& delivery = progress.delivery(d);
+        const int sector = map.delivery_sector(delivery);
         ImGui::Separator();
         ImGui::PushID(static_cast<int>(d));
-        ImGui::TextColored(theme::kTextDim, "%s", delivery.name);
-        ImGui::SameLine();
-        ImGui::TextColored(theme::kTextDim, "+%d %s", delivery_points(d), kPointsShort);
+        ImGui::TextColored(theme::kTextDim, "%s", delivery.name.c_str());
+        ImGui::TextColored(theme::kTextDim, "+%d %s, %s", delivery.points, kPointsShort, chain_role(delivery.chain));
         ImGui::TextColored(theme::kTextDim, "%s %s", sector == current.sector ? "Here, in" : "To",
                            sector >= 0 ? map.at(sector).name.c_str() : "?");
         ItemIcons([&] {
@@ -962,9 +1073,8 @@ void DrawShopWindow(World& world) {
                     ImGui::TextColored(theme::kTextDim, "Unlocks the %s", layout.name);
             // The deliveries waiting on it: a reason to pick it.
             std::string opens;
-            for (const std::size_t d : deliveries_opened_by(t))
-                if (!progress.done(d))
-                    opens += (opens.empty() ? "" : ", ") + std::string(all_deliveries()[d].name);
+            for (const std::size_t d : progress.deliveries_opened_by(t))
+                opens += (opens.empty() ? "" : ", ") + progress.delivery(d).name;
             if (!opens.empty() && !progress.bought(t))
                 ImGui::TextColored(theme::kGood, "Deliveries needing it: %s", opens.c_str());
             ImGui::Spacing();

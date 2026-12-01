@@ -63,10 +63,11 @@ float DrawBanner(const char* title, const char* subtitle, ImVec4 color, ImVec4 b
 }
 
 // Announces a delivery just completed, for a few seconds, at the top of
-// the grid (`grid_min`, `grid_size`). Returns its height (0 when there's
+// the grid (`grid_min`, `grid_size`); not over the star map (`over_map`),
+// where it would cover the sector panel, but once the map is closed. Returns its height (0 when there's
 // none).
-float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_size) {
-    const std::size_t count = all_deliveries().size();
+float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_size, bool over_map) {
+    const std::size_t count = progress.delivery_count();
     std::vector<bool> done(count);
     for (std::size_t d = 0; d < count; ++d)
         done[d] = progress.done(d);
@@ -74,17 +75,26 @@ float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
     if (banner.progress != &progress)
         banner = {&progress, done, 0, 0.0};  // a new or loaded game: nothing to announce
     for (std::size_t d = 0; d < count; ++d)
-        if (done[d] && !banner.seen[d]) {
+        if (done[d] && !(d < banner.seen.size() && banner.seen[d])) {
             banner.shown = d;
             banner.until = ImGui::GetTime() + 5.0;
         }
     banner.seen = done;
-    if (ImGui::GetTime() >= banner.until)
+    if (ImGui::GetTime() >= banner.until || banner.shown >= count)
         return 0.0f;
+    if (over_map) {
+        // Held back till the map closes, then shown in full.
+        banner.until = ImGui::GetTime() + 5.0;
+        return 0.0f;
+    }
 
-    const std::string title = std::string("DELIVERY COMPLETE: ") + all_deliveries()[banner.shown].name;
-    const std::string subtitle = "+" + std::to_string(delivery_points(banner.shown)) + " " + kPointsName +
-                                 (progress.all_complete() ? ": every delivery made!" : ", to spend in the Shop");
+    const Delivery& made = progress.delivery(banner.shown);
+    const std::string title = "DELIVERY COMPLETE: " + made.name;
+    // Where the currency goes: the Shop, while it has a tech left to sell.
+    const bool to_spend = progress.bought_count() < all_techs().size();
+    const std::string subtitle = "+" + std::to_string(made.points) + " " + kPointsName +
+                                 (to_spend ? ", to spend in the Shop" : "") +
+                                 (chain_endless(made.chain) ? ". Another order is in" : "");
     return DrawBanner(title.c_str(), subtitle.c_str(), theme::kGood, theme::kAccent, false, grid_min, grid_size, false);
 }
 
@@ -653,7 +663,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     } else {
         DrawShipGrid(shown.ship, shown.id, fight, world.get_tick(), grid_avail);
     }
-    const float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail);
+    const float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
     const float battle_h = g_map.shown ? 0.0f : DrawBattleBanner(world, shown, grid_min, grid_avail);
     DrawToast(grid_min, grid_avail, battle_h);
     // The jump over all of that, then where the ship came out.
