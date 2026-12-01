@@ -525,9 +525,12 @@ sprite also triggers a rebuild). A sprite that is missing or misshapen is
 reported at startup and drawn as a plain stand-in shape, and `make test`
 names it.
 
-The current sprites are placeholders made by
-`tools/make_placeholder_sprites.py` (Python 3 and Pillow). It only writes
-the sprites that are missing, so it never overwrites real art;
+The pixel art is drawn by code in `tools/pixelart/` (Python 3, Pillow and
+numpy): `python3 tools/pixelart/build.py` renders every sprite it has into
+`assets/sprites/`, and `tools/pixelart/STYLE.md` describes the style and how
+to add one. The sprites it doesn't draw yet are placeholders made by
+`tools/make_placeholder_sprites.py` (Python 3 and Pillow). That one only
+writes the sprites that are missing, so it never overwrites real art;
 `--force` regenerates them all.
 
 ## Sounds
