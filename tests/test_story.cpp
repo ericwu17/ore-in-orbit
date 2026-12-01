@@ -6,6 +6,7 @@
 #include "sim/story.h"
 #include "sim/world.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -109,6 +110,18 @@ void test_unlocking() {
     for (std::size_t i = 0; i < log.size(); ++i)
         assert(log[i] == i);
     assert(!signal_unlocked(signal_entries().size(), progress, true));
+
+    // The story's sectors keep ordering after it: standing orders, of
+    // their own goods.
+    for (const char* role : {"Observatory", "Electronics works", "Frontier outpost"}) {
+        const int chain = chain_of_role(role);
+        assert(chain_opening(chain) == kFiniteChainLength);
+        const std::optional<std::size_t> d = progress.chain_current(chain);
+        assert(d && progress.delivery(*d).standing && progress.open(*d));
+        const std::vector<ItemKind> goods = chain_items(chain);
+        for (const ItemStack& want : progress.delivery(*d).wants)
+            assert(std::find(goods.begin(), goods.end(), want.kind) != goods.end());
+    }
 }
 
 void test_lantern_sector() {

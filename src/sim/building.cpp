@@ -282,7 +282,11 @@ void Collector::gather(int* left) {
     exhausted = left && *left <= 0;
     if (full() || standby || exhausted)
         return;
-    if (++progress < spec->interval)
+    ++progress;
+    // A boost gains a tick's worth more every 100 / boost ticks.
+    for (boost_carry += boost; boost_carry >= 100; boost_carry -= 100)
+        ++progress;
+    if (progress < spec->interval)
         return;
     progress = 0;
     caught.add(target);
@@ -291,7 +295,7 @@ void Collector::gather(int* left) {
 }
 
 double Collector::rate_per_second() const {
-    return static_cast<double>(kTicksPerSecond) / static_cast<double>(spec->interval);
+    return static_cast<double>(kTicksPerSecond) * (100.0 + boost) / 100.0 / static_cast<double>(spec->interval);
 }
 
 float Collector::catch_progress() const {
@@ -606,6 +610,8 @@ void Machine::tick() {
         work = 0;
     }
     *work += static_cast<Tick>(crafting_speed());
+    for (boost_carry += crafting_speed() * boost; boost_carry >= 100; boost_carry -= 100)
+        ++*work;
     if (*work < recipe->ticks)
         return;
     output.add(recipe->outputs);
@@ -637,7 +643,8 @@ float Machine::craft_progress() const {
 double Machine::crafts_per_minute() const {
     if (!recipe)
         return 0.0;
-    return 60.0 * static_cast<double>(kTicksPerSecond) * crafting_speed() / static_cast<double>(recipe->ticks);
+    return 60.0 * static_cast<double>(kTicksPerSecond) * crafting_speed() * (100.0 + boost) / 100.0 /
+           static_cast<double>(recipe->ticks);
 }
 
 std::optional<ItemKind> product_of(const Building& b) {

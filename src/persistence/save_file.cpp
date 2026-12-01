@@ -274,6 +274,14 @@ struct SaveAccess {
                   {"points", progress.points_},
                   {"earned", progress.earned_},
                   {"techs", std::move(techs)}};
+        // The levels of research bought, by line (none, in saves from before
+        // there was any).
+        Json research = Json::object();
+        for (int r = 0; r < kResearchCount; ++r)
+            if (const int level = progress.research_[static_cast<std::size_t>(r)]; level > 0)
+                research[research_line(static_cast<Research>(r)).name] = level;
+        if (!research.empty())
+            j["research"] = std::move(research);
         // The kinds of weapon found.
         Json found = Json::array();
         for (const ItemKind w : progress.found)
@@ -395,6 +403,19 @@ struct SaveAccess {
                 for (const std::size_t before : tech_prerequisites(t))
                     if (!progress.bought_[before])
                         throw LoadError(std::string(techs[t].name) + " bought before " + techs[before].name);
+        // The levels of research bought (none, without them); a line no
+        // longer known is left out.
+        if (const auto research = j.find("research"); research != j.end()) {
+            if (!research->is_object())
+                throw LoadError("expected an object of research levels, not " + research->dump());
+            for (const auto& [name, level] : research->items())
+                if (const std::optional<Research> r = research_from_name(name)) {
+                    progress.research_[static_cast<std::size_t>(*r)] =
+                        static_cast<int>(load_int(level, 0, kResearchMaxLevel));
+                    if (progress.research_level(*r) > 0 && !progress.bought(tech_index(research_line(*r).after)))
+                        throw LoadError(name + " researched before " + research_line(*r).after);
+                }
+        }
         // The weapons found (none, without the list): before the
         // deliveries, which check what is open.
         if (const auto found = j.find("found_weapons"); found != j.end())

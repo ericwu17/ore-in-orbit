@@ -1,9 +1,9 @@
-// story.h — the Signal: the story the finite deliveries tell, and the
+// story.h — the Signal: the story the opening deliveries tell, and the
 // Lantern it leads to.
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
 // The Observatory hears a signal from beyond the charted sectors. Making
-// the finite deliveries decodes it, one log entry each: the Observatory's
+// the opening deliveries decodes it, one log entry each: the Observatory's
 // chain finds where it comes from, the Electronics works' decodes what it
 // says, and the Frontier outpost's turns up the pirates' part in it. The
 // three threads can be followed in any order, and meet at the Lantern: an
@@ -28,7 +28,7 @@ class StarMap;
 
 // What unlocks a log entry.
 enum class SignalTrigger {
-    Delivery,  // a finite chain's delivery made: `role` and `step`
+    Delivery,  // an opening delivery made: `role` and `step`
     Lantern,   // the Lantern reached (lantern_reached)
 };
 

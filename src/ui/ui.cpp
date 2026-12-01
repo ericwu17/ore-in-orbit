@@ -93,7 +93,9 @@ float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
     const Delivery& made = progress.delivery(banner.shown);
     const std::string title = "DELIVERY COMPLETE: " + made.name;
     // Where the currency goes: the Shop, while it has a tech left to sell.
-    const bool to_spend = progress.bought_count() < all_techs().size();
+    bool to_spend = progress.bought_count() < all_techs().size();
+    for (int r = 0; r < kResearchCount; ++r)
+        to_spend = to_spend || progress.research_open(static_cast<Research>(r));
     const std::string subtitle = "+" + std::to_string(made.points) + " " + kPointsName +
                                  (to_spend ? ", to spend in the Shop" : "") +
                                  (chain_endless(made.chain) ? ". Another order is in" : "");

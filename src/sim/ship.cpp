@@ -615,10 +615,13 @@ void Ship::tick(Reserves* reserves) {
             const std::optional<ItemKind> product = product_of(b);
             return only_when_requested && !(product && bridge->request_unmet(*product));
         };
-        if (auto* collector = dynamic_cast<Collector*>(&b))
+        if (auto* collector = dynamic_cast<Collector*>(&b)) {
             collector->set_standby(standby(collector->get_only_when_requested()));
-        else if (auto* machine = dynamic_cast<Machine*>(&b))
+            collector->set_boost(bridge->get_progress().research_bonus(Research::Mining));
+        } else if (auto* machine = dynamic_cast<Machine*>(&b)) {
             machine->set_standby(standby(machine->get_only_when_requested()));
+            machine->set_boost(bridge->get_progress().research_bonus(Research::Assembly));
+        }
     }
     for (const GridPos p : placed) {
         Building& b = *at(buildings, p);

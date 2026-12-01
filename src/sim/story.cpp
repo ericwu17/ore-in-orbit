@@ -103,7 +103,7 @@ int lantern_sector(const StarMap& map) {
 
 namespace {
 
-// Whether finite chain `role`'s delivery at `step` is made.
+// Whether chain `role`'s opening delivery at `step` is made.
 bool step_done(const Progress& progress, const char* role, int step) {
     const int chain = chain_of_role(role);
     if (chain < 0)

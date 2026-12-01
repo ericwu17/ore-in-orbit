@@ -657,19 +657,20 @@ void test_economy() {
                 assert(progress.buy(*cheapest));
         }
         assert(progress.earned() - spent == progress.points());
-        // Every finite delivery can be made now.
+        // Every opening delivery can be made now.
         while (true) {
             const std::vector<std::size_t> open = progress.open_deliveries();
-            const auto finite_open = std::find_if(open.begin(), open.end(), [&](std::size_t d) {
-                return !chain_endless(progress.delivery(d).chain);
-            });
-            if (finite_open == open.end())
+            const auto opening = std::find_if(open.begin(), open.end(),
+                                              [&](std::size_t d) { return !progress.delivery(d).standing; });
+            if (opening == open.end())
                 break;
-            assert(progress.complete(*finite_open));
+            assert(progress.complete(*opening));
         }
-        for (int chain = 0; chain < kDeliveryChains; ++chain)
-            assert(chain_endless(chain) ? progress.chain_current(chain).has_value()
-                                        : !progress.chain_current(chain).has_value());
+        // After them, every chain is on a standing order, open.
+        for (int chain = 0; chain < kDeliveryChains; ++chain) {
+            const std::optional<std::size_t> d = progress.chain_current(chain);
+            assert(d && progress.delivery(*d).standing && progress.open(*d));
+        }
     }
 }
 

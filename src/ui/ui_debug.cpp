@@ -175,6 +175,15 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
         if (ImGui::Button("Give 100"))
             progress.add_points(100);
         ImGui::SetItemTooltip("100 %s to spend in the Shop", kPointsName);
+        for (int r = 0; r < kResearchCount; ++r) {
+            const auto line = static_cast<Research>(r);
+            ImGui::PushID(2000 + r);
+            if (ImGui::Button("+1 level"))
+                progress.set_research_level(line, progress.research_level(line) + 1);
+            ImGui::SameLine();
+            ImGui::Text("%s: level %d", research_line(line).name, progress.research_level(line));
+            ImGui::PopID();
+        }
         for (std::size_t t = 0; t < all_techs().size(); ++t) {
             if (!progress.for_sale(t))
                 continue;

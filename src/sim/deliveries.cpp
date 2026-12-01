@@ -19,33 +19,40 @@ struct ChainStep {
     std::vector<ItemKind> side;
 };
 
-// A sector's line of goods. A finite chain's steps; an endless one picks
-// from `items`, whatever of them the player can make by then.
+// A sector's line of goods. A chain with opening deliveries asks for its
+// `steps` first; then, as a chain with none does from the start, standing
+// orders picked from `items`, whatever of them the player can make by then.
 struct ChainTheme {
     const char* role;
-    bool endless;
-    std::vector<ItemKind> items;          // endless: everything it may ask for
-    std::vector<ChainStep> steps;         // finite: kFiniteChainLength of them
+    bool endless;                         // standing orders from the start (no steps)
+    std::vector<ItemKind> items;          // its standing orders' goods
+    std::vector<ChainStep> steps;         // its opening deliveries: none, or kFiniteChainLength
     std::vector<const char*> nouns;       // to name its deliveries by
 };
 
 const std::vector<ChainTheme>& themes() {
     using enum ItemKind;
-    // Five chains, one per sector, nearest home first. The nearest, a
-    // shipyard, and the fuel depot keep ordering for good: the shipyard
+    // Five chains, one per sector, nearest home first, every one ordering
+    // for good. The nearest, a shipyard, and the fuel depot ask for
+    // standing orders from the start: the shipyard
     // iron and what's made from it (and iridium), the depot glass, copper
     // and what the refinery makes, so the two draw mostly on different
     // ores (the shipyard's steel takes some carbon, the depot's focus
     // crystals some iron). Never fuel cells,
     // which the fleet jumps on: a provider fed from the bridge would hand
     // over its jump fuel. The rest have
-    // four orders each, the first of what a new ship can make (plates,
-    // gears, circuits, glass; the furthest, the frontier outpost's, steel,
-    // so it's out of sight till then), climbing from there.
+    // four opening deliveries each, the first of what a new ship can make
+    // (plates, gears, circuits, glass; the furthest, the frontier outpost's,
+    // steel, so it's out of sight till then), climbing from there (each
+    // decodes a Signal log entry: see story.h). Then they ask for standing
+    // orders too, of their own goods up to the top tiers: the electronics
+    // works circuits to processors, the observatory glass, focus crystals,
+    // advanced circuits and iridium, the frontier outpost steel, frames,
+    // plastic and processors.
     static const std::vector<ChainTheme> table = {
         {"Shipyard", true, {IronPlate, Gear, Steel, StructuralFrame, IridiumPlate}, {},
          {"hull order", "keel contract", "dock requisition"}},
-        {"Electronics works", false, {},
+        {"Electronics works", false, {Circuit, AdvancedCircuit, Processor},
          {
              {{Circuit}, {CopperPlate, IronPlate}},
              {{Steel}, {Circuit, Glass}},
@@ -55,7 +62,7 @@ const std::vector<ChainTheme>& themes() {
          {"wiring order", "board contract", "component run"}},
         {"Fuel depot", true, {Glass, CopperPlate, Plastic, Silicon, FocusCrystal}, {},
          {"fuel run", "tanker contract", "reactor feed"}},
-        {"Observatory", false, {},
+        {"Observatory", false, {Glass, FocusCrystal, AdvancedCircuit, IridiumPlate},
          {
              {{Glass}, {CopperPlate, IronPlate}},
              {{Steel, FocusCrystal}, {Glass, CopperPlate}},
@@ -63,7 +70,7 @@ const std::vector<ChainTheme>& themes() {
              {{IridiumPlate}, {Glass, FocusCrystal, AdvancedCircuit}},
          },
          {"lens order", "mirror contract", "instrument run"}},
-        {"Frontier outpost", false, {},
+        {"Frontier outpost", false, {Steel, StructuralFrame, Plastic, Processor},
          {
              {{Steel}, {Circuit, Gear}},
              {{StructuralFrame}, {Steel, Circuit}},
@@ -192,13 +199,15 @@ bool more_advanced(ItemKind a, ItemKind b) {
 
 Delivery make_delivery(const ChainTheme& theme, Rng& rng, int chain, int step, std::vector<ItemStack> wants) {
     std::string name = item_name(wants.front().kind);
-    if (theme.endless)  // named by its main good, so a standing order keeps its name
+    const int opening = static_cast<int>(theme.steps.size());
+    const bool standing = step >= opening;
+    if (standing)  // named by its main good, so a standing order keeps its name
         name += std::string(" ") + theme.nouns[static_cast<std::size_t>(wants.front().kind) % theme.nouns.size()] +
-                " #" + std::to_string(step + 1);
+                " #" + std::to_string(step - opening + 1);
     else
         name += std::string(" ") + pick(rng, theme.nouns);
     const int points = delivery_points(wants);
-    return {std::move(name), chain, std::move(wants), points, theme.endless};
+    return {std::move(name), chain, std::move(wants), points, standing};
 }
 
 // Step `step` of finite chain `chain`.
@@ -417,6 +426,10 @@ bool chain_endless(int chain) {
     return themes()[static_cast<std::size_t>(chain)].endless;
 }
 
+int chain_opening(int chain) {
+    return static_cast<int>(themes()[static_cast<std::size_t>(chain)].steps.size());
+}
+
 const char* chain_role(int chain) {
     return themes()[static_cast<std::size_t>(chain)].role;
 }
@@ -553,6 +566,47 @@ std::optional<std::size_t> tech_unlocking(ItemKind kind) {
     return std::nullopt;
 }
 
+const ResearchLine& research_line(Research r) {
+    static const std::array<ResearchLine, kResearchCount> lines = {{
+        {"Mining yield", "Tractor beams", 40, "Collectors and tractor arrays gather faster"},
+        {"Assembly", "Fabrication", 40, "Furnaces, fabricators and refineries craft faster"},
+        {"Gunnery", "Shielding", 40, "The fleet's weapons do more damage"},
+    }};
+    return lines[static_cast<std::size_t>(r)];
+}
+
+int research_cost(Research r, int level) {
+    const double cost = research_line(r).base_cost * std::pow(kResearchCostGrowth, std::max(0, level - 1));
+    return static_cast<int>(std::lround(std::min(cost, 1e9)));
+}
+
+std::optional<Research> research_from_name(std::string_view name) {
+    for (int i = 0; i < kResearchCount; ++i)
+        if (research_line(static_cast<Research>(i)).name == name)
+            return static_cast<Research>(i);
+    return std::nullopt;
+}
+
+bool Progress::research_open(Research r) const {
+    return bought(tech_index(research_line(r).after)) && research_level(r) < kResearchMaxLevel;
+}
+
+bool Progress::can_research(Research r) const {
+    return research_open(r) && points_ >= next_research_cost(r);
+}
+
+bool Progress::research(Research r) {
+    if (!can_research(r))
+        return false;
+    points_ -= next_research_cost(r);
+    ++research_[static_cast<std::size_t>(r)];
+    return true;
+}
+
+void Progress::set_research_level(Research r, int level) {
+    research_[static_cast<std::size_t>(r)] = std::clamp(level, 0, kResearchMaxLevel);
+}
+
 Progress::Progress(std::uint64_t seed) : bought_(all_techs().size(), false) {
     make_up_deliveries(seed);
 }
@@ -563,19 +617,18 @@ void Progress::make_up_deliveries(std::uint64_t seed) {
     complete_.clear();
     delivered_.clear();
     for (int chain = 0; chain < kDeliveryChains; ++chain)
-        if (!chain_endless(chain))
-            for (int step = 0; step < kFiniteChainLength; ++step) {
-                deliveries_.push_back(finite_delivery(seed_, chain, step));
-                complete_.push_back(false);
-                delivered_.push_back({});
-            }
+        for (int step = 0; step < chain_opening(chain); ++step) {
+            deliveries_.push_back(finite_delivery(seed_, chain, step));
+            complete_.push_back(false);
+            delivered_.push_back({});
+        }
     extend_endless();
 }
 
 void Progress::extend_endless() {
     for (int chain = 0; chain < kDeliveryChains; ++chain) {
-        if (!chain_endless(chain) || chain_current(chain))
-            continue;
+        if (chain_current(chain))
+            continue;  // one to make yet (an opening delivery, or a standing order)
         deliveries_.push_back(next_order(chain));
         complete_.push_back(false);
         delivered_.push_back({});
@@ -600,7 +653,7 @@ void Progress::set_supply(const Reserves& left) {
     // is made up again, for goods the map has.
     for (int chain = 0; chain < kDeliveryChains; ++chain) {
         const std::optional<std::size_t> d = chain_current(chain);
-        if (!chain_endless(chain) || !d || !deliveries_[*d].standing || delivered_total(*d) > 0 || map_can_fill(*d))
+        if (!d || !deliveries_[*d].standing || delivered_total(*d) > 0 || map_can_fill(*d))
             continue;
         const std::vector<std::size_t> in_chain = chain_deliveries(chain);
         if (in_chain.back() != *d)
@@ -616,8 +669,8 @@ void Progress::set_supply(const Reserves& left) {
 
 std::optional<std::vector<ItemKind>> Progress::next_goods(int chain) const {
     const std::optional<std::size_t> d = chain_current(chain);
-    if (!chain_endless(chain) || !d)
-        return std::nullopt;
+    if (!d || (!chain_endless(chain) && !deliveries_[*d].standing))
+        return std::nullopt;  // an opening delivery's chain: no standing order yet
     // An older save's order with more of its own after it: the next of them.
     const std::vector<std::size_t> in_chain = chain_deliveries(chain);
     if (in_chain.back() != *d) {
@@ -665,7 +718,7 @@ int Progress::goods_known(int chain) const {
 
 std::vector<Delivery> Progress::order_options(int chain) const {
     const std::optional<std::size_t> d = chain_current(chain);
-    if (!chain_endless(chain) || !d || !deliveries_[*d].standing)
+    if (!d || !deliveries_[*d].standing)
         return {};
     const Delivery& now = deliveries_[*d];
     const std::vector<std::size_t> in_chain = chain_deliveries(chain);
