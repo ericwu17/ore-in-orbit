@@ -7,7 +7,7 @@ by their barrels. Red is the weapons' accent; teal is shields and blue ions.
 import math
 
 from colors import AMBER, OUTLINE
-from kit import dither_pick, ramp, shade
+from kit import dither_pick, shade
 from registry import building
 from sprites.buildings_production import STEEL, base_plate, radial_glow
 

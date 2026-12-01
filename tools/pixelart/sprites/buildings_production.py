@@ -73,7 +73,7 @@ def asteroid_collector(c):
     c.shaded_disc(cx, cy, 4, STEEL, dither=False)
     c.ring(cx, cy, 4, 5, OUTLINE)
     c.set(31, 31, STEEL[0])
-    # Hydraulic braces from three corners to the ring.
+    # Hydraulic braces from the four corners to the ring.
     for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
         for t in range(0, 6):
             x = int(cx + sx * (21 + t)) if sx > 0 else int(cx - (21 + t)) - 1
@@ -203,8 +203,8 @@ def tractor_array(c):
                 c.set(x, y, AMBER if (int((math.atan2(y + 0.5 - cy, x + 0.5 - cx) + math.pi) * 38.5 / 4) % 2) else (26, 24, 22))
             elif 36 <= r < 37 or 40 <= r < 41:
                 c.set(x, y, OUTLINE)
-    # Capacitor banks in three corners (the top right stays clear).
-    for x0, y0 in ((6, 6), (6, 74), (74, 74)):
+    # Capacitor banks in the four corners.
+    for x0, y0 in ((6, 6), (74, 6), (6, 74), (74, 74)):
         c.rect(x0, y0, x0 + 15, y0 + 15, OUTLINE)
         for i in range(3):
             c.plate(x0 + 1 + i * 5, y0 + 1, x0 + 4 + i * 5, y0 + 14, (70, 80, 96), edge=1, outline=None)

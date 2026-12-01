@@ -17,7 +17,7 @@ Previews (with --preview):
     zoom.png    a small factory on the hull at 24, 48 and 72 px per cell,
                 filtered like the game does it (bilinear, no mipmaps)
     items.png   every item at the sizes the game shows them: on a belt
-                (8 px), in a panel (40 px), and the art at 4x
+                (10 px), in a panel (40 px), and the art at 4x
 """
 
 import argparse

@@ -6,7 +6,7 @@ Belts face North and rotate, so their lighting is even from left to right.
 import math
 
 from colors import AMBER, OUTLINE, RED, TEAL, WARN
-from kit import band_pick, ramp, shade
+from kit import ramp, shade
 from registry import building
 
 DECK = (64, 70, 80)

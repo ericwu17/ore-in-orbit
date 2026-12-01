@@ -1,7 +1,7 @@
 """Raw resources and processed materials (16x16 items)."""
 
 from colors import OUTLINE
-from kit import ramp, shade
+from kit import shade
 from registry import item
 from shapes import lump, slab
 
@@ -77,8 +77,8 @@ def silica(c):
         "..dbbldbbbbldbl.",
         ".dbbbbdbbbbbdbl.",
         ".dbbbbbmbbbbbbl.",
-        ".mmbbbbmmbbbbbbl",
-        ".mmmmbbmmmbbbmml",
+        ".mmbbbbmmbbbbbl.",
+        ".mmmmbbmmmbbbml.",
         "..mmmmmmmmmmmmm.",
         "...mmmmmmmmmmm..",
         "................",
@@ -114,25 +114,11 @@ def iridium_ore(c):
         "..w..lmd.lmd....",
         "..lm.lmd.lmd....",
         "..lmdlmd.lmd....",
-    ], crystal)
+    ], crystal, oy=1)
     c.outline(OUTLINE)
 
 
 # --- batch 4: processed materials ----------------------------------------------
-
-def ingot(c, top, x0=2, x1=13, y0=6, y1=9, depth=3):
-    """A bar narrower on top than at its base, in three-quarter view."""
-    front = shade(top, -0.38)
-    side = shade(top, -0.2)
-    for i, y in enumerate(range(y0, y1 + 1)):
-        c.hline(x0 + 1, x1 - 1, y, top)
-    c.hline(x0 + 1, x1 - 1, y0, shade(top, 0.3))
-    c.vline(x0, y0 + 1, y1 + depth, side)
-    c.vline(x1, y0 + 1, y1 + depth, shade(top, -0.5))
-    c.rect(x0 + 1, y1 + 1, x1 - 1, y1 + depth, front)
-    c.hline(x0 + 1, x1 - 1, y1 + depth, shade(front, -0.3))
-    c.outline(OUTLINE)
-
 
 COPPER_PLATE = (214, 128, 72)
 
@@ -170,7 +156,6 @@ def steel(c):
 @item("Glass")
 def glass(c):
     # A pane of pale blue glass, light showing through.
-    pane = (150, 210, 222, 255)
     c.rect(3, 3, 12, 12, (110, 170, 190))
     for y in range(4, 12):
         for x in range(4, 12):
