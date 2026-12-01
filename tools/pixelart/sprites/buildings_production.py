@@ -13,12 +13,11 @@ STEEL = [(60, 66, 78), (98, 106, 120), (140, 150, 164), (184, 194, 206), (222, 2
 
 
 def base_plate(c, base=HOUSING, rivet_inset=3):
-    """The footprint's own plate: bevelled, outlined, riveted at the corners
-    (leaving the top-right corner plain, under the status badge)."""
+    """The footprint's own plate: bevelled, outlined, riveted at the corners."""
     c.plate(0, 0, c.w - 1, c.h - 1, base, edge=2)
     c.speckle(3, 3, c.w - 4, c.h - 4, [shade(base, -0.05), shade(base, 0.04)], 0.12, seed=c.w * 7 + c.h)
-    for x, y in ((rivet_inset, rivet_inset), (rivet_inset, c.h - rivet_inset - 2),
-                 (c.w - rivet_inset - 2, c.h - rivet_inset - 2)):
+    for x, y in ((rivet_inset, rivet_inset), (c.w - rivet_inset - 2, rivet_inset),
+                 (rivet_inset, c.h - rivet_inset - 2), (c.w - rivet_inset - 2, c.h - rivet_inset - 2)):
         c.rivet(x, y, base)
 
 
@@ -75,7 +74,7 @@ def asteroid_collector(c):
     c.ring(cx, cy, 4, 5, OUTLINE)
     c.set(31, 31, STEEL[0])
     # Hydraulic braces from three corners to the ring.
-    for sx, sy in ((1, 1), (1, -1), (-1, 1)):
+    for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
         for t in range(0, 6):
             x = int(cx + sx * (21 + t)) if sx > 0 else int(cx - (21 + t)) - 1
             y = int(cy + sy * (21 + t)) if sy > 0 else int(cy - (21 + t)) - 1

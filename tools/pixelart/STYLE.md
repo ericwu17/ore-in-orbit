@@ -42,8 +42,10 @@ every sprite is there and the right shape.
 
 - Seen straight down. Each sits on its own bevelled, outlined base plate
   covering its footprint (`base_plate` in `buildings_production.py`).
-- Leave the top-right corner quiet (about 10x10 art px): the game draws a
-  status badge or the machine's output item there. A machine's buffer gauge
+- The game draws a status badge or the machine's output item over the
+  top-right corner (about 10x10 art px), so put nothing there that the
+  building needs to be recognized. Keep corner details symmetric anyway (all
+  four rivets, all four braces): a missing one looks like a mistake. A machine's buffer gauge
   is drawn across the bottom, 0.1 to 0.2 of a cell up.
 - One big signature shape that reads at 24 px per cell (the collector's
   yellow intake ring, the refinery's tanks and green sight glass), then
