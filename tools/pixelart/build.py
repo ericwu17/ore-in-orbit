@@ -8,7 +8,9 @@
 Needs Pillow and numpy. Each sprite is a function in tools/pixelart/sprites/
 (see registry.py) that draws at art resolution: 32 px per building cell,
 16 px per item. This scales buildings 2x and items 4x with nearest neighbor,
-so a building cell is 64 px and an item 64 px, like the placeholders.
+so a building cell is 64 px and an item 64 px, like the placeholders. Each
+building's item icon (items/<ItemId>.png) is its built sprite shrunk to fit
+64x64, unless sprites/ draws one of its own with @item.
 
 Previews (with --preview):
     sheet.png   every sprite built, at file size, on the UI's panel color
@@ -59,6 +61,28 @@ def render_item(name):
     c = Canvas(ITEM_ART, ITEM_ART)
     registry.ITEMS[name](c)
     return c.scaled(ITEM_SCALE)
+
+
+# Building files that aren't an item's (everything else in BUILDINGS is also
+# an item, and gets an icon made from it).
+NOT_ITEMS = {"Hull", "Bridge", "BeltTunnelEntrance"}
+BELT_SHAPE_SUFFIXES = ("CurveLeft", "CurveRight", "SideLeft", "SideRight", "SideBoth", "Merge")
+
+
+def icon_from_building(img):
+    """A building's item icon: its built sprite, scaled down (box filter)
+    to fit 64x64 and centered."""
+    side = ITEM_ART * ITEM_SCALE
+    k = side / max(img.width, img.height)
+    w, h = max(1, round(img.width * k)), max(1, round(img.height * k))
+    small = img if (w, h) == img.size else img.resize((w, h), Image.BOX)
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    out.alpha_composite(small, ((side - w) // 2, (side - h) // 2))
+    return out
+
+
+def is_item_building(name):
+    return name not in NOT_ITEMS and not name.endswith(BELT_SHAPE_SUFFIXES)
 
 
 # --- previews ---------------------------------------------------------------
@@ -201,7 +225,12 @@ def main():
         img = render_item(name)
         img.save(os.path.join(OUT, "items", name + ".png"))
         built_i[name] = img
-    print(f"wrote {len(built_b)} building and {len(built_i)} item sprites")
+    icons = 0
+    for name, img in built_b.items():
+        if is_item_building(name) and name not in registry.ITEMS:
+            icon_from_building(img).save(os.path.join(OUT, "items", name + ".png"))
+            icons += 1
+    print(f"wrote {len(built_b)} building, {len(built_i)} item and {icons} building icon sprites")
 
     if args.preview:
         os.makedirs(args.preview, exist_ok=True)

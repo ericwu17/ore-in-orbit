@@ -1,9 +1,7 @@
 # Pixel art style guide
 
 The sprites in `assets/sprites/` are drawn by the Python in this folder.
-Read this before drawing a new one. The pilot sprites (Hull, TransportBelt,
-AsteroidCollector, Refinery; IronOre, IronPlate, Gear, Circuit) set the
-style: match them.
+Read this before drawing a new one, and match the sprites already there.
 
 ## Running it
 
@@ -63,6 +61,12 @@ every sprite is there and the right shape.
 - At 10 px only the silhouette and main color survive, so each item needs a
   distinct shape and main color. Ores are lumps (`shapes.lump`), plates
   and bars are slabs, components are the object itself.
+
+## Building icons
+
+`build.py` makes each building's item icon (`items/<ItemId>.png`) from its
+built sprite, shrunk to fit 64x64. To draw one by hand instead, register an
+`@item` with the building's name: a drawn icon wins.
 
 ## Code
 

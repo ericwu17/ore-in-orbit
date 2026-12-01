@@ -209,26 +209,27 @@ def cargo_pod(c):
 
 @item("FocusCrystal")
 def focus_crystal(c):
-    # A faceted ruby, the lasers' focus.
+    # Basic ammo: an open box of rounds, red-tipped (the lasers' color).
     draw(c, [
         "................",
+        "...r.r.r.r......",
+        "..rRrRrRrRr.....",
+        "..bBbBbBbBb.....",
+        "..bBbBbBbBb.....",
+        "..LLLLLLLLLLLL..",
+        "..LgggggggggGD..",
+        "..LgggggggggGD..",
+        "..LgyyyyyyygGD..",
+        "..LgggggggggGD..",
+        "..LgggggggggGD..",
+        "..DDDDDDDDDDDD..",
+        "..ffffffffffff..",
         "................",
-        ".....wllllm.....",
-        "....wllllmmd....",
-        "...wllllmmmdd...",
-        "..rrrrrrrrrrRR..",
-        "...rrrrrrrrRR...",
-        "....rrrrrrRR....",
-        ".....rrrrRR.....",
-        "......rrRR......",
-        ".......rR.......",
         "................",
         "................",
-        "................",
-        "................",
-        "................",
-    ], {"w": (255, 220, 214), "l": (255, 140, 120), "m": (230, 70, 56), "d": (170, 34, 30),
-        "r": (210, 52, 44), "R": (130, 20, 24)})
+    ], {"r": (250, 110, 90), "R": (190, 50, 40), "b": (236, 196, 110), "B": (176, 132, 56),
+        "L": (130, 142, 96), "g": (96, 108, 70), "G": (76, 86, 56), "D": (58, 66, 42),
+        "f": (40, 46, 30), "y": (242, 163, 43)})
 
 
 @item("Missile")
