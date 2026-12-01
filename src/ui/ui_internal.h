@@ -590,6 +590,19 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail);
 // is the ship on screen (whose bridge and sector it counts from).
 void DrawEncyclopediaWindow(const World& world, const FleetShip& shown);
 
+// ui_signal.cpp
+
+// The Signal log window (see sim/story.h): whether it's up.
+struct SignalUiState {
+    bool shown = false;
+};
+extern SignalUiState g_signal;
+// Shows or hides the Signal log, with a sound.
+void ToggleSignalLog();
+// The Signal log window, while it's open: the entries decoded so far,
+// thread by thread, and what the next in each waits on.
+void DrawSignalWindow(const World& world);
+
 // ui_grid.cpp
 
 // The ship's build grid, filling `avail`: the hull and buildings, the

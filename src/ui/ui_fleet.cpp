@@ -3,6 +3,8 @@
 // star map (see ui_internal.h).
 #include "ui/ui_internal.h"
 
+#include "sim/story.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +31,17 @@ void DrawFleetStrip(World& world) {
         ToggleEncyclopedia();
     ImGui::SetItemTooltip("Look up any item, building, tech, ship or enemy, and its supply chain (%s)",
                           KeyName(Action::Encyclopedia));
+    // The Signal log, once the deliveries have decoded something of it.
+    if (const std::size_t decoded =
+            signal_log(fleet.get_progress(), lantern_reached(world.get_map())).size();
+        decoded > 0) {
+        ImGui::SameLine();
+        const std::string label =
+            "Signal (" + std::to_string(decoded) + "/" + std::to_string(signal_entries().size()) + ")";
+        if (theme::SegmentedButton(label.c_str(), g_signal.shown))
+            ToggleSignalLog();
+        ImGui::SetItemTooltip("The Signal log: what the deliveries have decoded of the pulse from beyond the map");
+    }
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 3.0f);
     const float fh = ImGui::GetFrameHeight();
     std::optional<int> show;
@@ -393,6 +406,13 @@ void DrawSectorRequest(const Progress& progress, const StarMap& map, int index) 
         ImGui::TextColored(theme::kTextDim, "Every delivery request here is met");
 }
 
+// Whether sector `i` is the Lantern's, and the player knows it (see
+// story.h): charted by the Observatory, or reached.
+bool LanternShown(const World& world, int i) {
+    const StarMap& map = world.get_map();
+    return i == lantern_sector(map) && (lantern_charted(world.get_fleet().get_progress()) || lantern_reached(map));
+}
+
 // The picked sector's details, over the map's top-left corner: what's
 // known of it, the ships there, and for the ship shown, jumping there.
 void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 min) {
@@ -409,6 +429,13 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
     ImGui::PopFont();
     if (index == 0)
         ImGui::TextColored(theme::kTextDim, "Home");
+    if (LanternShown(world, index)) {
+        ImGui::TextColored(theme::kWarnText, "The Lantern");
+        ImGui::TextColored(theme::kTextDim, lantern_reached(map)
+                                                ? "An ancient factory-ship, its core dormant. See the Signal log."
+                                                : "The source of the signal: an ancient factory-ship, still "
+                                                  "transmitting. See the Signal log.");
+    }
     // The delivery taken here now, and how many are made.
     const Progress& progress = world.get_fleet().get_progress();
     int made = 0;
@@ -606,6 +633,17 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
                 draw->AddQuad(top, right, bottom, left, theme::U32(theme::kGood, 0.7f), 1.5f);
             }
         }
+        if (LanternShown(world, i)) {
+            // The Lantern: a four-pointed star of light over the sector.
+            const ImU32 glow = theme::U32(theme::kWarnText);
+            const float a = r * 2.2f;
+            const float b = r * 0.45f;
+            draw->AddCircle(c, r + 7.0f, theme::U32(theme::kWarnText, 0.45f), 0, 1.5f);
+            draw->AddQuadFilled(ImVec2(c.x, c.y - a), ImVec2(c.x + b, c.y), ImVec2(c.x, c.y + a), ImVec2(c.x - b, c.y),
+                                glow);
+            draw->AddQuadFilled(ImVec2(c.x - a, c.y), ImVec2(c.x, c.y - b), ImVec2(c.x + a, c.y), ImVec2(c.x, c.y + b),
+                                glow);
+        }
         if (m.selected == i)
             draw->AddCircle(c, r + 4.0f, theme::U32(theme::kAccent), 0, 2.5f);
         else if (hovered == i)
@@ -631,6 +669,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         // The sector's name, and the delivery it asks for now, if any.
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(map.at(*hovered).name.c_str());
+        if (LanternShown(world, *hovered))
+            ImGui::TextColored(theme::kWarnText, "The Lantern");
         DrawSectorRequest(progress, map, *hovered);
         ImGui::EndTooltip();
     }

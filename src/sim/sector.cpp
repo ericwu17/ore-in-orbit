@@ -3,6 +3,7 @@
 
 #include "sim/deliveries.h"
 #include "sim/rng.h"
+#include "sim/story.h"
 
 #include <algorithm>
 #include <cmath>
@@ -231,6 +232,7 @@ StarMap StarMap::generate(std::uint64_t seed) {
         return hops[static_cast<std::size_t>(a)] < hops[static_cast<std::size_t>(b)];
     });  // the index grows outward, so the nearest come first within a hop
     safe.resize(std::min(safe.size(), static_cast<std::size_t>(kSafeSectors)));
+    const auto is_safe = [&](int i) { return std::find(safe.begin(), safe.end(), i) != safe.end(); };
     for (const int i : safe) {
         Sector& s = sectors[static_cast<std::size_t>(i)];
         s.threat = 0;
@@ -244,6 +246,12 @@ StarMap StarMap::generate(std::uint64_t seed) {
     if (!safe.empty())
         for (std::size_t c = 0; c < map.chain_sectors.size(); ++c)
             map.chain_sectors[c] = safe[std::min(c, safe.size() - 1)];
+    // The Lantern (see story.h), furthest out, under the heaviest guard.
+    if (const int lantern = lantern_sector(map); lantern > 0 && !is_safe(lantern)) {
+        Sector& s = sectors[static_cast<std::size_t>(lantern)];
+        s.threat = kMaxThreat;
+        s.enemy = EnemyClass::Dreadnought;
+    }
     map.visit(0);
     return map;
 }

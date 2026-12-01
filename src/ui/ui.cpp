@@ -7,6 +7,8 @@
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 
+#include "sim/story.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -96,6 +98,43 @@ float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
                                  (to_spend ? ", to spend in the Shop" : "") +
                                  (chain_endless(made.chain) ? ". Another order is in" : "");
     return DrawBanner(title.c_str(), subtitle.c_str(), theme::kGood, theme::kAccent, false, grid_min, grid_size, false);
+}
+
+// The banner over the grid when a Signal log entry is decoded: the game
+// it follows (its progress), the entries it last saw decoded, the one it
+// announces, and until when (ImGui::GetTime()) it shows.
+struct SignalBanner {
+    const Progress* progress = nullptr;
+    std::vector<std::size_t> seen;
+    std::size_t shown = 0;
+    double until = 0.0;
+};
+SignalBanner g_signal_banner;
+
+// Announces a Signal log entry just decoded (see sim/story.h), as
+// DrawDeliveryBanner does a delivery, `offset` under it. Returns its
+// height (0 when there's none).
+float DrawSignalBanner(const World& world, ImVec2 grid_min, ImVec2 grid_size, bool over_map, float offset) {
+    const Progress& progress = world.get_fleet().get_progress();
+    const std::vector<std::size_t> decoded = signal_log(progress, lantern_reached(world.get_map()));
+    SignalBanner& banner = g_signal_banner;
+    if (banner.progress != &progress)
+        banner = {&progress, decoded, 0, 0.0};  // a new or loaded game: nothing to announce
+    for (const std::size_t e : decoded)
+        if (std::find(banner.seen.begin(), banner.seen.end(), e) == banner.seen.end()) {
+            banner.shown = e;
+            banner.until = ImGui::GetTime() + 7.0;
+        }
+    banner.seen = decoded;
+    if (ImGui::GetTime() >= banner.until || banner.shown >= signal_entries().size())
+        return 0.0f;
+    if (over_map) {
+        banner.until = ImGui::GetTime() + 7.0;
+        return 0.0f;
+    }
+    const std::string title = std::string("SIGNAL DECODED: ") + signal_entries()[banner.shown].title;
+    return DrawBanner(title.c_str(), "A new entry in the Signal log (the Signal button above the grid)", theme::kTeal,
+                      theme::kTeal, false, grid_min, grid_size, false, offset);
 }
 
 // The shown ship's last jump: which ship, to where, and when
@@ -553,6 +592,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_fleet.show_shop = false;
         else if (g_encyclopedia.shown)
             ToggleEncyclopedia();
+        else if (g_signal.shown)
+            ToggleSignalLog();
         else if (g_build.inspected) {
             g_build.inspected.reset();
             g_build.inspected_building = nullptr;
@@ -663,7 +704,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     } else {
         DrawShipGrid(shown.ship, shown.id, fight, world.get_tick(), grid_avail);
     }
-    const float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
+    float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
+    delivery_h += DrawSignalBanner(world, grid_min, grid_avail, g_map.shown, delivery_h);
     const float battle_h = g_map.shown ? 0.0f : DrawBattleBanner(world, shown, grid_min, grid_avail);
     DrawToast(grid_min, grid_avail, battle_h);
     // The jump over all of that, then where the ship came out.
@@ -701,6 +743,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
         DrawEncyclopediaWindow(world, shown);
+        DrawSignalWindow(world);
         DrawInspectorWindow(world.get_fleet(), shown);
         DrawKeysWindow();
     }
