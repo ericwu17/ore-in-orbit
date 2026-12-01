@@ -1022,7 +1022,40 @@ void DrawShopWindow(World& world) {
     Progress& progress = world.get_fleet().get_progress();
     ImGui::PushTextWrapPos(0.0f);
     ImGui::Text("%d %s to spend", progress.points(), kPointsName);
-    ImGui::TextColored(theme::kTextDim, "Deliveries earn %s. Each tech unlocks new recipes.", kPointsName);
+    ImGui::TextColored(theme::kTextDim,
+                       "Deliveries earn %s. Each tech unlocks new recipes; research can be bought again and again.",
+                       kPointsName);
+    // Levelled research first: what's left to buy once the techs are owned.
+    ImGui::SeparatorText("Research (levels)");
+    for (int i = 0; i < kResearchCount; ++i) {
+        const auto r = static_cast<Research>(i);
+        const ResearchLine& line = research_line(r);
+        const int level = progress.research_level(r);
+        ImGui::PushID(1000 + i);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(line.name);
+        ImGui::SameLine();
+        ImGui::TextColored(level > 0 ? theme::kGood : theme::kTextDim, "Level %d (+%d%%)", level,
+                           progress.research_bonus(r));
+        ImGui::SameLine();
+        if (level >= kResearchMaxLevel) {
+            ImGui::TextColored(theme::kGood, "Done");
+        } else {
+            ImGui::BeginDisabled(!progress.can_research(r));
+            const std::string buy = "Level " + std::to_string(level + 1) + ": " +
+                                    std::to_string(progress.next_research_cost(r)) + " " + kPointsShort;
+            if (theme::PrimaryButton(buy.c_str())) {
+                progress.research(r);
+                PlayUi(audio::Sound::UiConfirm);
+            }
+            ImGui::EndDisabled();
+        }
+        ImGui::TextColored(theme::kTextDim, "%s: +%d%% a level", line.blurb, kResearchStepPercent);
+        if (!progress.bought(tech_index(line.after)))
+            ImGui::TextColored(theme::kWarnText, "Needs %s first", line.after);
+        ImGui::Spacing();
+        ImGui::PopID();
+    }
     // Tier by tier, so the choices open at each step sit together.
     const std::vector<Tech>& techs = all_techs();
     int deepest = 1;

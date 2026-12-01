@@ -128,13 +128,17 @@ a time, the next once that one is made; make them in any order, in
 whichever sectors suit. No delivery is written out by hand: each game makes
 its own, from its map's seed, out of each sector's line of goods.
 
-- The electronics works, the observatory and the frontier outpost each ask
-  for four, each asking for more, and for parts needing later techs, than
-  the one before (about 5, 11, 20 and 34 currency's worth); then they're
-  done.
-- The shipyard (next to home) and the fuel depot keep ordering for good:
-  standing orders, a new one made up as soon as the last is made, open at
-  once. The shipyard wants iron and what's made from it (plates, gears,
+- The electronics works, the observatory and the frontier outpost each
+  open with four, each asking for more, and for parts needing later techs,
+  than the one before (about 5, 11, 20 and 34 currency's worth; each also
+  decodes a Signal log entry, see The Signal). Then they ask for standing
+  orders, as below, of their own goods up to the top tiers: the
+  electronics works circuits, advanced circuits and processors; the
+  observatory glass, focus crystals, advanced circuits and iridium plates;
+  the frontier outpost steel, structural frames, plastic and processors.
+- Every sector keeps ordering for good, the shipyard (next to home) and
+  the fuel depot from the start: standing orders, a new one made up as
+  soon as the last is made, open at once. The shipyard wants iron and what's made from it (plates, gears,
   steel, frames) and iridium plates; the depot glass, copper, focus
   crystals and what the refinery makes (and never fuel cells, the fleet's
   jump fuel). So the two draw on different ores: the shipyard on iron,
@@ -176,7 +180,7 @@ they are, then those waiting on a tech, and which.
 
 Each delivery made pays out currency (a placeholder name, set in one place
 in `deliveries.h`): one for every 25 raw resources its goods take. Currency
-buys techs in the Shop (the button beside Map, or from the deliveries list;
+buys techs and research in the Shop (the button beside Map, or from the deliveries list;
 no sector to visit), and techs unlock recipes and bigger ship layouts.
 Locked recipes show greyed out, marked with the tech that unlocks them
 ("T2"), and a request asking for something locked waits for its tech.
@@ -208,12 +212,25 @@ is for and the deliveries waiting on it.
 - Tier 7, the capstones: Starforge (Fabricator Mk3), after Fabrication and
   Processors; Carrier hull, after Frigate hull and Processors.
 
-Every tech costs 375 currency in all. The finite deliveries pay about 210
+Every tech costs 375 currency in all. The opening deliveries pay about 210
 of it; the standing orders the rest (a player who makes every delivery
 they can has bought the whole tree after about ten of them, with about 410
-earned), and keep paying after, up to 60 an order, for about 270 orders
-before the whole map's ore is gone (about 100 of the depot's, 170 of the
-shipyard's; nearly all paying 60, the last few of each about 10).
+earned), and keep paying after, up to 60 an order, for about 300
+deliveries in all before the whole map's ore is gone, about 14,000
+currency.
+
+What's left goes on levelled research, listed first in the Shop: lines
+bought again and again, each level 10% better and half again as dear as
+the last (from 40 currency, up to level 30), each opened by a tech:
+
+- Mining yield (after Tractor beams): collectors and tractor arrays
+  gather faster.
+- Assembly (after Fabrication): furnaces, fabricators and refineries
+  craft faster.
+- Gunnery (after Shielding): the fleet's weapons do more damage.
+
+A player who buys the cheapest research they can has about ten levels of
+each by the time the map runs dry.
 
 ### The fleet
 
@@ -345,6 +362,27 @@ bridge down and its sector is cleared, for good, and your ship gets its
 salvage: materials and fuel, ammunition, some of its weapons, and maybe a
 weapon from its hold, one the fleet hasn't found. Jumping discharges every
 weapon. Buildings mend slowly while no enemy is near.
+
+### The Signal
+
+The opening deliveries tell a story. The Observatory hears a pulse from
+beyond the charted sectors, and each delivery to the Observatory, the
+Electronics works or the Frontier outpost decodes another entry of the
+Signal log, announced in a banner over the grid; the Signal button above
+the grid (once there's an entry) opens the log. Each of the three sectors
+follows a thread of its own, readable in any order: where the signal comes
+from, what it says, and the pirates' part in it. The next entry of each
+says which delivery it waits on.
+
+They meet at the Lantern: an ancient automated factory-ship, the beacon the
+signal is, in the sector furthest from home in jumps (the outermost of
+those, on a tie). A new map puts it at the highest threat, with a
+Dreadnought on guard. The Observatory's last delivery charts it: it shows on
+the star map, marked with a star of light, though no ship has been near it.
+Reaching it with no enemy left there decodes the last entry. All of it is
+worked out from what a save already holds (the deliveries made, the map),
+so the Signal has nothing of its own to save, and older games pick it up
+where they are.
 
 ### The encyclopedia
 
@@ -645,11 +683,13 @@ One directory per layer under `src/`; includes name their layer
     (before and after, as blueprint pieces), and undoing the last one, all
     or nothing.
   - `deliveries.h/.cpp` — the delivery chains (each sector's line of goods,
-    finite or endless) and how a game's deliveries are made up from them,
-    the techs (price, what each comes after, what it unlocks) and
+    opening deliveries, then standing orders) and how a game's deliveries
+    are made up from them,
+    the techs (price, what each comes after, what it unlocks), the
+    levelled research lines, and
     `Progress`, the fleet's way through them (the deliveries made up so far
     and how far along each is, currency to spend and earned all game, techs
-    bought; every bridge shares one), which gates hand-crafting and machine
+    bought, research levels; every bridge shares one), which gates hand-crafting and machine
     recipes.
   - `fleet.h/.cpp` — `Fleet`: the player's ships (`FleetShip`: an id, a
     name, a `Ship` and the sector it's in), the `Progress` they share,

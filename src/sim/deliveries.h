@@ -9,14 +9,16 @@
 // out by hand: each game makes its own (Progress::Progress, from a seed),
 // each chain from its sector's line of goods (its theme).
 //
-// Most chains are finite: kFiniteChainLength deliveries, made up when the
-// game starts, each asking for more, and for items further up the
-// production chain (so waiting on later techs), than the one before. A
-// delivery is open once the one before it in its chain is made and every
-// item it asks for can be made (its recipe unlocked): so the open ones are
-// spread over several sectors, for the player to pick between.
+// Every chain orders for good. Three open with kFiniteChainLength
+// deliveries (chain_opening), made up when the game starts, each asking for
+// more, and for items further up the production chain (so waiting on later
+// techs), than the one before. A delivery is open once the one before it in
+// its chain is made and every item it asks for can be made (its recipe
+// unlocked): so the open ones are spread over several sectors, for the
+// player to pick between.
 //
-// The others are endless (chain_endless): standing orders, one at a time,
+// After those (and from the start, in the two chain_endless chains), each
+// asks for standing orders, one at a time,
 // a new one made up as soon as the last is made, open at once, more of
 // them the more points the player has earned all game (Progress::earned):
 // endless_target_points. Each asks for the same goods as the last (so a line
@@ -90,12 +92,15 @@ struct Tech {
 
 // How many delivery chains there are (each taken in its own sector).
 constexpr int kDeliveryChains = 5;
-// How many deliveries a finite chain has.
+// How many opening deliveries a chain that has them asks for.
 constexpr int kFiniteChainLength = 4;
 
-// Whether chain `chain` is endless (a standing order: a new delivery after
-// each one made), rather than kFiniteChainLength deliveries.
+// Whether chain `chain` asks for standing orders from the start (a new
+// delivery after each one made), rather than after its opening deliveries.
 bool chain_endless(int chain);
+// How many opening deliveries chain `chain` asks for before its standing
+// orders: 0 for an endless one, otherwise kFiniteChainLength.
+int chain_opening(int chain);
 // What the sector taking chain `chain` is, in a word or two ("Shipyard").
 const char* chain_role(int chain);
 // The items chain `chain` may ask for, any step.
@@ -115,7 +120,7 @@ int delivery_points(const std::vector<ItemStack>& wants);
 // What `count` of `kind` take in raw resources, all kinds together.
 double raw_resources_in(ItemKind kind, double count);
 
-// What the finite chains' deliveries aim to pay, step by step (the goods
+// What the opening deliveries aim to pay, step by step (the goods
 // are rounded to whole fives, so they pay about this).
 constexpr std::array<int, kFiniteChainLength> kFiniteStepPoints = {5, 11, 20, 34};
 // What an endless chain's next delivery aims to pay: a base, growing with
@@ -143,6 +148,37 @@ constexpr double kScarceOrders = 4.0;
 // keeps the last's.
 constexpr int kEndlessGoodsRun = 4;
 int endless_target_points(long long earned);
+
+// Levelled research: lines of upgrades bought in the shop like techs, but
+// again and again, each level dearer than the last (so there's always
+// something to spend on). Each opens once a tech is bought, and each level
+// adds kResearchStepPercent to what it improves.
+enum class Research {
+    Mining,    // collectors and tractor arrays gather faster
+    Assembly,  // machines (furnaces, fabricators, refineries) craft faster
+    Gunnery,   // the fleet's weapons do more damage
+    Count,     // not a line: the number of them
+};
+constexpr int kResearchCount = static_cast<int>(Research::Count);
+
+struct ResearchLine {
+    const char* name;
+    const char* after;  // the tech that opens it, by name
+    int base_cost;      // the first level's, in points
+    const char* blurb;  // what each level does
+};
+
+// What each level adds, in percent, and the most levels a line has.
+constexpr int kResearchStepPercent = 10;
+constexpr int kResearchMaxLevel = 30;
+// Each level costs this many times the last.
+constexpr double kResearchCostGrowth = 1.5;
+
+const ResearchLine& research_line(Research r);
+// The cost of line `r`'s level `level` (from 1).
+int research_cost(Research r, int level);
+// Its stable id, as saves write it ("Mining yield", ...): its name.
+std::optional<Research> research_from_name(std::string_view name);
 
 // The indices of the techs that tech `t` comes after.
 std::vector<std::size_t> tech_prerequisites(std::size_t t);
@@ -179,6 +215,7 @@ private:
     int points_ = 0;          // to spend
     long long earned_ = 0;    // every point deliveries ever paid out
     std::vector<bool> bought_;  // per tech
+    std::array<int, kResearchCount> research_{};  // the level of each line
     // The kinds of weapon the fleet has found, in the order it did.
     std::vector<ItemKind> found;
 
@@ -199,7 +236,7 @@ private:
     void finish(std::size_t d);
 
 public:
-    // A new game's progress: every finite chain's deliveries and each
+    // A new game's progress: every chain's opening deliveries and each
     // endless chain's first, made up from `seed`.
     explicit Progress(std::uint64_t seed = 0);
     // Makes the deliveries up afresh from `seed`, as a new game does (a new
@@ -222,7 +259,7 @@ public:
     // The open deliveries, in order.
     std::vector<std::size_t> open_deliveries() const;
     // The delivery chain `chain` is on: its first not complete (open or
-    // waiting on a tech), or nullopt once a finite one is done.
+    // waiting on a tech); nullopt only in an older save, between orders.
     std::optional<std::size_t> chain_current(int chain) const;
     // How many are complete.
     std::size_t done_count() const;
@@ -238,15 +275,15 @@ public:
     // Completes open delivery `d` at once, paying out (the debug menu);
     // false if it isn't open.
     bool complete(std::size_t d);
-    // The goods endless chain `chain`'s next standing order will ask for,
-    // were the one now made with things as they are (nullopt for a finite
-    // chain, or one on an order older saves had).
+    // The goods chain `chain`'s next standing order will ask for, were the
+    // one now made with things as they are (nullopt while it's on its
+    // opening deliveries, or on an order older saves had).
     std::optional<std::vector<ItemKind>> next_goods(int chain) const;
-    // What the standing order of endless chain `chain` could be changed to:
+    // What the standing order of chain `chain` could be changed to:
     // the order before's goods again (if they differ), then one order for
     // each other main good the chain takes that can be made and isn't short
     // on the map, each aiming to pay what a new order would. Empty if it
-    // can't be changed (a finite chain, or an older save's order).
+    // can't be changed (an opening delivery, or an older save's order).
     std::vector<Delivery> order_options(int chain) const;
     bool can_change_order(int chain) const;
     // Replaces endless chain `chain`'s standing order with order_options'
@@ -297,6 +334,23 @@ public:
     // isn't for sale.
     bool grant(std::size_t t);
     std::size_t bought_count() const;
+
+    // --- Levelled research ---
+    // The level line `r` is at (0: none bought).
+    int research_level(Research r) const { return research_[static_cast<std::size_t>(r)]; }
+    // What it adds now, in percent (kResearchStepPercent a level).
+    int research_bonus(Research r) const { return research_level(r) * kResearchStepPercent; }
+    // What its next level costs.
+    int next_research_cost(Research r) const { return research_cost(r, research_level(r) + 1); }
+    // Whether it's open (its tech bought) and below kResearchMaxLevel.
+    bool research_open(Research r) const;
+    // Open, and there are the points for its next level.
+    bool can_research(Research r) const;
+    // Buys its next level, paying for it; false (and no change) unless
+    // can_research(r).
+    bool research(Research r);
+    // Sets its level, without paying (saves, tests, the debug menu).
+    void set_research_level(Research r, int level);
 
     // --- Weapons ---
     // Whether the fleet has found a weapon of kind `weapon`.

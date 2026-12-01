@@ -249,6 +249,11 @@ private:
     // Its target has run out where the ship is (not saved: the next
     // gather() finds out again).
     bool exhausted = false;
+    // How much faster it gathers, in percent (the fleet's Mining yield
+    // research: kept by the Ship, not saved), and the hundredths of a tick
+    // that has gained it toward the next catch.
+    int boost = 0;
+    int boost_carry = 0;
 
 public:
     explicit Collector(ItemKind k);
@@ -278,6 +283,9 @@ public:
     void gather(int* left);
     // Its target ran out where the ship is, when it last tried to gather.
     bool is_exhausted() const { return exhausted; }
+    // Gathers `percent` faster than its spec says (0: as it says).
+    void set_boost(int percent) { boost = std::max(0, percent); }
+    int get_boost() const { return boost; }
     std::vector<ItemStack> contents() const override { return caught.stacks(); }
     Inventory* output_buffer() override { return &caught; }
 
@@ -662,6 +670,11 @@ private:
     std::optional<Tick> work;  // while crafting: progress, in ticks at speed 1
     bool only_when_requested = false;
     bool standby = false;  // kept by the Ship (not saved)
+    // How much faster it crafts, in percent (the fleet's Assembly research:
+    // kept by the Ship, not saved), and the hundredths of a tick of work
+    // that has gained it toward the next.
+    int boost = 0;
+    int boost_carry = 0;
 
     bool can_start() const;
 
@@ -670,8 +683,12 @@ public:
 
     bool crafts(CraftCategory category) const;
     bool can_run(const Recipe& r) const { return crafts(r.category); }
-    // Recipe time multiplier: 2 runs a recipe in half its ticks.
+    // Recipe time multiplier: 2 runs a recipe in half its ticks (before any
+    // boost).
     int crafting_speed() const;
+    // Crafts `percent` faster than its crafting speed says (0: as it says).
+    void set_boost(int percent) { boost = std::max(0, percent); }
+    int get_boost() const { return boost; }
 
     const Recipe* get_recipe() const { return recipe; }
     // Switches to `r` (null: none), which it must be able to run. Returns

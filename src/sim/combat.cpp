@@ -113,16 +113,19 @@ void damage_building(Ship& ship, GridPos p, int damage, Tick now, Event what, Ev
     events.push(what);
 }
 
-// `shot` landing on `ship` (its target), in the fight in sector `sector`.
-// Anything it destroys or knocks offline goes into `events` (how it landed
-// is the caller's to report: see landed()).
-Impact land(const Shot& shot, Ship& ship, int sector, Rng& rng, EventLog& events) {
+// `shot` landing on `ship` (its target), in the fight in sector `sector`,
+// doing `boost` percent more damage than its weapon's spec (the fleet's
+// Gunnery research, for its shots at the enemy). Anything it destroys or
+// knocks offline goes into `events` (how it landed is the caller's to
+// report: see landed()).
+Impact land(const Shot& shot, Ship& ship, int sector, int boost, Rng& rng, EventLog& events) {
     const Event what{.kind = EventKind::ShotHit,
                      .ship = shot.ship,
                      .sector = sector,
                      .enemy = shot.at_enemy,
                      .item = shot.weapon};
     const WeaponSpec& spec = weapon_spec(shot.weapon);
+    const int base = spec.damage * (100 + boost) / 100;
     Impact impact{.on_enemy = shot.at_enemy,
                   .ship = shot.ship,
                   .cell = shot.cell,
@@ -132,7 +135,7 @@ Impact land(const Shot& shot, Ship& ship, int sector, Rng& rng, EventLog& events
                   .at = shot.lands};
     if (spec.family == WeaponFamily::Beam) {
         // Every building on its line, once each, weakened by the shields.
-        const int damage = std::max(0, spec.damage - kBeamShieldReduction * shield_layers(ship));
+        const int damage = std::max(0, base - kBeamShieldReduction * shield_layers(ship));
         if (damage == 0) {
             impact.kind = ImpactKind::Blocked;
             return impact;
@@ -170,7 +173,7 @@ Impact land(const Shot& shot, Ship& ship, int sector, Rng& rng, EventLog& events
         else if (auto* shield = dynamic_cast<ShieldProjector*>(b))
             shield->stun_for(spec.stun);
     }
-    damage_building(ship, *a, spec.damage, shot.lands, what, events);
+    damage_building(ship, *a, base, shot.lands, what, events);
     return impact;
 }
 
@@ -426,7 +429,8 @@ std::optional<Salvage> combat_tick(Engagement& fight, const std::vector<FleetShi
         }
         if (!on || on->bridge_destroyed())
             continue;  // gone, or lost already
-        fight.impacts.push_back(land(shot, *on, fight.sector, rng, events));
+        const int boost = shot.at_enemy ? progress.research_bonus(Research::Gunnery) : 0;
+        fight.impacts.push_back(land(shot, *on, fight.sector, boost, rng, events));
         events.push(landed(fight.impacts.back(), fight.sector));
         if (shot.at_enemy && enemy.bridge_destroyed() && last_hit_by == 0)
             last_hit_by = shot.ship;
