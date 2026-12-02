@@ -401,8 +401,8 @@ void DrawCornerItem(ImDrawList* draw, ImVec2 min, ImVec2 max, float cell, ItemKi
 // A machine's recipe (its main product, in the top-right corner) and its
 // craft progress (a gauge along the bottom).
 void DrawMachineStatus(ImDrawList* draw, const Machine& machine, ImVec2 min, ImVec2 max, float cell);
-// A collector's target (in the top-right corner) and how full its buffer is
-// (a gauge along the bottom).
+// A collector's target (in the top-right corner) and, while it's gathering,
+// how far along its next catch is (a gauge along the bottom).
 void DrawCollectorStatus(ImDrawList* draw, const Collector& collector, ImVec2 min, ImVec2 max, float cell);
 // The items crossing a junction whose cell's top-left corner is `min`, each
 // as far across as it has got.

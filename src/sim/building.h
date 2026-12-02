@@ -297,6 +297,9 @@ public:
     bool full() const { return stored() >= capacity(); }
     // Items gathered per second while not full.
     double rate_per_second() const;
+    // Whether it's working toward a catch: not full, on standby or
+    // exhausted.
+    bool gathering() const { return !full() && !standby && !exhausted; }
     // How far along the next catch is, 0 to 1.
     float catch_progress() const;
 };

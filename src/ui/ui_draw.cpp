@@ -320,8 +320,8 @@ void DrawMachineStatus(ImDrawList* draw, const Machine& machine, ImVec2 min, ImV
 
 void DrawCollectorStatus(ImDrawList* draw, const Collector& collector, ImVec2 min, ImVec2 max, float cell) {
     DrawCornerItem(draw, min, max, cell, collector.get_target());
-    DrawBufferGauge(draw, min, max, cell,
-                    static_cast<float>(collector.stored()) / static_cast<float>(collector.capacity()));
+    if (collector.gathering())
+        DrawBufferGauge(draw, min, max, cell, collector.catch_progress());
 }
 
 void DrawJunctionItems(ImDrawList* draw, const Junction& junction, ImVec2 min, float cell) {
