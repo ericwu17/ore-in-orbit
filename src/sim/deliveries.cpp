@@ -43,9 +43,8 @@ const std::vector<ChainTheme>& themes() {
     // over its jump fuel. The rest have
     // four opening deliveries each, the first of what a new ship can make
     // (plates, gears, circuits, glass; the furthest, the frontier outpost's,
-    // steel, so it's out of sight till then), climbing from there (each
-    // decodes a Signal log entry: see story.h). Then they ask for standing
-    // orders too, of their own goods up to the top tiers: the electronics
+    // steel, so it's out of sight till then), climbing from there. Then they
+    // ask for standing orders too, of their own goods up to the top tiers: the electronics
     // works circuits to processors, the observatory glass, focus crystals,
     // advanced circuits and iridium, the frontier outpost steel, frames,
     // plastic and processors.

@@ -2,8 +2,6 @@
 // world.h).
 #include "sim/world.h"
 
-#include "sim/story.h"
-
 #include <algorithm>
 #include <utility>
 
@@ -41,8 +39,6 @@ World::World(std::uint64_t map_seed) : map(StarMap::generate(map_seed)), rng{map
 bool World::shown(int i) const {
     if (revealed || map.known(i))
         return true;
-    if (i == lantern_sector(map) && lantern_charted(fleet.get_progress()))
-        return true;  // charted by the Observatory (see story.h)
     const std::vector<std::size_t> here = map.deliveries_at(i, fleet.get_progress());
     return std::any_of(here.begin(), here.end(), [&](std::size_t d) { return fleet.get_progress().open(d); });
 }
