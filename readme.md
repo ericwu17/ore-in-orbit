@@ -130,9 +130,8 @@ its own, from its map's seed, out of each sector's line of goods.
 
 - The electronics works, the observatory and the frontier outpost each
   open with four, each asking for more, and for parts needing later techs,
-  than the one before (about 5, 11, 20 and 34 currency's worth; each also
-  decodes a Signal log entry, see The Signal). Then they ask for standing
-  orders, as below, of their own goods up to the top tiers: the
+  than the one before (about 5, 11, 20 and 34 currency's worth). Then they
+  ask for standing orders, as below, of their own goods up to the top tiers: the
   electronics works circuits, advanced circuits and processors; the
   observatory glass, focus crystals, advanced circuits and iridium plates;
   the frontier outpost steel, structural frames, plastic and processors.
@@ -362,27 +361,6 @@ bridge down and its sector is cleared, for good, and your ship gets its
 salvage: materials and fuel, ammunition, some of its weapons, and maybe a
 weapon from its hold, one the fleet hasn't found. Jumping discharges every
 weapon. Buildings mend slowly while no enemy is near.
-
-### The Signal
-
-The opening deliveries tell a story. The Observatory hears a pulse from
-beyond the charted sectors, and each delivery to the Observatory, the
-Electronics works or the Frontier outpost decodes another entry of the
-Signal log, announced in a banner over the grid; the Signal button above
-the grid (once there's an entry) opens the log. Each of the three sectors
-follows a thread of its own, readable in any order: where the signal comes
-from, what it says, and the pirates' part in it. The next entry of each
-says which delivery it waits on.
-
-They meet at the Lantern: an ancient automated factory-ship, the beacon the
-signal is, in the sector furthest from home in jumps (the outermost of
-those, on a tie). A new map puts it at the highest threat, with a
-Dreadnought on guard. The Observatory's last delivery charts it: it shows on
-the star map, marked with a star of light, though no ship has been near it.
-Reaching it with no enemy left there decodes the last entry. All of it is
-worked out from what a save already holds (the deliveries made, the map),
-so the Signal has nothing of its own to save, and older games pick it up
-where they are.
 
 ### The encyclopedia
 

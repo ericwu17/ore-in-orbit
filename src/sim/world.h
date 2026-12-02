@@ -115,8 +115,7 @@ public:
 
     const StarMap& get_map() const { return map; }
     // Whether sector `i` is shown on the map, with what's there: known (see
-    // StarMap::known), or taking an open delivery, or the Lantern's once
-    // charted (see story.h), or the map revealed.
+    // StarMap::known), or taking an open delivery, or the map revealed.
     bool shown(int i) const;
     // Shows every sector (the debug menu), until the game is reloaded.
     void reveal_map() { revealed = true; }
