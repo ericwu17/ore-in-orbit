@@ -1,5 +1,5 @@
 // building.cpp — the inventory, building data (footprints, rotation,
-// machine categories, health), what each kind of building does, the bridge's
+// machine categories), what each kind of building does, the bridge's
 // hand-crafting and the building factory (see building.h).
 #include "sim/building.h"
 
@@ -67,11 +67,6 @@ GridSize footprint_of(ItemKind kind, Direction facing) {
     case ItemKind::CargoHold:
     case ItemKind::AsteroidCollector:
     case ItemKind::SolarFurnace:
-    case ItemKind::ShieldProjector:
-    case ItemKind::BurstLaser:
-    case ItemKind::HeavyLaser:
-    case ItemKind::MissileLauncher:
-    case ItemKind::IonBlaster:
         size = {2, 2};
         break;
     case ItemKind::TractorArray:
@@ -79,8 +74,6 @@ GridSize footprint_of(ItemKind kind, Direction facing) {
     case ItemKind::FabricatorMk1:
     case ItemKind::FabricatorMk2:
     case ItemKind::FabricatorMk3:
-    case ItemKind::FlakCannon:
-    case ItemKind::BeamEmitter:
         size = {3, 3};
         break;
     case ItemKind::IonThruster:
@@ -127,54 +120,8 @@ int machine_crafting_speed(ItemKind kind) {
     }
 }
 
-int max_hp_of(std::optional<ItemKind> kind) {
-    if (!kind)
-        return 2000;  // the bridge
-    switch (*kind) {
-    case ItemKind::TransportBelt:
-    case ItemKind::ExpressBelt:
-    case ItemKind::BeltTunnel:
-    case ItemKind::FilterSorter:
-    case ItemKind::ReverseSorter:
-    case ItemKind::Junction:
-    case ItemKind::Router:
-    case ItemKind::Unloader:          return 50;
-    case ItemKind::AsteroidCollector: return 150;
-    case ItemKind::CargoHold:
-    case ItemKind::SolarFurnace:      return 200;
-    case ItemKind::FabricatorMk1:     return 250;
-    case ItemKind::IonThruster:       return 300;
-    case ItemKind::TractorArray:
-    case ItemKind::Refinery:
-    case ItemKind::FabricatorMk2:
-    case ItemKind::ShieldProjector:   return 400;
-    case ItemKind::BurstLaser:
-    case ItemKind::HeavyLaser:
-    case ItemKind::MissileLauncher:
-    case ItemKind::IonBlaster:        return 500;
-    case ItemKind::FabricatorMk3:     return 600;
-    case ItemKind::FlakCannon:
-    case ItemKind::BeamEmitter:       return 800;
-    default:                          return 100;
-    }
-}
-
 Building::Building(std::optional<ItemKind> k, Direction facing, GridSize s)
-    : placed_by(k), dir(facing), size(s), hp(max_hp_of(k)), max(hp) {}
-
-void Building::set_max_hp(int full) {
-    max = std::max(full, 1);
-    hp = std::min(hp, max);
-}
-
-bool Building::take_damage(int amount) {
-    hp = std::max(0, hp - std::max(amount, 0));
-    return hp == 0;
-}
-
-void Building::repair(int amount) {
-    hp = std::min(max_hp(), hp + std::max(amount, 0));
-}
+    : placed_by(k), dir(facing), size(s) {}
 
 Bridge::Bridge() : Building(std::nullopt, Direction::North, GridSize{kBridgeSize, kBridgeSize}) {}
 
@@ -300,98 +247,6 @@ double Collector::rate_per_second() const {
 
 float Collector::catch_progress() const {
     return static_cast<float>(progress) / static_cast<float>(spec->interval);
-}
-
-const WeaponSpec& weapon_spec(ItemKind kind) {
-    constexpr Tick s = kTicksPerSecond;
-    // Two quick shots: the weapon a new game starts with, and the weakest.
-    static const WeaponSpec burst_laser{.family = WeaponFamily::Laser, .ammo = ItemKind::FocusCrystal,
-                                        .shots = 2, .damage = 60, .charge = 10 * s, .flight = s,
-                                        .blurb = "Two laser shots. Each is stopped by a shield layer, and pops it."};
-    static const WeaponSpec heavy_laser{.family = WeaponFamily::Laser, .ammo = ItemKind::FocusCrystal,
-                                        .shots = 2, .damage = 170, .charge = 11 * s, .flight = s,
-                                        .blurb = "Two heavy laser shots. Each is stopped by a shield layer, and pops it."};
-    static const WeaponSpec missile_launcher{.family = WeaponFamily::Missile, .ammo = ItemKind::Missile,
-                                             .shots = 1, .damage = 350, .charge = 11 * s, .flight = 2 * s,
-                                             .blurb = "One missile, slow but heavy. It flies straight through shields."};
-    static const WeaponSpec ion_blaster{.family = WeaponFamily::Ion, .ammo = ItemKind::IonCell,
-                                        .shots = 1, .damage = 30, .charge = 7 * s, .flight = s, .stun = 10 * s,
-                                        .blurb = "An ion bolt: knocks down a shield layer and stuns its projector, "
-                                                 "or stuns the weapon or projector it hits."};
-    static const WeaponSpec flak_cannon{.family = WeaponFamily::Flak, .ammo = ItemKind::FlakShell,
-                                        .shots = 7, .damage = 50, .charge = 14 * s, .flight = s, .spread = 4,
-                                        .blurb = "A spray of pellets round the target: each is stopped by a shield "
-                                                 "layer, so it strips shields fast."};
-    static const WeaponSpec beam_emitter{.family = WeaponFamily::Beam, .ammo = ItemKind::IridiumLens,
-                                         .shots = 1, .damage = 180, .charge = 15 * s, .flight = s / 2, .spread = 10,
-                                         .blurb = "Sweeps a beam across the ship, hitting every building on its line. "
-                                                  "Never misses; each shield layer up weakens every hit."};
-    switch (kind) {
-    case ItemKind::BurstLaser:      return burst_laser;
-    case ItemKind::HeavyLaser:      return heavy_laser;
-    case ItemKind::MissileLauncher: return missile_launcher;
-    case ItemKind::IonBlaster:      return ion_blaster;
-    case ItemKind::FlakCannon:      return flak_cannon;
-    case ItemKind::BeamEmitter:     return beam_emitter;
-    default:                        break;
-    }
-    assert(false && "weapon_spec: not a weapon");
-    return burst_laser;
-}
-
-Weapon::Weapon(ItemKind k) : Building(k, Direction::North, footprint_of(k)), spec(&weapon_spec(k)) {}
-
-float Weapon::charge_fraction() const {
-    const int full = static_cast<int>(spec->charge) * kChargeScale;
-    return full > 0 ? std::min(1.0f, static_cast<float>(charge) / static_cast<float>(full)) : 1.0f;
-}
-
-void Weapon::charge_up(bool free, int pace) {
-    if (stun > 0 || charged() || (!free && !powered()))
-        return;
-    charge = std::min(charge + pace, static_cast<int>(spec->charge) * kChargeScale);
-}
-
-void Weapon::fire(bool free) {
-    assert(charged());
-    if (!free) {
-        assert(powered());
-        --fuel;
-        --ammo;
-    }
-    charge = 0;
-}
-
-void Weapon::tick() {
-    if (stun > 0)
-        --stun;
-}
-
-std::vector<ItemStack> Weapon::contents() const {
-    std::vector<ItemStack> held;
-    if (fuel > 0)
-        held.push_back({ItemKind::FuelCell, fuel});
-    if (ammo > 0)
-        held.push_back({spec->ammo, ammo});
-    return held;
-}
-
-bool Weapon::accepts(ItemKind kind) const {
-    if (kind == ItemKind::FuelCell)
-        return fuel < kWeaponFuelCapacity;
-    return kind == spec->ammo && ammo < kWeaponAmmoCapacity;
-}
-
-void Weapon::receive(ItemKind kind) {
-    if (kind == ItemKind::FuelCell)
-        ++fuel;
-    else
-        ++ammo;
-}
-
-void ShieldProjector::tick() {
-    if (stun > 0)
-        --stun;
 }
 
 std::vector<ItemStack> Thruster::contents() const {
@@ -697,15 +552,6 @@ std::unique_ptr<Building> make_building(ItemKind kind, Direction facing) {
         return std::make_unique<Machine>(kind);
     case ItemKind::IonThruster:
         return std::make_unique<Thruster>();
-    case ItemKind::BurstLaser:
-    case ItemKind::HeavyLaser:
-    case ItemKind::MissileLauncher:
-    case ItemKind::IonBlaster:
-    case ItemKind::FlakCannon:
-    case ItemKind::BeamEmitter:
-        return std::make_unique<Weapon>(kind);
-    case ItemKind::ShieldProjector:
-        return std::make_unique<ShieldProjector>();
     default:
         break;
     }

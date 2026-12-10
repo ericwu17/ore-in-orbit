@@ -72,15 +72,12 @@ struct DebugControls {
     int ticks_to_step = 0;    // step this many ticks next frame, paused or not
 };
 
-// The frame's own sounds (ui_sound.cpp): the music for `screen` (the
-// fight's while the ship on screen in `world`, the game being played, is in
-// one; none once its fleet is lost), a click for a
-// press on any widget that played no sound of its own, and typing ticks.
-// Call once a frame, after drawing the screen.
-void PlayFrameSounds(Screen screen, const World& world);
+// The frame's own sounds (ui_sound.cpp): the music, a click for a press on
+// any widget that played no sound of its own, and typing ticks. Call once a
+// frame, after drawing the screen.
+void PlayFrameSounds();
 
 // The developer windows, on any screen: GraveAccent toggles the debug menu (shown
 // while playing: pause and single-step the simulation, give yourself items,
-// reveal the map, charge the thrusters, spawn or beat an enemy ship, complete
-// deliveries, and the ImGui demo window), F2 the ImPlot demo window.
+// reveal the map, charge the thrusters, complete deliveries, and the ImGui demo window), F2 the ImPlot demo window.
 void DrawDevWindows(Screen screen, World& world, DebugControls& debug);

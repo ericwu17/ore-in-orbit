@@ -57,9 +57,6 @@ struct FleetShip {
     std::string name;
     Ship ship;
     int sector = 0;  // where it is: the index of a sector
-    // What its weapons fire at, on the enemy ship in its sector (see
-    // combat.h): a building's top-left cell there; none, they pick.
-    std::optional<GridPos> target;
     // Sends what its bridge holds beyond its own requests to ships in the
     // same sector that request it (see the top of this file).
     bool provides = false;

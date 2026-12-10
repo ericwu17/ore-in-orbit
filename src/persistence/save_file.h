@@ -5,27 +5,24 @@
 //
 //   {
 //     "format": "ore-in-orbit-save",
-//     "version": 13,               (kSaveVersion)
+//     "version": 14,               (kSaveVersion)
 //     "name": "Ship 1",
 //     "saved_at": 1760000000,      (Unix seconds)
 //     "played": 3600,              (ticks: a copy of the World's, for the list)
-//     "world": { "tick": 3600, "rng": 12345,
+//     "world": { "tick": 3600,
 //       "star_map": { "sectors": [ { "name": "Home", "x": 0, "y": 0, "neighbors": [1, 2],
-//                                    "reserves": {...}, "threat": 0, "enemy": null,
-//                                    "beaten": false, "visited": true }, ... ] },
+//                                    "reserves": {...}, "visited": true }, ... ] },
 //       "fleet": {
 //         "next_ship_id": 2,
 //         "progress": { "deliveries": [ { "act": 0, "requisition": 1, "done": true },
 //                                         { "line": "Fleet yards", "number": 3,
 //                                           "wants": [ { "item": "Steel", "count": 25 }, ... ],
 //                                           "points": 7, "done": false, "delivered": {...} }, ... ],
-//                       "line_goods": { "Munitions": "Glass" },
-//                       "points": 12, "earned": 20, "techs": ["Steelworks"],
-//                       "found_weapons": [...] },
+//                       "line_goods": { "Stores": "Glass" },
+//                       "points": 12, "earned": 20, "techs": ["Steelworks"] },
 //         "ships": [ { "id": 1, "name": "Flagship", "sector": 0,
 //                      "ship": { "layout": "skiff", "buildings": [...] } } ],
-//         "transfers": [ { "from": 1, "to": 2, "items": {...}, "arrives": 3900 } ] },
-//       "engagements": [ { "sector": 3, "enemy": "Raider", "ship": {...}, "shots": [...] } ] }
+//         "transfers": [ { "from": 1, "to": 2, "items": {...}, "arrives": 3900 } ] } }
 //   }
 #pragma once
 
@@ -47,11 +44,11 @@
 // is renamed with that item's display name). A new key whose absence means
 // what older saves meant (none, off) can be optional instead, read with
 // that default.
-constexpr int kSaveVersion = 13;
-// The oldest version read_save() still reads: 13, since deliveries became
-// the war effort's (all taken at home, see sim/war.h). Saves from before
-// then aren't read: the save list shows them as made by another version.
-constexpr int kOldestSaveVersion = 13;
+constexpr int kSaveVersion = 14;
+// The oldest version read_save() still reads: 14, since enemies, weapons
+// and building health were taken out of the game. Saves from before then
+// aren't read: the save list shows them as made by another version.
+constexpr int kOldestSaveVersion = 14;
 
 // What the save list shows about a save, read without loading the World.
 struct SaveHeader {

@@ -3,7 +3,7 @@
 (src/sim/sector.h).
 
 It sums what it takes, in raw resources, to reach the "Escape velocity"
-delivery (weapons; fuel cells, to travel, are there from the start)
+delivery (fuel cells, to travel, are there from the start)
 for three styles of player (a lean factory, a
 fair-sized one and a sprawling one), using the recipe table and deliveries
 copied from src/sim/recipes.cpp and src/sim/deliveries.cpp, then plays each
@@ -42,7 +42,6 @@ R = {  # item: (inputs, outputs count)
  'Provider':({'IronPlate':10,'Gear':6,'Circuit':6,'TransportBelt':4},1),
  'ShipStarterPack':({'StructuralFrame':10,'AdvancedCircuit':5,'Steel':20,'Circuit':10},1),
  'CargoPod':({'Steel':2,'Circuit':1},2),
- 'FocusCrystal':({'Glass':4,'CopperPlate':4,'Circuit':2},1),
 }
 RAW=['IronOre','CopperOre','Silica','Carbon','IridiumOre']
 HOME = dict(zip(RAW, [7000,1200,1100,1700,0]))  # kHomeReserves, but no iridium: nothing up to Escape velocity needs it
@@ -78,10 +77,10 @@ styles = {
 }
 waste={'lean':0.10,'typical':0.25,'sprawl':0.40}  # extra intermediates made and left unused
 AST, TRACTOR = 30.0, 120.0   # catches / min at 100%
-ORDER = list(M) + ['Jump+fight', 'Frontier']
+ORDER = list(M) + ['First jump', 'Frontier']
 GOALS = dict(M)
-GOALS['Jump+fight'] = {'FuelCell': 40, 'FocusCrystal': 20}  # a skiff's jump (2 thrusters x 10), weapon fuel, a fight's crystals
-GOALS['Frontier'] = {'FuelCell': 150, 'FocusCrystal': 30, 'Steel': 60}
+GOALS['First jump'] = {'FuelCell': 40}  # a skiff's jump (2 thrusters x 10), twice
+GOALS['Frontier'] = {'FuelCell': 150, 'Steel': 60}
 # How fast each style builds out, and how big it gets by EV (from model.py's factories).
 PROFILE = {  # collectors/min added, cap of asteroid collectors, tractors after Deep space, minutes of "thinking" per delivery
   'lean':    (0.5, 12, 0, 4.0),

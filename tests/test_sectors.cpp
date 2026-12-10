@@ -67,13 +67,6 @@ void test_generate() {
                 assert(n != i && map.linked(n, i));
                 assert(std::count(s.neighbors.begin(), s.neighbors.end(), n) == 1);
             }
-            assert(s.threat >= 0 && s.threat <= kMaxThreat);
-            // An enemy only where there's a threat, and one of those found at it.
-            if (s.enemy) {
-                const std::vector<EnemyClass> fits = enemies_for_threat(s.threat);
-                assert(std::find(fits.begin(), fits.end(), *s.enemy) != fits.end());
-            }
-            assert(!s.beaten);
             int present = 0;
             for (std::size_t r = 0; r < s.reserves.size(); ++r) {
                 assert(s.reserves[r] == 0 || s.reserves[r] == (i == 0 ? kHomeReserves : kSectorReserves)[r]);
@@ -83,22 +76,19 @@ void test_generate() {
             // Only home is visited.
             assert(s.visited == (i == 0));
         }
-        // Home: safe, with some of everything; its neighbors and the other
-        // safe sectors too, with all of everything.
+        // Home, with some of everything; its neighbors and the other
+        // well-stocked sectors around it, with all of everything.
         const Sector& home = map.at(0);
-        assert(home.name == "Home" && home.threat == 0);
+        assert(home.name == "Home");
         assert(home.reserves == kHomeReserves);
         for (const int left : home.reserves)
             assert(left > 0);
         for (const int n : home.neighbors)
-            assert(map.at(n).threat == 0 && !map.at(n).enemy && map.at(n).reserves == kSectorReserves);
-        int safe = 0;
+            assert(map.at(n).reserves == kSectorReserves);
+        int stocked = 0;
         for (int i = 1; i < map.size(); ++i)
-            if (map.at(i).threat == 0 && !map.at(i).enemy) {
-                ++safe;
-                assert(map.at(i).reserves == kSectorReserves);
-            }
-        assert(safe >= kSafeSectors);
+            stocked += map.at(i).reserves == kSectorReserves ? 1 : 0;
+        assert(stocked >= kSafeSectors);
         // Elsewhere, there's more of what there is than at home.
         for (std::size_t r = 0; r < kSectorReserves.size(); ++r)
             assert(kSectorReserves[r] > kHomeReserves[r]);
@@ -113,18 +103,6 @@ void test_generate() {
         differs = differs || a.at(i).name != c.at(i).name;
     }
     assert(differs);
-    // Somewhere out there is dangerous.
-    bool hostile = false;
-    int enemies = 0;
-    int quiet = 0;
-    for (const Sector& s : a.all()) {
-        hostile = hostile || s.threat >= 3;
-        enemies += s.enemy ? 1 : 0;
-        quiet += s.threat > 0 && !s.enemy ? 1 : 0;
-    }
-    assert(hostile);
-    // Enemy ships to find, and threatening sectors without one.
-    assert(enemies >= 5 && quiet >= 1);
 }
 
 // Known: visited, or next to a visited sector.
@@ -230,13 +208,6 @@ void test_jump() {
     ship.burn_thrusters();
     assert(world.jump(id, next_door) == JumpResult::NotCharged);
     charge(ship);
-    assert(world.can_jump(id, next_door) == JumpResult::Ok);
-
-    // One knocked offline grounds the ship till it mends.
-    Building& engine = *ship.building_anchored_at(kThrusterB);
-    assert(engine.take_damage(engine.max_hp()));
-    assert(world.jump(id, next_door) == JumpResult::EngineOffline);
-    engine.repair(1);
     assert(world.can_jump(id, next_door) == JumpResult::Ok);
 
     assert(world.jump(id, next_door) == JumpResult::Ok);

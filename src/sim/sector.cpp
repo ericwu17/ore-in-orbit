@@ -153,7 +153,7 @@ StarMap StarMap::generate(std::uint64_t seed) {
         link(sectors, best_a, best_b);
     }
 
-    // Names, resources, and threat growing with the distance from home.
+    // Names and resources.
     for (int i = 1; i < n; ++i) {
         Sector& s = sectors[static_cast<std::size_t>(i)];
         const float far = distance(s, home) / kMapRadius;  // 0 to 1
@@ -178,12 +178,6 @@ StarMap StarMap::generate(std::uint64_t seed) {
                 ++present;
             }
         }
-        s.threat = std::clamp(static_cast<int>(far * 5.0f + rng.unit() * 1.2f - 0.3f), 0, kMaxThreat);
-        // An enemy, more likely the higher the threat.
-        if (s.threat > 0 && rng.chance(0.5f + 0.1f * static_cast<float>(s.threat))) {
-            const std::vector<EnemyClass> classes = enemies_for_threat(s.threat);
-            s.enemy = classes[static_cast<std::size_t>(rng.range(0, static_cast<int>(classes.size()) - 1))];
-        }
     }
     // Everything home lacks, or will run out of, is a jump away: each raw
     // resource in at least one of home's neighbors (the nearest of them,
@@ -198,8 +192,8 @@ StarMap StarMap::generate(std::uint64_t seed) {
         }
     }
 
-    // The safe sectors: home's neighbors, then theirs, and so on, the
-    // nearest first, kSafeSectors of them.
+    // The well-stocked sectors: home's neighbors, then theirs, and so on,
+    // the nearest first, kSafeSectors of them.
     std::vector<int> hops(static_cast<std::size_t>(n), -1);
     hops[0] = 0;
     for (std::deque<int> queue{0}; !queue.empty(); queue.pop_front())
@@ -216,10 +210,7 @@ StarMap StarMap::generate(std::uint64_t seed) {
     });  // the index grows outward, so the nearest come first within a hop
     safe.resize(std::min(safe.size(), static_cast<std::size_t>(kSafeSectors)));
     for (const int i : safe) {
-        Sector& s = sectors[static_cast<std::size_t>(i)];
-        s.threat = 0;
-        s.enemy.reset();
-        s.reserves = kSectorReserves;  // all of everything: none runs short of a kind
+        sectors[static_cast<std::size_t>(i)].reserves = kSectorReserves;  // all of everything: none runs short of a kind
     }
 
     map.visit(0);

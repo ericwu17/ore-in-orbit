@@ -1,8 +1,8 @@
 // ui.cpp — the game screen (DrawPlaying): the build palette, the grid or
 // the star map, and the craft panel side by side, the fleet's tabs over
 // them and the hint bar under them, banners and toasts over the grid, the
-// windows over it all (the inspector, the keys), the pause menu and the
-// fleet-lost screen. Its parts are in
+// windows over it all (the inspector, the keys), and the pause menu. Its
+// parts are in
 // the other ui_*.cpp files (see ui_internal.h).
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <deque>
 #include <string>
 #include <string_view>
 
@@ -248,82 +247,21 @@ void DrawJumpBanner(const World& world, int shown, ImVec2 grid_min, ImVec2 grid_
         return;
     const Sector& sector = world.get_map().at(g_jump.sector);
     const std::string title = "ARRIVED: " + sector.name;
-    const char* subtitle = sector.hostile()  ? "Hostile contact!"
-                           : sector.cleared() ? "Cleared of hostiles"
-                                              : "No hostiles here";
-    DrawBanner(title.c_str(), subtitle, sector.hostile() ? theme::kBad : theme::kTeal,
-               sector.hostile() ? theme::kBad : theme::kTeal, false, grid_min, grid_size, false,
+    // What there is to gather there.
+    std::vector<std::string> here;
+    for (const ItemKind r : kRawResources)
+        if (sector.left(r) > 0)
+            here.push_back(LowerItemName(r));
+    std::string subtitle = here.empty() ? "Nothing left to gather here" : "Here: ";
+    for (std::size_t i = 0; i < here.size(); ++i)
+        subtitle += (i == 0 ? "" : i + 1 == here.size() ? " and " : ", ") + here[i];
+    DrawBanner(title.c_str(), subtitle.c_str(), theme::kTeal, theme::kTeal, false, grid_min, grid_size, false,
                offset > 0.0f ? offset + ImGui::GetFrameHeight() * 0.3f : 0.0f);
 }
 
-// The fight, along the bottom of the grid: the enemy the ship shown is
-// fighting, and what its weapons go after. Returns its height (0 when
-// there's none).
-float DrawBattleBanner(const World& world, const FleetShip& ship, ImVec2 grid_min, ImVec2 grid_size) {
-    const Engagement* fight = world.engagement_in(ship.sector);
-    if (!fight)
-        return 0.0f;
-    const EnemyDesign& design = fight->design();
-    const std::string title = std::string("UNDER FIRE: ") + design.name;
-    static constexpr const char* kGroups[] = {"weapons", "shields", "engines", "bridge", "industry"};
-    std::string subtitle = "It aims for your ";
-    for (std::size_t i = 0; i < design.priorities.size(); ++i)
-        subtitle += std::string(i == 0 ? "" : i + 1 == design.priorities.size() ? ", then " : ", ") +
-                    kGroups[static_cast<std::size_t>(design.priorities[i])];
-    subtitle += ".";
-    return DrawBanner(title.c_str(), subtitle.c_str(), theme::kBad, theme::kBad, true, grid_min, grid_size, true);
-}
-
-// What beaten enemies left, waiting for the player to acknowledge it,
-// oldest first.
-std::deque<Salvage> g_salvage;
-
-// Takes what beaten enemies left from `world` and shows the oldest not yet
-// acknowledged: a window centered over the grid listing what was taken
-// aboard, which stays up until the player clicks Take it.
-void DrawSalvageWindow(World& world, ImVec2 grid_min, ImVec2 grid_size) {
-    for (Salvage& s : world.take_salvage())
-        g_salvage.push_back(std::move(s));
-    if (g_salvage.empty())
-        return;
-    const Salvage& s = g_salvage.front();
-    const float fh = ImGui::GetFrameHeight();
-    ImGui::SetNextWindowPos(ImVec2(grid_min.x + grid_size.x * 0.5f, grid_min.y + grid_size.y * 0.4f),
-                            ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(fh * 14.0f, 0.0f), ImVec2(std::max(fh * 14.0f, grid_size.x * 0.9f),
-                                                                       std::max(fh * 8.0f, grid_size.y * 0.9f)));
-    constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize |
-                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
-                                       ImGuiWindowFlags_NoMove;
-    if (ImGui::Begin("##salvage", nullptr, flags)) {
-        const std::string title = std::string("ENEMY DESTROYED: ") + enemy_design(s.enemy).name;
-        ImGui::TextColored(theme::kGood, "%s", title.c_str());
-        const FleetShip* to = world.get_fleet().find(s.ship);
-        ImGui::TextColored(theme::kTextDim, "Salvage taken aboard%s%s:", to ? " " : "", to ? to->name.c_str() : "");
-        ImGui::Separator();
-        for (const ItemKind w : s.found)
-            ImGui::TextColored(theme::kWarnText, "New weapon found: %s (its ammunition can now be made)",
-                               item_name(w));
-        for (const ItemStack& item : s.items) {
-            const bool found = std::find(s.found.begin(), s.found.end(), item.kind) != s.found.end();
-            AmountLine(ItemIcon(item.kind), std::to_string(item.count), found ? theme::kWarnText : theme::kText,
-                       true);
-        }
-        ImGui::Separator();
-        if (g_salvage.size() > 1)
-            ImGui::TextColored(theme::kTextDim, "%zu more salvaged after this", g_salvage.size() - 1);
-        if (theme::PrimaryButton("Take it", ImVec2(fh * 6.0f, 0.0f))) {
-            PlayUi(s.found.empty() ? audio::Sound::CombatSalvage : audio::Sound::CombatWeaponFound);
-            g_salvage.pop_front();
-        }
-    }
-    ImGui::End();
-}
-
 // The last message (SetMessage), for a few seconds after it's set: a toast
-// centered over the bottom of the grid, `above` pixels higher (over the
-// battle banner), fading out at the end.
-void DrawToast(ImVec2 grid_min, ImVec2 grid_size, float above) {
+// centered over the bottom of the grid, fading out at the end.
+void DrawToast(ImVec2 grid_min, ImVec2 grid_size) {
     const BuildUiState& build = g_build;
     const double age = ImGui::GetTime() - build.message_time;
     if (build.message.empty() || age >= kMessageSeconds)
@@ -337,7 +275,7 @@ void DrawToast(ImVec2 grid_min, ImVec2 grid_size, float above) {
     const float w = ts.x + pad * 2.0f + stripe;
     const float h = ts.y + pad * 2.0f;
     const ImVec2 min(grid_min.x + std::floor((grid_size.x - w) * 0.5f),
-                     grid_min.y + grid_size.y - h - fh * 0.6f - (above > 0.0f ? above + fh * 0.4f : 0.0f));
+                     grid_min.y + grid_size.y - h - fh * 0.6f);
     const ImVec2 max(min.x + w, min.y + h);
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(ImVec2(min.x + 3.0f, min.y + 3.0f), ImVec2(max.x + 3.0f, max.y + 3.0f),
@@ -360,8 +298,6 @@ void LeaveGame(Screen& screen) {
     g_dispatch_banner = {};
     g_war = {};
     g_jump = {};
-    g_salvage.clear();
-    g_build.craft_in_fight = false;  // the next game's first fight opens on the enemy
     g_build.inspected.reset();
     g_build.inspected_building = nullptr;
     LeaveBlueprintTool();  // the clipboard stays, to paste into another game
@@ -528,31 +464,6 @@ void DrawKeysWindow() {
     ImGui::End();
 }
 
-// The end of a game whose fleet is lost: the news, and the way out.
-void DrawFleetLost(Screen& screen) {
-    BeginFullscreenPage("##fleet_lost");
-    DrawPageStarfield();
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    const float fh = ImGui::GetFrameHeight();
-    ImGui::SetCursorPosY(viewport->WorkSize.y * 0.35f);
-    // A band of red hazard stripes right across the screen, behind the news.
-    const ImVec2 band_min(viewport->WorkPos.x, ImGui::GetCursorScreenPos().y - fh * 0.5f);
-    theme::DrawHazardStripes(ImGui::GetWindowDrawList(), band_min,
-                             ImVec2(band_min.x + viewport->WorkSize.x, band_min.y + fh * 0.4f), theme::kBad, 0.8f);
-    ImGui::Dummy(ImVec2(0.0f, fh * 0.2f));
-    theme::PushMono(theme::kFontHuge);
-    CenteredText("FLEET LOST", theme::kBad);
-    theme::PopMono();
-    CenteredText("Every ship's bridge has been destroyed.", theme::kText);
-    CenteredText("Load the last save (from a minute ago, at most) to try again.", theme::kTextDim);
-    ImGui::Dummy(ImVec2(0.0f, fh));
-    const ImVec2 button(fh * 8.0f, fh * 1.6f);
-    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - button.x) * 0.5f);
-    if (theme::PrimaryButton("Main menu", button) || ShortcutPressed(ImGuiKey_Escape))
-        LeaveGame(screen);
-    ImGui::End();
-}
-
 }  // namespace
 
 }  // namespace ui
@@ -570,34 +481,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         if (e.kind == EventKind::ResourceRunOut)
             run_out += (run_out.empty() ? "" : "; ") + world.get_map().at(e.sector).name + " has run out of " +
                        LowerItemName(e.item);
-    // A fight starting somewhere the player isn't looking (another ship's
-    // sector, or anywhere while the star map is up): say so, not just the
-    // ship's tab turning red. Over the run-out message, if both happened.
-    std::string attacked;
-    {
-        Fleet& fleet = world.get_fleet();
-        const FleetShip* viewed = fleet.find(g_fleet.current);
-        for (const Event& e : events) {
-            if (e.kind != EventKind::EnemyEngaged)
-                continue;
-            if (!g_map.shown && viewed && viewed->sector == e.sector)
-                continue;
-            const FleetShip* s = fleet.find(e.ship);
-            if (!s)
-                continue;
-            attacked += (attacked.empty() ? "" : "; ") + s->name + " is under attack in " +
-                        world.get_map().at(e.sector).name + "!";
-        }
-    }
     if (!run_out.empty())
         SetMessage(run_out + ": find more in another sector", theme::kWarnText);
-    if (!attacked.empty())
-        SetMessage(attacked + " Click its tab to see the fight", theme::kBad);
-    if (world.fleet_lost()) {
-        paused = false;
-        DrawFleetLost(screen);
-        return;
-    }
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
     // it again (or, there, the settings); first, though, it puts
     // the copy / paste tool away, or the building picked to place, then
@@ -719,9 +604,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     const float fh = ImGui::GetFrameHeight();
     const float gap = ImGui::GetStyle().WindowPadding.x * 2.0f;
     const float palette_w = fh * 11.0f;
-    // In a fight the right-hand column widens to hold the enemy's ship.
-    const bool in_fight = world.engagement_in(current.sector) != nullptr;
-    const float craft_w = fh * (in_fight ? 20.0f : 12.0f);
+    const float craft_w = fh * 12.0f;
     DrawBuildPalette(ship, palette_w);
     ImGui::SameLine(0.0f, gap);
     const ImVec2 column_min = ImGui::GetCursorScreenPos();
@@ -736,49 +619,23 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     ImGui::SetCursorScreenPos(grid_min);
     // The strip may have switched ships, or renamed this one.
     FleetShip& shown = CurrentShip(world.get_fleet());
-    // In a fight (the shown ship's), the enemy's panel in the right-hand
-    // column. Only when the column was laid out for one, so a frame where
-    // the strip switches ships doesn't squeeze it into the narrow width.
-    const Engagement* fight = in_fight ? world.engagement_in(shown.sector) : nullptr;
     if (g_map.shown) {
         g_build.hover_cell.reset();
         DrawStarMap(world, shown, grid_avail);
     } else {
-        DrawShipGrid(shown.ship, shown.id, fight, world.get_tick(), grid_avail);
+        DrawShipGrid(shown.ship, shown.id, grid_avail);
     }
     float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
     delivery_h += DrawDispatchBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown, delivery_h);
-    const float battle_h = g_map.shown ? 0.0f : DrawBattleBanner(world, shown, grid_min, grid_avail);
-    DrawToast(grid_min, grid_avail, battle_h);
+    DrawToast(grid_min, grid_avail);
     // The jump over all of that, then where the ship came out.
     if (!g_map.shown) {
         DrawJumpTransition(shown.id, grid_min, grid_avail);
         DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
     }
-    DrawSalvageWindow(world, grid_min, grid_avail);
     DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
     ImGui::SetCursorScreenPos(ImVec2(column_min.x + column_avail.x + gap, column_min.y));
-    if (fight) {
-        // The right-hand column: the enemy, or (picked) the craft panel.
-        const float half = (craft_w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-        if (theme::SegmentedButton("Enemy", !g_build.craft_in_fight, ImVec2(half, 0.0f))) {
-            g_build.craft_in_fight = false;
-            PlayUi(audio::Sound::UiTabSwitch);
-        }
-        ImGui::SameLine();
-        if (theme::SegmentedButton("Ship", g_build.craft_in_fight, ImVec2(half, 0.0f))) {
-            g_build.craft_in_fight = true;
-            PlayUi(audio::Sound::UiTabSwitch);
-        }
-        ImGui::SetItemTooltip("The deliveries, fleet, craft queue and hand-crafting");
-        ImGui::SetCursorScreenPos(ImVec2(column_min.x + column_avail.x + gap, column_min.y + strip_h));
-        if (g_build.craft_in_fight)
-            DrawCraftPanel(world, shown, craft_w);
-        else
-            DrawEnemyPanel(world, shown, ImVec2(craft_w, ImGui::GetContentRegionAvail().y));
-    } else {
-        DrawCraftPanel(world, shown, craft_w);
-    }
+    DrawCraftPanel(world, shown, craft_w);
     if (!paused) {
         DrawBlueprintLibrary(blueprints_dir);
         DrawSendCargoWindow(world, shown);

@@ -246,16 +246,16 @@ void test_cannot_undo() {
     Ship ship = stocked_ship();
     BuildHistory history;
 
-    // Destroyed since (combat): the placement can't be undone; dropped,
-    // so the next undo reaches the one before.
+    // Gone since, without the history knowing: the placement can't be
+    // undone; dropped, so the next undo reaches the one before.
     place(history, ship, ItemKind::TransportBelt, {x0, c}, Direction::East);
     place(history, ship, ItemKind::FabricatorMk1, {x0 + 2, c});
+    assert(ship.remove_building({x0 + 2, c}) == BuildResult::Ok);
     const int fabricators = count(ship, ItemKind::FabricatorMk1);
-    ship.destroy_building({x0 + 2, c});
     UndoOutcome outcome = history.undo(ship);
     assert(outcome.result == UndoResult::Changed);
     assert(describe(outcome).find("Can't undo placing 1 building") == 0);
-    assert(count(ship, ItemKind::FabricatorMk1) == fabricators);  // nothing refunded for it
+    assert(count(ship, ItemKind::FabricatorMk1) == fabricators);  // nothing more refunded for it
     assert(history.size() == 1);
     assert(history.undo(ship).result == UndoResult::Ok && !ship.building_at({x0, c}));
 

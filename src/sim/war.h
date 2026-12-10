@@ -1,18 +1,18 @@
 // war.h — the war effort: the story the deliveries tell, and what they ask
 // for. Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
-// Home is at war. The pirate clans are pushing in from the outer sectors,
-// and Home's War Office turns to the factory-ship for everything its guard
-// needs: every delivery is taken at Home (kHomeSector), and every one goes
-// to the front.
+// Home is at war, far off: the fighting is past the edge of the charted
+// sectors, where the Navy holds the front, and it never comes near the
+// factory-ship. Home's War Office turns to the factory-ship for the stores,
+// ships and stations the front runs on: every delivery is taken at Home
+// (kHomeSector), and every one is shipped out to the front.
 //
 // The war is told in acts (war_acts), one after another. Each act opens
 // with a briefing from the War Office and posts its requisitions, written
-// out by hand: goods for what Home is building next, from picket boats to
-// the flagship that faces the clans' Dreadnought. Make every requisition of
-// an act, in any order, and its after-action report comes in and the next
-// act opens. A requisition asking for something a tech unlocks waits for
-// the tech.
+// out by hand: goods for what Home is building next, from supply transports
+// to the flagship that runs the supply fleet. Make every requisition of an
+// act, in any order, and its report comes in and the next act opens. A
+// requisition asking for something a tech unlocks waits for the tech.
 //
 // Beside the acts, from the start and for good, the War Office posts
 // standing quotas, one line of goods each (quota_lines): one quota at a
@@ -46,7 +46,7 @@ struct Requisition {
 };
 
 // One act of the war: its title, the War Office's briefing when it opens,
-// its after-action report when every requisition is made, and those.
+// its report when every requisition is made, and those.
 struct WarAct {
     const char* name;
     const char* briefing;
@@ -75,7 +75,7 @@ int quota_line_count();
 // One entry of the war log: an act's briefing, or its report.
 struct Dispatch {
     int act;
-    bool report;  // its after-action report, not its briefing
+    bool report;  // its report, not its briefing
     const char* title() const;
     const char* text() const;
     bool operator==(const Dispatch&) const = default;

@@ -131,18 +131,17 @@ int quota_target_points(long long earned) {
 
 const std::vector<Tech>& all_techs() {
     using enum ItemKind;
-    // A wide tree of cheap techs, so there's a choice at every step: four
+    // A wide tree of cheap techs, so there's a choice at every step: three
     // to pick from at the start, each opening more. Travel needs none of
     // them: fuel cells and providers are there from the start. Steel and
     // refining lead on to most of the rest; the ships, fabricators and
-    // combat techs branch off them, and join up again in the capstones.
+    // tractor beams branch off them, and join up again in the capstones.
     static const std::vector<Tech> techs = {
         // Tier 1: from the start.
         {"Steelworks", 8, {}, {Steel}, "Steel, in a solar furnace: the way to bigger deliveries"},
         {"Sorting", 5, {}, {FilterSorter, ReverseSorter, Router}, "Split and merge belts"},
         {"Unloading", 5, {}, {Unloader, BeltTunnel},
          "Pull items out of the bridge and other buildings, and tunnel belts under others"},
-        {"Optics", 8, {}, {FocusCrystal}, "Focus crystals: the burst laser's ammunition, and wanted by some deliveries"},
         // Tier 2.
         {"Refining", 15, {"Steelworks"}, {Refinery, Plastic, Silicon}, "The refinery, for plastic and silicon"},
         {"Structures", 12, {"Steelworks"}, {StructuralFrame}, "Structural frames, from steel and gears"},
@@ -158,11 +157,10 @@ const std::vector<Tech>& all_techs() {
          "The tractor array: a faster collector, for every resource"},
         {"Requesters", 20, {"Logistics", "Microelectronics"}, {Requester},
          "Requesters, to pull items from providers on other ships"},
-        {"Shielding", 25, {"Structures", "Microelectronics"}, {ShieldProjector}, "Shield projectors, for fights"},
         // Tier 5: iridium (which only tractor arrays gather), the Frigate,
         // and what they lead to.
         {"Iridium refining", 15, {"Tractor beams"}, {IridiumPlate}, "Iridium plates, from the ore tractor arrays gather"},
-        {"Frigate hull", 35, {"Shipwright", "Shielding"}, {}, "The Frigate, a bigger warship"},
+        {"Frigate hull", 35, {"Shipwright"}, {}, "The Frigate, a bigger ship"},
         // Tier 6.
         {"Processors", 25, {"Microelectronics", "Iridium refining"}, {Processor},
          "Processors, for the last deliveries"},
@@ -217,17 +215,6 @@ std::vector<std::size_t> tech_prerequisites(std::size_t t) {
     return before;
 }
 
-std::optional<ItemKind> weapon_unlocking(ItemKind kind) {
-    using enum ItemKind;
-    switch (kind) {
-    case Missile: return MissileLauncher;
-    case IonCell: return IonBlaster;
-    case FlakShell: return FlakCannon;
-    case IridiumLens: return BeamEmitter;
-    default: return std::nullopt;
-    }
-}
-
 int tech_tier(std::size_t t) {
     int tier = 1;
     for (const std::size_t p : tech_prerequisites(t))
@@ -249,7 +236,6 @@ const ResearchLine& research_line(Research r) {
     static const std::array<ResearchLine, kResearchCount> lines = {{
         {"Mining yield", "Tractor beams", 40, "Collectors and tractor arrays gather faster"},
         {"Assembly", "Fabrication", 40, "Furnaces, fabricators and refineries craft faster"},
-        {"Gunnery", "Shielding", 40, "The fleet's weapons do more damage"},
     }};
     return lines[static_cast<std::size_t>(r)];
 }
@@ -579,22 +565,7 @@ std::size_t Progress::bought_count() const {
     return static_cast<std::size_t>(std::count(bought_.begin(), bought_.end(), true));
 }
 
-bool Progress::has_found(ItemKind weapon) const {
-    return std::find(found.begin(), found.end(), weapon) != found.end();
-}
-
-bool Progress::add_found(ItemKind weapon) {
-    if (!is_weapon(weapon) || has_found(weapon))
-        return false;
-    found.push_back(weapon);
-    return true;
-}
-
 bool Progress::unlocked(ItemKind kind) const {
-    if (is_weapon(kind))
-        return has_found(kind);
-    if (const std::optional<ItemKind> weapon = weapon_unlocking(kind))
-        return has_found(*weapon);
     const std::optional<std::size_t> at = tech_unlocking(kind);
     return !at || bought(*at);
 }

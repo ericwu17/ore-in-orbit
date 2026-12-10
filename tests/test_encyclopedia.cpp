@@ -25,21 +25,17 @@ void test_every_item_described() {
         assert(std::strlen(item_description(item(i))) > 20);
 }
 
-// Every item is made by a recipe, gathered, found or comes with a layout:
+// Every item is made by a recipe, gathered or comes with a layout:
 // the encyclopedia always has a "made by" to show.
 void test_every_item_has_a_source() {
     for (int i = 0; i < kItemKindCount; ++i) {
         const ItemKind kind = item(i);
         const bool made = !recipes_making(kind).empty();
         const bool gathered = !collectors_gathering(kind).empty();
-        const bool found = is_weapon(kind) && !enemies_carrying(kind).empty();
-        assert(made || gathered || found || is_layout_part(kind));
+        assert(made || gathered || is_layout_part(kind));
         if (made)
             assert(recipes_making(kind).front() == recipe_for(kind));
     }
-    // The burst laser isn't in anyone's hold, but scouts mount one.
-    assert(contains(enemies_carrying(ItemKind::BurstLaser), EnemyClass::Scout));
-    assert(contains(enemies_carrying(ItemKind::BeamEmitter), EnemyClass::Dreadnought));
 }
 
 void test_recipes_both_ways() {
@@ -52,7 +48,7 @@ void test_recipes_both_ways() {
         assert(!machines_for(r.category).empty() || r.hand_craftable);
     }
     assert(contains(recipes_using(ItemKind::IronPlate), recipe_for(ItemKind::Gear)));
-    assert(recipes_using(ItemKind::IridiumLens).empty());
+    assert(recipes_using(ItemKind::ShipStarterPack).empty());
 }
 
 void test_machines_and_collectors() {
@@ -66,15 +62,6 @@ void test_machines_and_collectors() {
         assert(collectors_gathering(raw).size() == 2);
     assert(collectors_gathering(ItemKind::IridiumOre) == std::vector<ItemKind>{ItemKind::TractorArray});
     assert(collectors_gathering(ItemKind::IronPlate).empty());
-}
-
-void test_ammunition() {
-    const std::vector<ItemKind> lasers = weapons_firing(ItemKind::FocusCrystal);
-    assert(lasers.size() == 2 && contains(lasers, ItemKind::BurstLaser) && contains(lasers, ItemKind::HeavyLaser));
-    for (int i = 0; i < kItemKindCount; ++i)
-        if (is_weapon(item(i)))
-            assert(contains(weapons_firing(weapon_spec(item(i)).ammo), item(i)));
-    assert(weapons_firing(ItemKind::Gear).empty());
 }
 
 void test_deliveries_layouts_and_techs() {
@@ -106,7 +93,6 @@ int main() {
     test_every_item_has_a_source();
     test_recipes_both_ways();
     test_machines_and_collectors();
-    test_ammunition();
     test_deliveries_layouts_and_techs();
     std::puts("test_encyclopedia: all passed");
     return 0;
