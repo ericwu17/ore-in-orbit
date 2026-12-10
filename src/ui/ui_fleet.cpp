@@ -669,8 +669,8 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
                            static_cast<int>(charged), thrusters.size());
         const JumpResult can = world.can_jump(current.id, index);
         ImGui::BeginDisabled(can != JumpResult::Ok);
-        // The jump transition (ui.cpp) shows it went: it closes the map and
-        // names where the ship came out.
+        // The jump transition (ui.cpp) shows it arrived: once the travel time
+        // is over it closes the map and names where the ship came out.
         const std::string jump_label =
             map.linked(current.sector, index)
                 ? "Jump here (" + std::to_string(map.travel_ticks(current.sector, index) / kTicksPerSecond) + " s)"
@@ -814,7 +814,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         theme::DrawHaloText(draw, ImVec2(c.x - ts.x * 0.5f, c.y + r + 3.0f), ink, halo, label);
     }
 
-    // Ships: a marker per ship beside its sector, the one shown in red.
+    // Ships: a marker per ship beside its sector, the one shown in amber.
     // The shown ship's route: a line through its stops, the way it flies.
     if (current.route.stops.size() >= 2) {
         const ImU32 color = theme::U32(theme::kTeal, current.route.running ? 0.9f : 0.45f);
@@ -877,7 +877,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const float pad = ImGui::GetStyle().WindowPadding.x;
     ImGui::SetCursorScreenPos(ImVec2(canvas_min.x + pad, canvas_max.y - ImGui::GetTextLineHeight() - pad));
     ImGui::TextColored(theme::kTextDim,
-                       "Green diamonds: deliveries (hollow: waiting on a tech). Teal: this ship's route. "
+                       "Green diamond: Home, where deliveries are taken (hollow: waiting on a tech). Teal: this ship's route. "
                        "Click a sector for details");
     if (m.selected)
         DrawSectorPanel(world, current, *m.selected, ImVec2(canvas_min.x + pad, canvas_min.y + pad));

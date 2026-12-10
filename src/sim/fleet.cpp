@@ -161,10 +161,6 @@ bool Fleet::rename(int id, std::string name) {
     return true;
 }
 
-void Fleet::remove(int id) {
-    std::erase_if(ships, [&](const std::unique_ptr<FleetShip>& s) { return s->id == id; });
-}
-
 int Fleet::in_flight_to(int to, ItemKind kind) const {
     int n = 0;
     for (const Transfer& t : transfers)

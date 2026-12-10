@@ -334,7 +334,7 @@ void DrawItemEntry(const World& world, const FleetShip& shown, ItemKind kind) {
         Label("Fuel for");
         ItemLink(ItemKind::IonThruster, fh);
         ImGui::SameLine();
-        ImGui::TextColored(theme::kTextDim, "(10 each, to jump)");
+        ImGui::TextColored(theme::kTextDim, "(%d each, to jump)", kThrusterCharge);
         used = true;
     }
     if (const std::vector<std::size_t> layouts = layouts_costing(kind); !layouts.empty()) {

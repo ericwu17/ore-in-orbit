@@ -108,11 +108,10 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
             world.reveal_map();
         ImGui::SameLine();
         if (ImGui::Button("Charge thrusters")) {
-            // Fed from the cell above, as from a belt.
+            // Straight in: thrusters take no fuel cells from belts.
             for (const GridPos p : current.ship.placement_order())
-                if (dynamic_cast<const Thruster*>(current.ship.building_anchored_at(p)))
-                    while (current.ship.insert_item(p, {p.x, p.y - 1}, ItemKind::FuelCell)) {
-                    }
+                if (auto* t = dynamic_cast<Thruster*>(current.ship.building_anchored_at(p)))
+                    t->refuel(t->room());
         }
         ImGui::SetItemTooltip("Fills every ion thruster on %s with fuel cells", current.name.c_str());
         if (ImGui::Button("Nearly run out"))

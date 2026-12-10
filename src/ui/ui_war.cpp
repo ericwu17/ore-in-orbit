@@ -62,7 +62,7 @@ void DrawWarLogWindow(const World& world) {
     ImGui::PushTextWrapPos(0.0f);
     const int act = progress.act();
     ImGui::TextColored(theme::kTextDim,
-                       "Home is at war with the pirate clans. Every delivery is taken at Home, and every crate goes "
+                       "Home is at war, far beyond the charted sectors. Every delivery is taken at Home, and every crate goes "
                        "to the front.");
     if (act < war_act_count())
         ImGui::TextColored(theme::kAccent, "Act %d of %d: %s", act + 1, war_act_count(),

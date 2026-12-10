@@ -506,7 +506,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // closes what's open, one at a time:
     // the Send cargo window, the Build a new ship window, the Shop, the
     // encyclopedia, the inspector, the keys overlay, the star map, the
-    // Blueprints window. Not when it closed a dropdown or tooltip popup:
+    // Freight route window, the War log, the Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
     // open last frame.
     static bool popup_was_open = false;
