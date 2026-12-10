@@ -109,15 +109,23 @@ enum class Action {
     Encyclopedia,
     WarLog,
     KeysList,
-    Pan,  // held down
+    PanUp,  // the pan keys are held down
+    PanLeft,
+    PanDown,
+    PanRight,
 };
-constexpr int kActionCount = static_cast<int>(Action::Pan) + 1;
+constexpr int kActionCount = static_cast<int>(Action::PanRight) + 1;
 
 // The action's key went down this frame (ShortcutPressed()), with its Ctrl
 // or Alt if it has one and not otherwise. Shift doesn't matter.
 bool ActionPressed(Action action);
-// The action's key is held down (and its Ctrl or Alt, if it has one).
+// The action's key is held down, with its Ctrl or Alt if it has one and
+// not otherwise (so Ctrl+S, say, never pans). Shift doesn't matter.
 bool ActionDown(Action action);
+// How far the pan keys (W A S D unless rebound) move a view this frame, in
+// screen pixels, to add to its offset: holding "up" brings what's above
+// into view. Nothing while a popup (the pause menu, say) is open.
+ImVec2 KeyPanDelta();
 // The action's key as the player reads it: "M", "Ctrl+C" ("Cmd+C" on
 // macOS), "Esc", "?".
 const char* KeyName(Action action);
@@ -201,14 +209,15 @@ struct Camera {
     bool placed = false;  // false: center on the bridge at the default zoom, next frame
     float cell = 0.0f;    // screen pixels per grid cell
     ImVec2 offset;        // the grid's top-left corner, relative to the canvas's
-    bool space_pans = false;  // Space went down (or was held) over the canvas: the grid follows the mouse
-    bool left_pans = false;   // the current left drag started with Space held: it pans, never builds
+    bool left_pans = false;   // the current left press, with nothing to build, turned into a drag: it pans
 };
 extern Camera g_camera;
 
 // Mouse-wheel zoom steps multiply the cell size (or the star map's scale) by
 // this.
 constexpr float kZoomStep = 1.2f;
+// How far (in pixels) a left press moves before it pans rather than clicks.
+constexpr float kPanDragThreshold = 2.0f;
 
 // What a left click on the grid does: build (the selected item), or copy and
 // paste with blueprints.

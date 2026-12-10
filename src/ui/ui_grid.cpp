@@ -56,6 +56,12 @@ void DrawCornerBrackets(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 color, f
     draw->AddLine(b, ImVec2(b.x, b.y - len), color, t);
 }
 
+// Whether a left drag on the grid pans it: only with the build tool in hand
+// and nothing selected to build, when a left press only inspects.
+bool LeftDragPans() {
+    return g_blueprints.tool == Tool::Build && !g_build.selected && !ImGui::GetIO().KeyShift;
+}
+
 // Pans and zooms the camera from this frame's input on the canvas (the
 // InvisibleButton just submitted, `canvas_size` at `canvas_min`), keeping it
 // within bounds. Returns whether the canvas is being panned.
@@ -86,26 +92,23 @@ bool UpdateCamera(int n, ImVec2 canvas_min, ImVec2 canvas_size) {
         cam.cell = new_cell;
     }
 
-    // Pan: middle drag, or hold Space (the pan key, unless rebound) and move
-    // the mouse, with or without a button down (for trackpads). Once started
-    // over the canvas, a Space pan carries on over the panels until Space
-    // comes up.
-    const bool space = ActionDown(Action::Pan);
-    if (!space)
-        cam.space_pans = false;
-    else if (ImGui::IsItemHovered())
-        cam.space_pans = true;
-    if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-        cam.left_pans = space;
-    const bool panning =
-        cam.space_pans || (ImGui::IsItemActive() && (ImGui::IsMouseDown(ImGuiMouseButton_Middle) ||
-                                                     (cam.left_pans && ImGui::IsMouseDown(ImGuiMouseButton_Left))));
+    // Pan: the pan keys (W A S D unless rebound), a middle drag, or a left
+    // drag with nothing to build (a left click still inspects; with an item
+    // selected, a left drag builds, as ever).
+    const ImVec2 keys = KeyPanDelta();
+    cam.offset.x += keys.x;
+    cam.offset.y += keys.y;
+    if (ImGui::IsItemActivated())
+        cam.left_pans = false;
+    if (ImGui::IsItemActive() && LeftDragPans() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold))
+        cam.left_pans = true;
+    const bool panning = ImGui::IsItemActive() && (ImGui::IsMouseDown(ImGuiMouseButton_Middle) ||
+                                                   (cam.left_pans && ImGui::IsMouseDown(ImGuiMouseButton_Left)));
     if (panning) {
         cam.offset.x += io.MouseDelta.x;
         cam.offset.y += io.MouseDelta.y;
-    }
-    if (panning)
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+    }
 
     // Keep the middle of the view over the grid.
     const float side = cam.cell * static_cast<float>(n);

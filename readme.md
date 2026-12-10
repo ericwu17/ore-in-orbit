@@ -407,9 +407,10 @@ the recipe book.
 - **Right click an item in the build palette**, or click it under Hand-craft
   in the right panel: hand-craft one (Shift: 5).
 - **Mouse wheel**: zoom the grid (about the cursor).
-- **Middle drag, or hold Space and move the mouse**: pan the grid.
+- **W A S D** (hold), **middle drag**, or **left drag with nothing selected
+  to build**: pan the grid. With an item selected, a left drag builds.
 - **M**: the star map; click a sector for its details, and to jump the
-  ship shown there. Drag to pan, mouse wheel to zoom.
+  ship shown there. W A S D or drag to pan, mouse wheel to zoom.
 - **[ / ]**: show the previous / next ship of the fleet (or click its tab
   above the grid; double-click a tab to rename the ship).
 - **1–9**: pick the item to build. The palette lists every building

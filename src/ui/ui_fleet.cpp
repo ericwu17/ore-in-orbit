@@ -488,7 +488,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const ImGuiIO& io = ImGui::GetIO();
 
     // The view: fit the whole map at first; the wheel zooms about the mouse,
-    // and a drag (left on empty space, or middle) pans.
+    // and a drag (left or middle) or the pan keys (W A S D unless rebound)
+    // pan.
     float extent = 1.0f;
     for (const Sector& s : map.all())
         extent = std::max({extent, std::abs(s.x), std::abs(s.y)});
@@ -519,9 +520,12 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
             if (world.shown(i) && std::hypot(io.MousePos.x - c.x, io.MousePos.y - c.y) <= r * 1.6f)
                 hovered = i;
         }
+    const ImVec2 keys = KeyPanDelta();
+    m.offset.x += keys.x;
+    m.offset.y += keys.y;
     if (ImGui::IsItemActivated())
         m.dragged = false;
-    if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) ||
+    if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold) ||
                                   ImGui::IsMouseDown(ImGuiMouseButton_Middle))) {
         m.dragged = true;
         m.offset.x += io.MouseDelta.x;
