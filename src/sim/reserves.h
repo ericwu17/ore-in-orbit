@@ -1,6 +1,6 @@
 // reserves.h — the raw resources sectors hold, and how much of each a
 // sector starts with (see sector.h, where they're gathered from, and
-// deliveries.h, whose standing orders are sized to what's left).
+// deliveries.h, whose quotas are sized to what's left).
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 #pragma once
 

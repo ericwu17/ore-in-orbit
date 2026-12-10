@@ -27,9 +27,9 @@
 // as long as they have it (link). Each moves one item every kLinkTicks, an
 // express belt's worth; nothing is used up, and nothing is in flight.
 //
-// Providers also make the deliveries (see deliveries.h): in a sector where
-// an open delivery is taken, each provider hands over what it holds of what
-// the delivery still wants, one item every kLinkTicks, as it would to a
+// Providers also make the deliveries (see deliveries.h): at home, where
+// every delivery is taken, each provider hands over what it holds of what
+// the open deliveries still want, one item every kLinkTicks, as it would to a
 // requester (requesters there go first), and those items are used up
 // (deliver).
 //

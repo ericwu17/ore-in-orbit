@@ -301,27 +301,23 @@ void DeliveryRows(const World& world, ItemKind kind) {
     if (wanting.empty())
         return;
     ImGui::SeparatorText("Deliveries wanting it");
-    const StarMap& map = world.get_map();
     for (const std::size_t d : wanting) {
         const Delivery& delivery = progress.delivery(d);
         int count = 0;
         for (const ItemStack& s : delivery.wants)
             if (s.kind == kind)
                 count = s.count;
-        const int sector = map.delivery_sector(delivery);
         ImGui::Text("%s: %d", delivery.name.c_str(), count);
         ImGui::SameLine();
-        ImGui::TextColored(theme::kTextDim, "to %s, +%d %s", sector >= 0 ? map.at(sector).name.c_str() : "?",
+        ImGui::TextColored(theme::kTextDim, "to %s, +%d %s", world.get_map().at(kHomeSector).name.c_str(),
                            delivery.points, kPointsShort);
         ImGui::SameLine();
         if (progress.done(d))
             ImGui::TextColored(theme::kGood, "Done");
         else if (progress.open(d))
             ImGui::TextColored(theme::kAccent, "Open, %d in", progress.delivered(d, kind));
-        else if (progress.chain_current(delivery.chain) == d)
-            ImGui::TextColored(theme::kWarnText, "Waiting on a tech");
         else
-            ImGui::TextColored(theme::kTextDim, "Later");
+            ImGui::TextColored(theme::kWarnText, "Waiting on a tech");
     }
 }
 

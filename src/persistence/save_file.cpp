@@ -24,6 +24,7 @@
 #include "sim/deliveries.h"
 #include "sim/recipes.h"
 #include "sim/sector.h"
+#include "sim/war.h"
 #include "sim/ship.h"
 #include "sim/ship_layout.h"
 #include "sim/world.h"
@@ -102,44 +103,6 @@ Inventory load_inventory(const Json& j) {
         if (const std::optional<ItemKind> kind = load_item(Json(id)))
             inv.add(*kind, static_cast<int>(load_int(count, 0, kMaxSavedCount)));
     return inv;
-}
-
-// The deliveries every game had before they were made up per game, chain
-// by chain, each chain in order: what saves from then name theirs by (their
-// progress, and the sector each was taken in).
-std::vector<Delivery> table_deliveries() {
-    using enum ItemKind;
-    struct Row {
-        const char* name;
-        int chain;
-        std::vector<ItemStack> wants;
-    };
-    static const std::vector<Row> rows = {
-        {"Hull plating", 0, {{IronPlate, 60}, {Gear, 30}}},
-        {"Girders", 0, {{Steel, 40}, {Gear, 40}}},
-        {"Frame order", 0, {{StructuralFrame, 30}, {Steel, 40}}},
-        {"Armored keel", 0, {{StructuralFrame, 60}, {IridiumPlate, 60}}},
-        {"Wiring loom", 1, {{CopperPlate, 40}, {Circuit, 40}}},
-        {"Control boards", 1, {{Circuit, 100}, {Glass, 30}}},
-        {"Guidance cores", 1, {{AdvancedCircuit, 50}, {Plastic, 30}}},
-        {"Mainframe", 1, {{Processor, 30}, {AdvancedCircuit, 40}}},
-        {"Fuel run", 2, {{FuelCell, 40}, {IronPlate, 40}}},
-        {"Tanker contract", 2, {{FuelCell, 80}, {Steel, 20}}},
-        {"Reactor feed", 2, {{FuelCell, 120}, {Silicon, 40}, {Steel, 20}}},
-        {"Picket resupply", 2, {{FuelCell, 150}, {FocusCrystal, 30}}},
-        {"Lens blanks", 3, {{Glass, 50}, {CopperPlate, 30}}},
-        {"Telescope mounts", 3, {{Glass, 80}, {Steel, 30}}},
-        {"Sensor array", 3, {{Silicon, 80}, {Glass, 100}, {AdvancedCircuit, 20}}},
-        {"Deep-field optics", 3, {{FocusCrystal, 40}, {Glass, 120}}},
-        {"Outpost kit", 4, {{Steel, 30}, {Circuit, 50}}},
-        {"Habitat ring", 4, {{StructuralFrame, 20}, {AdvancedCircuit, 20}}},
-        {"Iridium bulkheads", 4, {{IridiumPlate, 100}, {StructuralFrame, 40}}},
-        {"Command spire", 4, {{Processor, 40}, {IridiumPlate, 80}, {FocusCrystal, 20}}},
-    };
-    std::vector<Delivery> table;
-    for (const Row& row : rows)
-        table.push_back({row.name, row.chain, row.wants, delivery_points(row.wants)});
-    return table;
 }
 
 }  // namespace
@@ -239,38 +202,46 @@ struct SaveAccess {
         }
     }
 
-    // The fleet's progress: the seed its deliveries are made up from, and
-    // every delivery made up so far, in order (name, chain, what it wants,
-    // what it pays, complete, and what has been delivered toward it); the
-    // points to spend and earned all game; and the techs bought, by name.
+    // The fleet's progress: every delivery posted so far, in order (an
+    // act's requisition by its act and place in it, a quota by its line and
+    // number, with what it wants and pays; complete, and what has been
+    // delivered toward it), the good picked for each quota line, the points
+    // to spend and earned all game, and the techs bought, by name.
     static Json save_progress(const Progress& progress) {
         Json deliveries = Json::array();
         for (std::size_t d = 0; d < progress.deliveries_.size(); ++d) {
             const Delivery& delivery = progress.deliveries_[d];
-            Json wants = Json::array();
+            Json jd = Json::object();
+            if (delivery.quota()) {
+                Json wants = Json::array();
+                for (const ItemStack& want : delivery.wants)
+                    wants.push_back({{"item", item_id(want.kind)}, {"count", want.count}});
+                jd = {{"line", quota_lines()[static_cast<std::size_t>(delivery.line)].name},
+                      {"number", delivery.number},
+                      {"wants", std::move(wants)},
+                      {"points", delivery.points}};
+            } else {
+                jd = {{"act", delivery.act}, {"requisition", delivery.req}};
+            }
+            jd["done"] = static_cast<bool>(progress.complete_[d]);
             Json delivered = Json::object();
-            for (const ItemStack& want : delivery.wants) {
-                wants.push_back({{"item", item_id(want.kind)}, {"count", want.count}});
+            for (const ItemStack& want : delivery.wants)
                 if (const int n = progress.delivered(d, want.kind); n > 0 && !progress.complete_[d])
                     delivered[item_id(want.kind)] = n;
-            }
-            Json jd = {{"name", delivery.name},
-                       {"chain", delivery.chain},
-                       {"wants", std::move(wants)},
-                       {"points", delivery.points},
-                       {"standing", delivery.standing},
-                       {"known", delivery.known},
-                       {"done", static_cast<bool>(progress.complete_[d])}};
             if (!delivered.empty())
                 jd["delivered"] = std::move(delivered);
             deliveries.push_back(std::move(jd));
         }
+        Json line_goods = Json::object();
+        for (int line = 0; line < quota_line_count(); ++line)
+            if (const std::optional<ItemKind> kind = progress.chosen_goods(line))
+                line_goods[quota_lines()[static_cast<std::size_t>(line)].name] = item_id(*kind);
         Json techs = Json::array();
         for (std::size_t t = 0; t < all_techs().size(); ++t)
             if (progress.bought_[t])
                 techs.push_back(all_techs()[t].name);
-        Json j = {{"delivery_seed", progress.seed_},
-                  {"deliveries", std::move(deliveries)},
+        Json j = {{"deliveries", std::move(deliveries)},
+                  {"line_goods", std::move(line_goods)},
                   {"points", progress.points_},
                   {"earned", progress.earned_},
                   {"techs", std::move(techs)}};
@@ -290,32 +261,6 @@ struct SaveAccess {
         return j;
     }
 
-    // The deliveries of a save from before they were made up per game (an
-    // object of them by name, from the one table every game had): that
-    // table's, as it was, with the complete ones ({"done": true}) and those
-    // with something delivered toward them ({"done": false, "delivered":
-    // {item counts}}) as saved. One no longer known is left out.
-    static void load_table_deliveries(const Json& deliveries, Progress& progress) {
-        const std::vector<Delivery> table = table_deliveries();
-        progress.deliveries_ = table;
-        progress.complete_.assign(table.size(), false);
-        progress.delivered_.assign(table.size(), std::array<int, kItemKindCount>{});
-        std::vector<std::pair<std::size_t, const Json*>> partial;
-        for (const auto& [name, jd] : deliveries.items()) {
-            const auto known = std::find_if(table.begin(), table.end(), [&](const Delivery& d) { return name == d.name; });
-            if (known == table.end())
-                continue;
-            const auto d = static_cast<std::size_t>(known - table.begin());
-            if (jd.at("done").get<bool>())
-                progress.complete_[d] = true;
-            else
-                partial.emplace_back(d, &jd);
-        }
-        for (const auto& [d, jd] : partial)
-            if (const auto delivered = jd->find("delivered"); delivered != jd->end())
-                load_delivered(*delivered, d, progress);
-    }
-
     // What was delivered toward delivery `d` (not complete), by item.
     static void load_delivered(const Json& delivered, std::size_t d, Progress& progress) {
         const Delivery& delivery = progress.deliveries_[d];
@@ -333,43 +278,48 @@ struct SaveAccess {
         }
     }
 
-    // The deliveries as saved, each made up for the game it was saved from.
-    // A delivery wanting only items no longer known is left out, as is
-    // what it wants of one.
-    static void load_made_up_deliveries(const Json& deliveries, Progress& progress) {
+    // The deliveries as saved, in order: an act's requisition from the act
+    // table, a quota as saved. A quota wanting only items no longer known is
+    // left out, as is what it wants of one.
+    static void load_deliveries(const Json& deliveries, Progress& progress) {
         progress.deliveries_.clear();
         progress.complete_.clear();
         progress.delivered_.clear();
         for (const Json& jd : load_array(deliveries, "deliveries")) {
             Delivery delivery;
-            delivery.name = load_string(jd.at("name"), "a delivery name");
-            delivery.chain = static_cast<int>(load_int(jd.at("chain"), 0, kDeliveryChains - 1));
-            for (const Json& jw : load_array(jd.at("wants"), "a delivery's wants")) {
-                const std::optional<ItemKind> kind = load_item(jw.at("item"));
-                if (!kind)
+            if (const auto line = jd.find("line"); line != jd.end()) {
+                const std::string name = load_string(*line, "a quota line");
+                const std::vector<QuotaLine>& lines = quota_lines();
+                const auto known =
+                    std::find_if(lines.begin(), lines.end(), [&](const QuotaLine& l) { return name == l.name; });
+                if (known == lines.end())
+                    throw LoadError("an unknown quota line: " + name);
+                delivery.line = static_cast<int>(known - lines.begin());
+                delivery.number = static_cast<int>(load_int(jd.at("number"), 1, 1'000'000'000));
+                delivery.name = name + " quota #" + std::to_string(delivery.number);
+                for (const Json& jw : load_array(jd.at("wants"), "a quota's wants")) {
+                    const std::optional<ItemKind> kind = load_item(jw.at("item"));
+                    if (!kind)
+                        continue;
+                    if (item_category(*kind) == ItemCategory::Placeable)
+                        throw LoadError(delivery.name + " wants a building");
+                    if (std::any_of(delivery.wants.begin(), delivery.wants.end(),
+                                    [&](const ItemStack& w) { return w.kind == *kind; }))
+                        throw LoadError(delivery.name + " wants " + item_id(*kind) + " twice");
+                    delivery.wants.push_back({*kind, static_cast<int>(load_int(jw.at("count"), 1, 100'000'000))});
+                }
+                delivery.points = static_cast<int>(load_int(jd.at("points"), 1, 1'000'000'000));
+                if (delivery.wants.empty())
                     continue;
-                if (item_category(*kind) == ItemCategory::Placeable)
-                    throw LoadError(delivery.name + " wants a building");
-                if (std::any_of(delivery.wants.begin(), delivery.wants.end(),
-                                [&](const ItemStack& w) { return w.kind == *kind; }))
-                    throw LoadError(delivery.name + " wants " + item_id(*kind) + " twice");
-                delivery.wants.push_back({*kind, static_cast<int>(load_int(jw.at("count"), 1, 100'000'000))});
+            } else {
+                delivery.act = static_cast<int>(load_int(jd.at("act"), 0, war_act_count() - 1));
+                const std::vector<Requisition>& reqs = war_acts()[static_cast<std::size_t>(delivery.act)].requisitions;
+                delivery.req = static_cast<int>(load_int(jd.at("requisition"), 0, static_cast<std::int64_t>(reqs.size()) - 1));
+                const Requisition& req = reqs[static_cast<std::size_t>(delivery.req)];
+                delivery.name = req.name;
+                delivery.wants = req.wants;
+                delivery.points = delivery_points(req.wants);
             }
-            delivery.points = static_cast<int>(load_int(jd.at("points"), 1, 1'000'000'000));
-            // Saved since standing orders were told from older saves' table
-            // orders; before then, every delivery of an endless chain named
-            // with its number ("... #3") was one, and the table's weren't.
-            const auto standing = jd.find("standing");
-            delivery.standing = standing != jd.end()
-                                    ? standing->get<bool>()
-                                    : chain_endless(delivery.chain) && delivery.name.find(" #") != std::string::npos;
-            // Saved since orders moved on to better goods only once a tech
-            // brought one; before then, as if the goods were picked now.
-            const auto known = jd.find("known");
-            delivery.known = known != jd.end() ? static_cast<int>(load_int(*known, 0, 1000))
-                                               : progress.goods_known(delivery.chain);
-            if (delivery.wants.empty())
-                continue;
             progress.deliveries_.push_back(std::move(delivery));
             progress.complete_.push_back(jd.at("done").get<bool>());
             progress.delivered_.push_back({});
@@ -383,7 +333,7 @@ struct SaveAccess {
 
     // A delivery or tech no longer known is left out, and what was delivered
     // of an item no longer known with it.
-    static Progress load_progress_of(const Json& j, std::uint64_t fallback_seed, const Reserves& left) {
+    static Progress load_progress_of(const Json& j, const Reserves& left) {
         Progress progress;
         progress.supply_ = left;
         progress.points_ = static_cast<int>(load_int(j.at("points"), 0, 1'000'000'000));
@@ -428,79 +378,73 @@ struct SaveAccess {
                 if (!progress.add_found(*weapon))
                     throw LoadError(std::string(item_id(*weapon)) + " found twice");
             }
-        // Saved with the seed since deliveries were made up per game; before
-        // then, the one table every game had, and the standing orders after
-        // it are made up from `fallback_seed` (the game's own).
-        progress.seed_ = fallback_seed;
-        if (const auto seed = j.find("delivery_seed"); seed != j.end()) {
-            if (!seed->is_number_unsigned())
-                throw LoadError("expected the delivery seed, not " + seed->dump());
-            progress.seed_ = seed->get<std::uint64_t>();
-        }
-        const Json& deliveries = j.at("deliveries");
-        if (deliveries.is_object())
-            load_table_deliveries(deliveries, progress);
-        else
-            load_made_up_deliveries(deliveries, progress);
-        // No endless chain's order still to make wants fuel cells (the
-        // fleet's jump fuel, which a provider fed from the bridge would hand
-        // over), as older saves' did: they're struck from it (with what was
-        // delivered of them), and one with everything else in is made,
-        // paying what it pays now.
-        long long made_on_load = 0;
-        for (std::size_t d = 0; d < progress.deliveries_.size(); ++d) {
-            Delivery& delivery = progress.deliveries_[d];
-            if (progress.complete_[d] || !chain_endless(delivery.chain))
+        load_deliveries(j.at("deliveries"), progress);
+        // Each act's requisitions all posted, once, and only once the act
+        // before is done; at most one quota to make per line, and only on an
+        // open line; something delivered only toward open deliveries, and
+        // none with everything in but not complete.
+        for (int a = 0; a < war_act_count(); ++a) {
+            const std::vector<std::size_t> reqs = progress.act_requisitions(a);
+            if (reqs.empty())
                 continue;
-            std::vector<ItemStack>& wants = delivery.wants;
-            const auto cells = std::find_if(wants.begin(), wants.end(),
-                                            [](const ItemStack& w) { return w.kind == ItemKind::FuelCell; });
-            if (cells == wants.end() || wants.size() == 1)
-                continue;
-            wants.erase(cells);
-            progress.delivered_[d][static_cast<std::size_t>(ItemKind::FuelCell)] = 0;
-            delivery.points = delivery_points(wants);
-            if (std::all_of(wants.begin(), wants.end(),
-                            [&](const ItemStack& w) { return progress.delivered(d, w.kind) >= w.count; })) {
-                progress.complete_[d] = true;
-                progress.points_ += delivery.points;
-                made_on_load += delivery.points;
+            const std::size_t want = war_acts()[static_cast<std::size_t>(a)].requisitions.size();
+            std::vector<bool> seen(want, false);
+            for (const std::size_t d : reqs) {
+                const auto r = static_cast<std::size_t>(progress.deliveries_[d].req);
+                if (seen[r])
+                    throw LoadError(progress.deliveries_[d].name + " posted twice");
+                seen[r] = true;
             }
+            if (reqs.size() != want)
+                throw LoadError(std::string("only some of the requisitions of ") + war_acts()[static_cast<std::size_t>(a)].name);
+            if (a > 0 && !progress.act_done(a - 1))
+                throw LoadError(std::string(war_acts()[static_cast<std::size_t>(a)].name) + " under way before " +
+                                war_acts()[static_cast<std::size_t>(a - 1)].name + " is done");
         }
-        // Each chain's complete ones before the rest, something delivered
-        // only toward open ones, and none with everything in but not complete.
+        for (int line = 0; line < quota_line_count(); ++line) {
+            int to_make = 0;
+            for (std::size_t d = 0; d < progress.deliveries_.size(); ++d)
+                to_make += progress.deliveries_[d].line == line && !progress.complete_[d] ? 1 : 0;
+            if (to_make > 1)
+                throw LoadError(std::string("two quotas to make for ") + quota_lines()[static_cast<std::size_t>(line)].name);
+            if (to_make + progress.quotas_made(line) > 0 && !progress.line_open(line))
+                throw LoadError(std::string("quotas for ") + quota_lines()[static_cast<std::size_t>(line)].name +
+                                ", which isn't open");
+        }
         for (std::size_t d = 0; d < progress.deliveries_.size(); ++d) {
             const Delivery& delivery = progress.deliveries_[d];
             if (progress.complete_[d]) {
-                if (const std::optional<std::size_t> before = progress.delivery_before(d);
-                    before && !progress.complete_[*before])
-                    throw LoadError(delivery.name + " complete before " + progress.deliveries_[*before].name);
                 for (const ItemStack& want : delivery.wants)
                     progress.delivered_[d][static_cast<std::size_t>(want.kind)] = want.count;
                 continue;
             }
-            const bool any_in = std::any_of(delivery.wants.begin(), delivery.wants.end(),
-                                            [&](const ItemStack& w) { return progress.delivered(d, w.kind) > 0; });
-            if (any_in && !progress.open(d))
+            if (progress.delivered_total(d) > 0 && !progress.open(d))
                 throw LoadError("something delivered toward " + delivery.name + ", which isn't open");
             // A delivery completes as soon as everything it wants is in.
             if (std::all_of(delivery.wants.begin(), delivery.wants.end(),
                             [&](const ItemStack& w) { return progress.delivered(d, w.kind) >= w.count; }))
                 throw LoadError("everything " + delivery.name + " wants delivered, but not complete");
         }
-        // Earned all game: saved since endless deliveries; before then, what
-        // the deliveries made paid (the only way to earn: currency the debug
-        // menu gave, and techs it granted, don't count).
-        long long paid = 0;
-        for (std::size_t d = 0; d < progress.deliveries_.size(); ++d)
-            paid += progress.complete_[d] ? progress.deliveries_[d].points : 0;
-        if (const auto earned = j.find("earned"); earned != j.end())
-            progress.earned_ = load_int(*earned, 0, 1'000'000'000'000'000) + made_on_load;
-        else
-            progress.earned_ = paid;
-        // An endless chain with nothing left to make (an older save's, its
-        // table done) gets its next.
-        progress.extend_endless();
+        // The good picked for each quota line (one no longer known, or the
+        // line's, left out).
+        const Json& line_goods = j.at("line_goods");
+        if (!line_goods.is_object())
+            throw LoadError("expected an object of quota goods, not " + line_goods.dump());
+        for (const auto& [name, item] : line_goods.items()) {
+            const std::vector<QuotaLine>& lines = quota_lines();
+            const auto known = std::find_if(lines.begin(), lines.end(), [&](const QuotaLine& l) { return name == l.name; });
+            const std::optional<ItemKind> kind = load_item(item);
+            if (known == lines.end() || !kind)
+                continue;
+            const auto line = static_cast<std::size_t>(known - lines.begin());
+            if (std::find(known->goods.begin(), known->goods.end(), *kind) == known->goods.end())
+                throw LoadError(std::string(item_id(*kind)) + " picked for " + name + ", which doesn't take it");
+            progress.line_goods_[line] = kind;
+        }
+        progress.earned_ = load_int(j.at("earned"), 0, 1'000'000'000'000'000);
+        // What's due and missing (a line whose quota held only items no
+        // longer known): posted.
+        progress.post_due();
         return progress;
     }
 
@@ -863,29 +807,12 @@ struct SaveAccess {
         return j;
     }
 
-    // A number particular to `map` (from its sectors' names and places): a
-    // game's own seed, for what a save from before seeds were saved lacks.
-    static std::uint64_t map_fingerprint(const StarMap& map) {
-        std::uint64_t h = 0xCBF29CE484222325ull;  // FNV-1a
-        const auto mix = [&](std::string_view bytes) {
-            for (const char c : bytes) {
-                h ^= static_cast<unsigned char>(c);
-                h *= 0x100000001B3ull;
-            }
-        };
-        for (const Sector& s : map.sectors) {
-            mix(s.name);
-            mix(std::to_string(s.x) + "," + std::to_string(s.y) + ";");
-        }
-        return h;
-    }
-
     // `now`: the World's tick, which cargo in flight lands after; ships are
     // in one of `map`'s visited sectors.
     static Fleet load_fleet(const Json& j, Tick now, const StarMap& map) {
         Fleet fleet;
         fleet.next_id = static_cast<int>(load_int(j.at("next_ship_id"), 2, 1'000'000));
-        *fleet.progress = load_progress_of(j.at("progress"), map_fingerprint(map), map.total_left());
+        *fleet.progress = load_progress_of(j.at("progress"), map.total_left());
         for (const Json& s : load_array(j.at("ships"), "ships")) {
             const int id = static_cast<int>(load_int(s.at("id"), 1, fleet.next_id - 1));
             if (fleet.find(id))
@@ -949,8 +876,7 @@ struct SaveAccess {
                 {"visited", s.visited},
             });
         }
-        // Where each delivery chain is taken, chain by chain.
-        return {{"sectors", std::move(sectors)}, {"delivery_chains", map.chain_sectors}};
+        return {{"sectors", std::move(sectors)}};
     }
 
     // Checks the links: both ways, none to itself or twice, and every
@@ -1009,34 +935,6 @@ struct SaveAccess {
         }
         if (std::find(reached.begin(), reached.end(), false) != reached.end())
             throw LoadError("a sector out of reach of home");
-        // Where each delivery chain is taken: saved by chain since
-        // deliveries were made up per game; before then, by the name of
-        // each delivery of the one table (a chain's sector is its
-        // deliveries', and one no longer known is left out).
-        map.chain_sectors.assign(kDeliveryChains, -1);
-        if (const auto chains = j.find("delivery_chains"); chains != j.end()) {
-            const Json& list = load_array(*chains, "delivery chain sectors");
-            if (list.size() != static_cast<std::size_t>(kDeliveryChains))
-                throw LoadError("expected a sector for each of " + std::to_string(kDeliveryChains) +
-                                " delivery chains");
-            for (std::size_t c = 0; c < list.size(); ++c)
-                map.chain_sectors[c] = static_cast<int>(load_int(list[c], 0, n - 1));
-        } else {
-            const Json& deliveries = j.at("deliveries");
-            if (!deliveries.is_object())
-                throw LoadError("expected an object of delivery sectors, not " + deliveries.dump());
-            const std::vector<Delivery> table = table_deliveries();
-            for (const auto& [name, sector] : deliveries.items()) {
-                const auto known =
-                    std::find_if(table.begin(), table.end(), [&](const Delivery& d) { return name == d.name; });
-                if (known != table.end())
-                    map.chain_sectors[static_cast<std::size_t>(known->chain)] =
-                        static_cast<int>(load_int(sector, 0, n - 1));
-            }
-        }
-        for (int c = 0; c < kDeliveryChains; ++c)
-            if (map.chain_sectors[static_cast<std::size_t>(c)] < 0)
-                throw LoadError(std::string("no sector for the ") + chain_role(c) + "'s deliveries");
         return map;
     }
 

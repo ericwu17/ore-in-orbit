@@ -9,6 +9,7 @@
 #include "sim/recipes.h"
 #include "sim/ship.h"
 #include "sim/ship_layout.h"
+#include "sim/war.h"
 #include "sim/world.h"
 
 #include "nlohmann/json.hpp"
@@ -33,19 +34,9 @@ const GridPos kGun = layout_to_grid(starter_layout(), starter_layout().weapon_po
 // The starting ship's first engine.
 const GridPos kEngine = layout_to_grid(starter_layout(), starter_layout().engines.front());
 
-// A finite delivery chain (the electronics works), and an endless one (the
-// shipyard).
-constexpr int kWorksChain = 1;
-constexpr int kEndlessChain = 0;
-
-// The deliveries every game had before they were made up per game, which
-// saves from then name.
-constexpr const char* kOldDeliveries[] = {
-    "Hull plating",   "Girders",           "Frame order",   "Armored keel",     "Wiring loom",
-    "Control boards", "Guidance cores",    "Mainframe",     "Fuel run",         "Tanker contract",
-    "Reactor feed",   "Picket resupply",   "Lens blanks",   "Telescope mounts", "Sensor array",
-    "Deep-field optics", "Outpost kit",    "Habitat ring",  "Iridium bulkheads", "Command spire",
-};
+// The quota lines: the yards, and munitions.
+constexpr int kYards = 0;
+constexpr int kMunitions = 1;
 
 // The index of `progress`'s delivery named `name` (which must be one).
 std::size_t named(const Progress& progress, std::string_view name) {
@@ -99,18 +90,19 @@ World busy_world() {
                                       {ItemKind::CargoHold, 1},
                                       {ItemKind::BurstLaser, 1},
                                       {ItemKind::Refinery, 1}});
-    // Two techs granted (the refinery's recipes need them) and one bought, a
-    // delivery made,
-    // some way into the next, two standing orders made (so a third made up),
-    // and points to spend.
+    // Two techs granted (the refinery's recipes need them) and one bought,
+    // the first act's first requisition made and some way into the second,
+    // two of the yards' quotas made (so a third posted), the munitions
+    // quotas' goods picked, and points to spend.
     Progress& progress = world.flagship().get_bridge().get_progress();
     assert(progress.grant(tech_index("Steelworks")) && progress.grant(tech_index("Refining")));
-    const std::vector<std::size_t> works = progress.chain_deliveries(kWorksChain);
-    assert(progress.complete(works[0]));
+    const std::vector<std::size_t> act = progress.act_requisitions(0);
+    assert(progress.complete(act[0]));
     progress.add_points(7);
-    assert(!progress.deliver(works[1], progress.delivery(works[1]).wants.front().kind, 3));
+    assert(!progress.deliver(act[1], progress.delivery(act[1]).wants.front().kind, 3));
     for (int i = 0; i < 2; ++i)
-        assert(progress.complete(*progress.chain_current(kEndlessChain)));
+        assert(progress.complete(*progress.quota_current(kYards)));
+    assert(progress.choose_goods(kMunitions, ItemKind::Glass));
     assert(progress.buy(tech_index("Optics")));  // spent: less to spend than earned
     Ship& ship = world.flagship();
 
@@ -264,27 +256,26 @@ void test_round_trip() {
     assert(tender.name == "Tender");
     assert(&tender.ship.get_bridge().get_progress() == &fleet.get_progress());
     assert(&copy.get_bridge().get_progress() == &fleet.get_progress());
-    // The deliveries made up for this game, as they were.
+    // The deliveries posted, as they were.
     const Progress& was = world.get_fleet().get_progress();
     const Progress& now = fleet.get_progress();
     assert(now.delivery_count() == was.delivery_count());
     for (std::size_t d = 0; d < was.delivery_count(); ++d) {
         const Delivery& a = was.delivery(d);
         const Delivery& b = now.delivery(d);
-        assert(a.name == b.name && a.chain == b.chain && a.points == b.points && a.wants == b.wants);
+        assert(a.name == b.name && a.act == b.act && a.req == b.req && a.line == b.line && a.number == b.number);
+        assert(a.points == b.points && a.wants == b.wants);
         assert(was.done(d) == now.done(d));
         for (const ItemStack& s : a.wants)
             assert(was.delivered(d, s.kind) == now.delivered(d, s.kind));
     }
-    const std::vector<std::size_t> works = now.chain_deliveries(kWorksChain);
-    assert(now.delivered(works[1], now.delivery(works[1]).wants.front().kind) == 3);
-    assert(now.done(works[0]) && now.open(works[1]));
-    assert(now.chain_deliveries(kEndlessChain).size() == 3);
+    const std::vector<std::size_t> act = now.act_requisitions(0);
+    assert(now.delivered(act[1], now.delivery(act[1]).wants.front().kind) == 3);
+    assert(now.done(act[0]) && now.open(act[1]) && now.act() == 0);
+    assert(now.quotas_made(kYards) == 2 && now.delivery(*now.quota_current(kYards)).number == 3);
+    assert(now.chosen_goods(kMunitions) == ItemKind::Glass && !now.chosen_goods(kYards));
     assert(now.points() == was.points() && now.earned() == was.earned() && now.earned() > now.points());
     assert(now.bought(tech_index("Refining")) && !now.bought(tech_index("Logistics")));
-    // Where the deliveries are taken.
-    for (int chain = 0; chain < kDeliveryChains; ++chain)
-        assert(loaded->world.get_map().chain_sector(chain) == world.get_map().chain_sector(chain));
     assert(fleet.in_flight().size() == 1 && fleet.in_flight()[0].to == tender.id);
 }
 
@@ -357,11 +348,10 @@ Json minimal() {
              "threat": 0, "enemy": null, "beaten": false, "visited": true},
             {"name": "Next door", "x": 10, "y": -5.5, "neighbors": [0],
              "reserves": {"IronOre": 0, "CopperOre": 2700, "Silica": 1650, "Carbon": 2550, "IridiumOre": 0},
-             "threat": 1, "enemy": "Scout", "beaten": false, "visited": false}],
-           "deliveries": {}},
+             "threat": 1, "enemy": "Scout", "beaten": false, "visited": false}]},
           "fleet": {
             "next_ship_id": 2,
-            "progress": {"deliveries": {}, "points": 0, "techs": []},
+            "progress": {"deliveries": [], "line_goods": {}, "points": 0, "earned": 0, "techs": []},
             "ships": [{"id": 1, "name": "Flagship", "sector": 0, "ship": {
                 "layout": "skiff",
                 "buildings": [
@@ -370,10 +360,6 @@ Json minimal() {
                 ]}}],
             "transfers": []},
           "engagements": []}})");
-    // Saved before deliveries were made up per game: the one table's, each
-    // taken next door.
-    for (const char* name : kOldDeliveries)
-        save["world"]["star_map"]["deliveries"][name] = 1;
     save["version"] = kSaveVersion;
     const ShipLayout& layout = starter_layout();
     const GridPos at = layout_to_grid(layout, layout.bridge);
@@ -437,34 +423,14 @@ void test_refused() {
         bridge(j)["queue"] = Json::parse(R"([{"recipe": "Advanced circuit", "elapsed": 0}])");
     });
     refused_after(save, "no deliveries", [](Json& j) { progress(j).erase("deliveries"); });
+    refused_after(save, "no earned", [](Json& j) { progress(j).erase("earned"); });
+    refused_after(save, "no quota goods", [](Json& j) { progress(j).erase("line_goods"); });
     refused_after(save, "no points", [](Json& j) { progress(j).erase("points"); });
     refused_after(save, "points below zero", [](Json& j) { progress(j)["points"] = -5; });
     refused_after(save, "no techs", [](Json& j) { progress(j).erase("techs"); });
     refused_after(save, "a tech bought twice", [](Json& j) { progress(j)["techs"] = {"Steelworks", "Steelworks"}; });
     refused_after(save, "a tech bought before the one it comes after",
                   [](Json& j) { progress(j)["techs"] = {"Refining"}; });
-    refused_after(save, "a delivery complete before the one it comes after", [](Json& j) {
-        progress(j)["deliveries"]["Girders"] = {{"done", true}};
-    });
-    refused_after(save, "something delivered toward a delivery not open yet", [](Json& j) {
-        progress(j)["deliveries"]["Girders"] = Json::parse(R"({"done": false, "delivered": {"Gear": 1}})");
-    });
-    refused_after(save, "everything a delivery wants delivered, but not complete", [](Json& j) {
-        progress(j)["deliveries"]["Hull plating"] =
-            Json::parse(R"({"done": false, "delivered": {"IronPlate": 60, "Gear": 30}})");
-    });
-    refused_after(save, "something delivered that the delivery doesn't want", [](Json& j) {
-        progress(j)["deliveries"]["Hull plating"] = Json::parse(R"({"done": false, "delivered": {"Steel": 1}})");
-    });
-    refused_after(save, "more delivered than wanted", [](Json& j) {
-        progress(j)["deliveries"]["Hull plating"] = Json::parse(R"({"done": false, "delivered": {"IronPlate": 61}})");
-    });
-    refused_after(save, "a delivery chain without a sector", [](Json& j) {
-        for (const char* name : {"Hull plating", "Girders", "Frame order", "Armored keel"})
-            j["world"]["star_map"]["deliveries"].erase(name);
-    });
-    refused_after(save, "a delivery in a sector that isn't there",
-                  [](Json& j) { j["world"]["star_map"]["deliveries"]["Hull plating"] = 2; });
     refused_after(save, "a recipe the bridge can't make", [](Json& j) {
         bridge(j)["queue"] = Json::parse(R"([{"recipe": "Glass", "elapsed": 0}])");
     });
@@ -937,173 +903,116 @@ void test_before_requests() {
 }
 
 // What was delivered toward the open deliveries, which are complete, the
-// points to spend, and the techs bought load back as they were; a
-// delivery, tech or item no longer known is left out.
+// points to spend and earned, the techs bought, and the goods picked for
+// the quotas load back as they were; a tech, item or quota line no longer
+// known is left out, and whatever is due and missing is posted.
 void test_delivery_progress() {
     Json save = minimal();
-    progress(save)["deliveries"]["Hull plating"] = {{"done", true}};
-    progress(save)["deliveries"]["Girders"] =
-        Json::parse(R"({"done": false, "delivered": {"Gear": 12, "BatteryBank": 3}})");
-    progress(save)["deliveries"]["Win the war"] = {{"done", true}};
+    // The first act made, the second part way.
+    progress(save)["deliveries"] = Json::parse(R"([
+        {"act": 0, "requisition": 0, "done": true},
+        {"act": 0, "requisition": 1, "done": true},
+        {"line": "Fleet yards", "number": 1, "wants": [{"item": "Gear", "count": 10}], "points": 1, "done": true},
+        {"line": "Fleet yards", "number": 2, "wants": [{"item": "Gear", "count": 10}, {"item": "BatteryBank", "count": 5}],
+         "points": 1, "done": false, "delivered": {"Gear": 4, "BatteryBank": 3}},
+        {"act": 1, "requisition": 2, "done": false, "delivered": {"Glass": 12}},
+        {"act": 1, "requisition": 0, "done": false},
+        {"act": 1, "requisition": 1, "done": false}
+    ])");
     progress(save)["points"] = 5;
+    progress(save)["earned"] = 17;
     progress(save)["techs"] = {"Steelworks", "Warp drive"};
-    save["world"]["star_map"]["deliveries"]["Win the war"] = 1;
+    progress(save)["line_goods"] = {{"Munitions", "Glass"}, {"Skunkworks", "Gear"}, {"Fleet yards", "BatteryBank"}};
     std::string error;
     const std::optional<LoadedSave> loaded = load_text(save.dump(), error);
     if (!loaded)
         std::fprintf(stderr, "refused: %s\n", error.c_str());
     assert(loaded && error.empty());
     const Progress& p = loaded->world.get_fleet().get_progress();
-    assert(p.done(named(p, "Hull plating")) && p.done_count() == 1);
-    assert(p.delivered(named(p, "Girders"), ItemKind::Gear) == 12);
-    assert(p.delivered(named(p, "Frame order"), ItemKind::Steel) == 0);
-    assert(p.points() == 5 && p.bought(tech_index("Steelworks")) && p.bought_count() == 1);
+    assert(p.act() == 1 && p.act_done(0) && p.done_count() == 3);
+    assert(p.delivered(named(p, "Patrol beacons"), ItemKind::Glass) == 12);
+    assert(p.delivered(named(p, "Fleet yards quota #2"), ItemKind::Gear) == 4);
+    assert(p.delivery(named(p, "Fleet yards quota #2")).wants.size() == 1);
+    assert(p.delivery(named(p, "Armor plate")).wants == war_acts()[1].requisitions[0].wants);
+    assert(p.points() == 5 && p.earned() == 17 && p.bought(tech_index("Steelworks")) && p.bought_count() == 1);
     assert(p.unlocked(ItemKind::Steel) && !p.unlocked(ItemKind::Refinery));
-    assert(loaded->world.get_map().delivery_sector(p.delivery(named(p, "Command spire"))) == 1);
-    // Earned all game: what the deliveries made paid (not what's to spend,
-    // or the techs, which the debug menu may have given).
-    assert(p.earned() == p.delivery(named(p, "Hull plating")).points);
-    // The old table's deliveries, as they were: what they want and pay.
-    assert(p.delivery_count() == std::size(kOldDeliveries));
-    assert(p.delivery(named(p, "Hull plating")).wants ==
-           (std::vector<ItemStack>{{ItemKind::IronPlate, 60}, {ItemKind::Gear, 30}}));
-    assert(p.delivery(named(p, "Hull plating")).points == 5);
-}
-
-// An old save whose endless chain was all made (the old table had four
-// deliveries in each chain) carries on with a standing order made up for
-// it, sized by what was earned.
-void test_old_save_goes_on() {
-    Json save = minimal();
-    for (const char* name : {"Hull plating", "Girders", "Frame order", "Armored keel"})
-        progress(save)["deliveries"][name] = {{"done", true}};
-    progress(save)["points"] = 200;
-    save["version"] = 11;  // as the old build wrote it
-    progress(save)["techs"] = Json::array();
-    for (const char* tech : {"Steelworks", "Structures", "Sorting", "Unloading", "Refining", "Microelectronics",
-                             "Tractor beams", "Iridium refining"})
-        progress(save)["techs"].push_back(tech);
-    std::string error;
-    const std::optional<LoadedSave> loaded = load_text(save.dump(), error);
-    if (!loaded)
-        std::fprintf(stderr, "refused: %s\n", error.c_str());
-    assert(loaded && error.empty());
-    const Progress& p = loaded->world.get_fleet().get_progress();
-    assert(p.delivery_count() == std::size(kOldDeliveries) + 1);
-    const std::size_t next = *p.chain_current(kEndlessChain);
-    assert(next == std::size(kOldDeliveries) && p.open(next));
-    // A standing order (which the old table's, kept as they were, aren't:
-    // they can't be changed), of goods that can be made now.
-    assert(p.delivery(next).name.ends_with(" #5") && p.delivery(next).standing);
-    for (std::size_t d = 0; d < std::size(kOldDeliveries); ++d)
-        assert(!p.delivery(d).standing);
-    for (const ItemStack& w : p.delivery(next).wants)
-        assert(p.unlocked(w.kind) && w.kind != ItemKind::FuelCell);
-    assert(p.delivery(next).points <= endless_target_points(p.earned()) + 3);
-    assert(p.earned() == 5 + 10 + 21 + 34);  // what the old shipyard deliveries paid
-    // The depot's old orders want no fuel cells now (struck from them).
-    for (const std::size_t d : p.chain_deliveries(2))
-        for (const ItemStack& w : p.delivery(d).wants)
-            assert(w.kind != ItemKind::FuelCell);
-    assert(p.delivery(named(p, "Fuel run")).wants ==
-           (std::vector<ItemStack>{{ItemKind::IronPlate, 40}}));
-    // Saved again, it's in the new form (and version), and loads back the
-    // same; its standing orders made up from a seed of the game's own.
+    assert(p.chosen_goods(kMunitions) == ItemKind::Glass && !p.chosen_goods(kYards));
+    // Munitions had no quota saved: one is posted, of the goods picked.
+    const std::optional<std::size_t> munitions = p.quota_current(kMunitions);
+    assert(munitions && p.delivery(*munitions).number == 1);
+    assert(p.delivery(*munitions).wants.front().kind == ItemKind::Glass);
+    // Saved again, it loads back the same.
     const std::string text = save_text(loaded->world);
-    const Json rewritten = Json::parse(text);
-    assert(rewritten["version"] == kSaveVersion);
-    const std::uint64_t seed = rewritten["world"]["fleet"]["progress"]["delivery_seed"].get<std::uint64_t>();
-    assert(seed != 0);
-    Json other = save;
-    sectors(other)[1]["name"] = "Somewhere else";
-    const std::optional<LoadedSave> elsewhere = load_text(other.dump(), error);
-    assert(elsewhere);
-    assert(Json::parse(save_text(elsewhere->world))["world"]["fleet"]["progress"]["delivery_seed"] != seed);
     const std::optional<LoadedSave> again = load_text(text, error);
     assert(again && save_text(again->world) == text);
-    // Saved again by a build before standing orders were told apart in
-    // saves: the old table's orders (no "#n" in their names) still aren't
-    // standing orders, the one made up for it still is.
-    Json unmarked = rewritten;
-    for (Json& jd : unmarked["world"]["fleet"]["progress"]["deliveries"]) {
-        jd.erase("standing");
-        jd.erase("known");
-    }
-    const std::optional<LoadedSave> unmarked_loaded = load_text(unmarked.dump(), error);
-    assert(unmarked_loaded);
-    const Progress& u = unmarked_loaded->world.get_fleet().get_progress();
-    for (std::size_t d = 0; d < u.delivery_count(); ++d)
-        assert(u.delivery(d).standing == (d == next));
-    assert(!u.can_change_order(1));
 }
 
-// An old save part way through the depot's last old order, which wanted
-// fuel cells: they're struck from it, and with everything else in, it's
-// made on loading, paying what it pays now.
-void test_old_depot_fuel_struck() {
-    Json save = minimal();
-    save["version"] = 11;
-    for (const char* name : {"Fuel run", "Tanker contract", "Reactor feed"})
-        progress(save)["deliveries"][name] = {{"done", true}};
-    progress(save)["deliveries"]["Picket resupply"] =
-        Json::parse(R"({"done": false, "delivered": {"FuelCell": 100, "FocusCrystal": 30}})");
-    progress(save)["techs"] = {"Steelworks", "Optics", "Refining"};
-    progress(save)["points"] = 3;
-    std::string error;
-    const std::optional<LoadedSave> loaded = load_text(save.dump(), error);
-    if (!loaded)
-        std::fprintf(stderr, "refused: %s\n", error.c_str());
-    assert(loaded);
-    const Progress& p = loaded->world.get_fleet().get_progress();
-    const std::size_t picket = named(p, "Picket resupply");
-    assert(p.done(picket));
-    assert(p.delivery(picket).wants == (std::vector<ItemStack>{{ItemKind::FocusCrystal, 30}}));
-    assert(p.points() == 3 + p.delivery(picket).points);
-    // And the depot goes on with a standing order.
-    const std::size_t next = *p.chain_current(2);
-    assert(p.delivery(next).standing && p.open(next));
-}
-
-// Deliveries made up for the game: what a save says of them is checked.
-void test_made_up_refused() {
+// What a save says of the deliveries is checked: each act's requisitions
+// all there once, only once the act before is done; quotas on open lines,
+// one to make at a time; what's delivered only toward open ones, and none
+// with everything in but not complete.
+void test_deliveries_refused() {
     World world;
     Progress& p = world.get_fleet().get_progress();
-    assert(p.complete(p.chain_deliveries(kWorksChain)[0]));
+    assert(p.complete(p.act_requisitions(0)[0]));
     const Json save = Json::parse(save_text(world));
     std::string error;
     assert(load_text(save.dump(), error));
-    // The works' second (waiting on steel) and third: the finite chains'
-    // deliveries come first, chain by chain.
-    constexpr std::size_t kSecond = 1;
-    constexpr std::size_t kThird = 2;
-    assert(save["world"]["fleet"]["progress"]["deliveries"][kSecond]["chain"] == kWorksChain);
-    const std::string wanted = save["world"]["fleet"]["progress"]["deliveries"][kSecond]["wants"][0]["item"];
+    // The first act's two requisitions, then the quotas.
     const auto delivery = [](Json& j, std::size_t d) -> Json& { return progress(j)["deliveries"][d]; };
-    refused_after(save, "a delivery in a chain that isn't there", [&](Json& j) { delivery(j, 0)["chain"] = 9; });
-    refused_after(save, "a delivery that pays nothing", [&](Json& j) { delivery(j, 0)["points"] = 0; });
-    refused_after(save, "a delivery wanting a building", [&](Json& j) {
-        delivery(j, 0)["wants"].push_back({{"item", "TransportBelt"}, {"count", 5}});
+    assert(save["world"]["fleet"]["progress"]["deliveries"][2].contains("line"));
+    refused_after(save, "an act that isn't there", [&](Json& j) { delivery(j, 0)["act"] = 99; });
+    refused_after(save, "a requisition that isn't there", [&](Json& j) { delivery(j, 0)["requisition"] = 9; });
+    refused_after(save, "a requisition posted twice", [&](Json& j) { delivery(j, 1)["requisition"] = 0; });
+    refused_after(save, "only some of an act's requisitions",
+                  [&](Json& j) { progress(j)["deliveries"].erase(1); });
+    refused_after(save, "an act under way before the one before is done", [&](Json& j) {
+        progress(j)["deliveries"].push_back({{"act", 2}, {"requisition", 0}, {"done", false}});
     });
-    refused_after(save, "a delivery wanting one item twice",
-                  [&](Json& j) { delivery(j, 0)["wants"].push_back(delivery(j, 0)["wants"][0]); });
-    refused_after(save, "a delivery complete before the one it comes after",
-                  [&](Json& j) { delivery(j, kThird)["done"] = true; });
-    refused_after(save, "something delivered toward a delivery not open yet",
-                  [&](Json& j) { delivery(j, kSecond)["delivered"] = {{wanted, 1}}; });
+    refused_after(save, "a quota line that isn't there", [&](Json& j) { delivery(j, 2)["line"] = "Skunkworks"; });
+    refused_after(save, "a quota that pays nothing", [&](Json& j) { delivery(j, 2)["points"] = 0; });
+    refused_after(save, "a quota numbered 0", [&](Json& j) { delivery(j, 2)["number"] = 0; });
+    refused_after(save, "a quota wanting a building", [&](Json& j) {
+        delivery(j, 2)["wants"].push_back({{"item", "TransportBelt"}, {"count", 5}});
+    });
+    refused_after(save, "a quota wanting one item twice",
+                  [&](Json& j) { delivery(j, 2)["wants"].push_back(delivery(j, 2)["wants"][0]); });
+    refused_after(save, "two quotas to make on one line",
+                  [&](Json& j) { progress(j)["deliveries"].push_back(delivery(j, 2)); });
+    refused_after(save, "a quota on a line not open yet", [&](Json& j) {
+        Json q = delivery(j, 2);
+        q["line"] = "Signals corps";
+        progress(j)["deliveries"].push_back(q);
+    });
     refused_after(save, "a complete delivery with something delivered toward it",
-                  [&](Json& j) { delivery(j, 0)["delivered"] = {{delivery(j, 0)["wants"][0]["item"], 1}}; });
+                  [&](Json& j) { delivery(j, 0)["delivered"] = {{"IronPlate", 1}}; });
+    refused_after(save, "something delivered that the delivery doesn't want",
+                  [&](Json& j) { delivery(j, 1)["delivered"] = {{"Steel", 1}}; });
+    refused_after(save, "more delivered than wanted",
+                  [&](Json& j) { delivery(j, 1)["delivered"] = {{"Circuit", 41}}; });
+    refused_after(save, "everything a delivery wants delivered, but not complete",
+                  [&](Json& j) { delivery(j, 1)["delivered"] = {{"Circuit", 40}, {"CopperPlate", 40}}; });
     refused_after(save, "a negative earned", [](Json& j) { progress(j)["earned"] = -1; });
-    refused_after(save, "a delivery seed that isn't a number", [](Json& j) { progress(j)["delivery_seed"] = "x"; });
-    refused_after(save, "too few delivery chain sectors",
-                  [](Json& j) { j["world"]["star_map"]["delivery_chains"].erase(0); });
-    refused_after(save, "a delivery chain in a sector that isn't there",
-                  [](Json& j) { j["world"]["star_map"]["delivery_chains"][0] = 999; });
-    // A delivery wanting only an item no longer known is left out.
+    refused_after(save, "quota goods that aren't an object", [](Json& j) { progress(j)["line_goods"] = 3; });
+    refused_after(save, "quota goods the line doesn't take",
+                  [](Json& j) { progress(j)["line_goods"]["Fleet yards"] = "Glass"; });
+    // A quota wanting only an item no longer known is left out, and the
+    // line's next posted.
     Json unknown = save;
-    delivery(unknown, kThird)["wants"] = Json::parse(R"([{"item": "Unobtainium", "count": 5}])");
-    delivery(unknown, kThird + 1)["wants"] = Json::parse(R"([{"item": "Unobtainium", "count": 5}])");
+    delivery(unknown, 2)["wants"] = Json::parse(R"([{"item": "Unobtainium", "count": 5}])");
     const std::optional<LoadedSave> loaded = load_text(unknown.dump(), error);
-    assert(loaded && loaded->world.get_fleet().get_progress().delivery_count() == p.delivery_count() - 2);
+    assert(loaded && loaded->world.get_fleet().get_progress().delivery_count() == p.delivery_count());
+}
+
+// Saves from before the war effort (format 12 and older, with deliveries
+// taken around the map) aren't read, with a reason.
+void test_old_saves_refused() {
+    Json save = minimal();
+    save["version"] = 12;
+    std::string error;
+    assert(!load_text(save.dump(), error) && error.find("another version") != std::string::npos);
+    std::istringstream in(save.dump());
+    assert(!read_save_header(in, error));
 }
 
 // What's left to gather in each sector loads back as it was.
@@ -1232,9 +1141,8 @@ int main() {
     test_request_round_trip();
     test_before_requests();
     test_delivery_progress();
-    test_old_save_goes_on();
-    test_old_depot_fuel_struck();
-    test_made_up_refused();
+    test_deliveries_refused();
+    test_old_saves_refused();
     test_provider_round_trip();
     test_reserves_round_trip();
     test_determinism();

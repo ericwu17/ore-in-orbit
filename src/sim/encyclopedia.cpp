@@ -41,8 +41,8 @@ const char* item_description(ItemKind kind) {
     case ItemKind::CargoHold:
         return "Extra storage on the hull. Belts fill it, and unloaders empty it.";
     case ItemKind::Provider:
-        return "Hands goods over. In a sector taking a delivery, it passes what the delivery still wants "
-               "straight to it; anywhere, it passes items on to requesters for them, on any ship of the fleet "
+        return "Hands goods over. At home, where every delivery is taken, it passes what the deliveries "
+               "still want straight to them; anywhere, it passes items on to requesters for them, on any ship of the fleet "
                "in the same sector. It holds nothing itself.";
     case ItemKind::Requester:
         return "The other end of a provider: set it to an item, and providers in its sector pass that item "

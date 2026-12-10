@@ -135,48 +135,20 @@ void test_known() {
         assert(map.known(i) == (i == 0 || map.linked(0, i)));
 }
 
-// The map shows the known sectors, with what's there, and those taking an
-// open delivery, however far; revealed (the debug menu), it shows them all.
+// The map shows the known sectors, with what's there (every delivery is
+// taken at home, which is always known); revealed (the debug menu), it
+// shows them all.
 void test_shown() {
     World world;
     const StarMap& map = world.get_map();
-    const Progress& progress = world.get_fleet().get_progress();
-    const auto takes_open = [&](int i) {
-        const std::vector<std::size_t> here = map.deliveries_at(i, progress);
-        return std::any_of(here.begin(), here.end(), [&](std::size_t d) { return progress.open(d); });
-    };
     int hidden = 0;
     for (int i = 0; i < map.size(); ++i) {
-        assert(world.shown(i) == (map.known(i) || takes_open(i)));
+        assert(world.shown(i) == map.known(i));
         hidden += world.shown(i) ? 0 : 1;
     }
-    assert(hidden > 0);
+    assert(hidden > 0 && world.shown(kHomeSector));
     for (const int n : map.at(0).neighbors)
         assert(world.shown(n) && !map.at(n).visited);
-    // A later delivery's sector, out of sight, shows once it opens (its
-    // techs bought, the ones before it made).
-    Progress& p = world.get_fleet().get_progress();
-    const auto far = std::find_if(p.deliveries().begin(), p.deliveries().end(),
-                                  [&](const Delivery& d) { return !world.shown(map.delivery_sector(d)); });
-    assert(far != p.deliveries().end());
-    const auto later = static_cast<std::size_t>(far - p.deliveries().begin());
-    assert(!world.shown(map.delivery_sector(p.delivery(later))));
-    while (!p.open(later)) {
-        // The finite chains' open deliveries made (an endless one never
-        // runs out), else a tech.
-        const std::vector<std::size_t> open = p.open_deliveries();
-        const auto finite = std::find_if(open.begin(), open.end(),
-                                         [&](std::size_t d) { return !chain_endless(p.delivery(d).chain); });
-        if (finite != open.end()) {
-            assert(p.complete(*finite));
-            continue;
-        }
-        std::size_t t = 0;
-        while (!p.for_sale(t))
-            ++t;
-        assert(p.grant(t));
-    }
-    assert(world.shown(map.delivery_sector(p.delivery(later))));
     world.reveal_map();
     for (int i = 0; i < map.size(); ++i)
         assert(world.shown(i));

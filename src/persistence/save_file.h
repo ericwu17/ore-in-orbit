@@ -5,22 +5,21 @@
 //
 //   {
 //     "format": "ore-in-orbit-save",
-//     "version": 12,               (kSaveVersion)
+//     "version": 13,               (kSaveVersion)
 //     "name": "Ship 1",
 //     "saved_at": 1760000000,      (Unix seconds)
 //     "played": 3600,              (ticks: a copy of the World's, for the list)
 //     "world": { "tick": 3600, "rng": 12345,
 //       "star_map": { "sectors": [ { "name": "Home", "x": 0, "y": 0, "neighbors": [1, 2],
 //                                    "reserves": {...}, "threat": 0, "enemy": null,
-//                                    "beaten": false, "visited": true }, ... ],
-//                     "delivery_chains": [2, 5, 1, 4, 7] },
+//                                    "beaten": false, "visited": true }, ... ] },
 //       "fleet": {
 //         "next_ship_id": 2,
-//         "progress": { "delivery_seed": 98765,
-//                       "deliveries": [ { "name": "Circuit wiring order", "chain": 1,
-//                                         "wants": [ { "item": "Circuit", "count": 40 }, ... ],
-//                                         "points": 5, "standing": false, "known": 0, "done": false,
-//                                         "delivered": {...} }, ... ],
+//         "progress": { "deliveries": [ { "act": 0, "requisition": 1, "done": true },
+//                                         { "line": "Fleet yards", "number": 3,
+//                                           "wants": [ { "item": "Steel", "count": 25 }, ... ],
+//                                           "points": 7, "done": false, "delivered": {...} }, ... ],
+//                       "line_goods": { "Munitions": "Glass" },
 //                       "points": 12, "earned": 20, "techs": ["Steelworks"],
 //                       "found_weapons": [...] },
 //         "ships": [ { "id": 1, "name": "Flagship", "sector": 0,
@@ -48,12 +47,11 @@
 // is renamed with that item's display name). A new key whose absence means
 // what older saves meant (none, off) can be optional instead, read with
 // that default.
-constexpr int kSaveVersion = 12;
-// The oldest version read_save() still reads: 11, from before deliveries
-// were made up per game, whose deliveries load from the table every game
-// had then (and are written back as 12). A build from then refuses a 12
-// with a clear message rather than misreading it.
-constexpr int kOldestSaveVersion = 11;
+constexpr int kSaveVersion = 13;
+// The oldest version read_save() still reads: 13, since deliveries became
+// the war effort's (all taken at home, see sim/war.h). Saves from before
+// then aren't read: the save list shows them as made by another version.
+constexpr int kOldestSaveVersion = 13;
 
 // What the save list shows about a save, read without loading the World.
 struct SaveHeader {

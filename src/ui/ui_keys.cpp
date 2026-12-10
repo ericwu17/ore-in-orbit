@@ -45,6 +45,7 @@ constexpr std::array<ActionInfo, kActionCount> kActions = {{
     {"undo", "Undo", ImGuiMod_Ctrl | ImGuiKey_Z},
     {"blueprints", "Blueprint library", ImGuiKey_B},
     {"encyclopedia", "Encyclopedia", ImGuiKey_E},
+    {"war_log", "War log", ImGuiKey_L},
     {"keys_list", "List of keys", ImGuiKey_Slash},
     {"pan", "Pan (hold)", ImGuiKey_Space},
 }};

@@ -181,14 +181,14 @@ void test_cargo() {
     assert(count(events, EventKind::CargoLanded, [&](const Event& e) { return e.ship == to; }) == 1);
 }
 
-// The last item a delivery wants, handed over by a provider in the sector
-// that takes it, completes it: reported once, naming it and where.
+// The last item a delivery wants, handed over by a provider at home,
+// completes it: reported once, naming it and where.
 void test_delivery() {
     World world;
     FleetShip& flagship = world.get_fleet().flagship();
     Progress& progress = world.get_fleet().get_progress();
     const std::size_t first = 0;
-    flagship.sector = world.get_map().delivery_sector(progress.delivery(first));
+    flagship.sector = kHomeSector;
     // All but one of what it wants, in already.
     const std::vector<ItemStack> wanted = progress.delivery(first).wants;
     for (const ItemStack& s : wanted)

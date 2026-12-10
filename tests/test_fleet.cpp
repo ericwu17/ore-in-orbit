@@ -196,9 +196,9 @@ void test_shared_progress() {
     assert(second.inventory().count(ItemKind::IronPlate) == 10);
     assert(progress.delivered(first, ItemKind::IronPlate) == 0);
 
-    // The second ship's provider makes the whole first delivery, in the
-    // sector that takes it.
-    fleet.find(to)->sector = world.get_map().delivery_sector(delivery);
+    // The second ship's provider makes the whole first delivery, at home,
+    // where every delivery is taken.
+    fleet.find(to)->sector = kHomeSector;
     const GridPos at = place_somewhere(second, ItemKind::Provider);
     auto& provider = dynamic_cast<Provider&>(*second.building_anchored_at(at));
     for (const ItemStack& s : delivery.wants)
@@ -599,6 +599,13 @@ void run_fed(World& world, Ship& ship, GridPos p, ItemKind kind, Tick ticks) {
     }
 }
 
+// Moves every ship next door, away from home, where the deliveries are
+// taken (so no provider hands its items over to them).
+void away_from_home(World& world) {
+    for (const std::unique_ptr<FleetShip>& s : world.get_fleet().get_ships())
+        s->sector = world.get_map().at(kHomeSector).neighbors.front();
+}
+
 // A requester takes its item from a provider on another ship in the sector,
 // which passes it straight on, at an express belt's rate, and puts it out
 // to its neighbors.
@@ -607,6 +614,7 @@ void test_link_between_ships() {
     Fleet& fleet = world.get_fleet();
     Ship& from = world.flagship();
     Ship& to = fleet.find(launch_second(world))->ship;
+    away_from_home(world);
     const GridPos provider = place_somewhere(from, ItemKind::Provider);
     const GridPos requester = place_requester_into_hold(to);
 
