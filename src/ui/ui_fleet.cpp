@@ -308,7 +308,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
         f.route_draft_ship = current.id;
         f.route_error.reset();
     }
-    ImGui::SetNextWindowSize(ImVec2(fh * 26.0f, 0.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(fh * 33.0f, 0.0f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     const std::string title = "Freight route: " + current.name + "###route_window";
     if (!ImGui::Begin(title.c_str(), &f.show_route, ImGuiWindowFlags_NoCollapse)) {
