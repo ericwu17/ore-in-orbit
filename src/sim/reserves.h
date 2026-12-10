@@ -28,8 +28,8 @@ using Reserves = std::array<int, kRawResourceCount>;
 // iridium. Home is the fleet's harbor, where every delivery is taken, not
 // its mine: past the first acts, ore comes from the sectors around it (see
 // sector.h), each with its own field.
-constexpr Reserves kHomeReserves = {2500, 600, 500, 1000, 0};
+constexpr Reserves kHomeReserves = {2000, 850, 650, 1000, 0};
 // What a sector other than home holds of an ore it has as its minor one.
 // Its field (its main ore) holds kFieldReserveFactor times as much.
 constexpr Reserves kSectorReserves = {10'500, 1800, 1650, 2550, 1500};
-constexpr int kFieldReserveFactor = 2;
+constexpr int kFieldReserveFactor = 4;

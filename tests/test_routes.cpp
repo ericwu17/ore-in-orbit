@@ -342,6 +342,78 @@ void test_save_round_trip() {
 
 }  // namespace
 
+// The more a ship has built aboard, the longer its jumps take (up to a
+// cap): a lean ship jumps at the map's pace.
+void test_loaded_jump_time() {
+    assert(loaded_travel_ticks(1000, 0) == 1000);
+    assert(loaded_travel_ticks(1000, 100) == 1500);
+    assert(loaded_travel_ticks(1000, 100'000) == static_cast<Tick>(1000 * kMaxJumpTimeFactor));
+
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    Ship& ship = world.flagship();
+    const int next_door = world.get_map().at(0).neighbors.front();
+    const Tick base = world.get_map().travel_ticks(0, next_door);
+    const int built = ship.built_count();
+    assert(world.travel_ticks(id, next_door) == loaded_travel_ticks(base, built));
+    ship.inventory().add(ItemKind::CargoHold);
+    assert(ship.place(ItemKind::CargoHold, kCollectorA) == BuildResult::Ok);
+    assert(ship.built_count() == built + 1);
+    assert(world.travel_ticks(id, next_door) > loaded_travel_ticks(base, built) || base < 200);
+
+    // The jump takes that long.
+    const Tick expected = world.travel_ticks(id, next_door);
+    assert(world.jump(id, next_door) == JumpResult::Ok);
+    const Transit& t = *world.get_fleet().flagship().transit;
+    assert(t.arrives - t.departed == expected);
+}
+
+// A route waiting to fill up with an ore its stop's sector has run out of
+// says it's stuck (once), as does one whose count hasn't moved for a
+// minute; it isn't, while the count moves.
+void test_route_stall() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    Ship& ship = world.flagship();
+    ship.inventory().add(ItemKind::FuelCell, 200);
+    const int next_door = world.get_map().at(0).neighbors.front();
+    ship.inventory().take(ItemKind::IronOre, ship.inventory().count(ItemKind::IronOre));
+    assert(world.set_route(id, {until(0, Depart::Holds, ItemKind::IronOre, 500), wait_at(next_door, 2)}) ==
+           RouteResult::Ok);
+    assert(world.run_route(id, true));
+    run(world, 10 * kTicksPerSecond);
+    assert(!world.route_stall(id));  // home still has iron: just slow
+
+    world.drain_sector(0, 0);
+    (void)world.take_events();
+    run(world, 6 * kTicksPerSecond);
+    assert(world.route_stall(id) == RouteStall::FieldRunOut);
+    run(world, 10 * kTicksPerSecond);
+    const std::vector<Event> events = world.take_events();
+    assert(std::count_if(events.begin(), events.end(), [&](const Event& e) {
+               return e.kind == EventKind::RouteStalled && e.ship == id && e.sector == 0 &&
+                      e.item == ItemKind::IronOre;
+           }) == 1);
+
+    // Ore coming aboard another way: not stuck, until it stops again.
+    ship.inventory().add(ItemKind::IronOre, 10);
+    run(world, 2);
+    assert(!world.route_stall(id));
+
+    // A count that can move but doesn't: stuck after a minute.
+    ship.inventory().take(ItemKind::IronPlate, ship.inventory().count(ItemKind::IronPlate));
+    assert(world.set_route(id, {until(0, Depart::Holds, ItemKind::IronPlate, 50), wait_at(next_door, 2)}) ==
+           RouteResult::Ok);
+    run(world, kRouteStallTicks - kTicksPerSecond);
+    assert(!world.route_stall(id));
+    run(world, 2 * kTicksPerSecond);
+    assert(world.route_stall(id) == RouteStall::NoProgress);
+
+    // Stopped, it isn't stuck.
+    assert(world.run_route(id, false));
+    assert(!world.route_stall(id));
+}
+
 int main() {
     test_field_bonus();
     test_next_hop();
@@ -351,6 +423,8 @@ int main() {
     test_cargo_conditions();
     test_multi_hop();
     test_save_round_trip();
+    test_loaded_jump_time();
+    test_route_stall();
     std::puts("test_routes: all passed");
     return 0;
 }

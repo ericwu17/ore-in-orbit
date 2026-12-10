@@ -21,13 +21,14 @@ enum class EventKind {
     Jumped,             // ship `ship` jumped, setting out for sector `sector`
     Arrived,            // ship `ship` arrived in sector `sector`, at the end of a jump
     ResourceRunOut,     // the last of raw resource `item` in sector `sector` was gathered
+    RouteStalled,       // ship `ship`'s route is stuck at its stop in sector `sector`, waiting on `item`
 };
 
 struct Event {
     EventKind kind = EventKind::DeliveryComplete;
     int ship = 0;        // the player's ship it concerns (an id), 0 for none
     int sector = -1;     // where it happened, -1 for nowhere in particular
-    ItemKind item = ItemKind::IronOre;  // ResourceRunOut: what ran out
+    ItemKind item = ItemKind::IronOre;  // ResourceRunOut: what ran out; RouteStalled: what it waits on
     int delivery = -1;   // DeliveryComplete: which (an index into the fleet's Progress::deliveries())
 };
 

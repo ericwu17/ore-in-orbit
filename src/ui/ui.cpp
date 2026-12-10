@@ -500,6 +500,14 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
                        LowerItemName(e.item);
     if (!run_out.empty())
         SetMessage(run_out + ": find more in another sector", theme::kWarnText);
+    // A freight route stuck at a stop (said after a run-out, which is
+    // often why).
+    for (const Event& e : events)
+        if (e.kind == EventKind::RouteStalled)
+            if (const FleetShip* s = world.get_fleet().find(e.ship))
+                SetMessage(s->name + "'s freight route is stuck at " + world.get_map().at(e.sector).name +
+                               ", waiting on " + LowerItemName(e.item) + ": see its route",
+                           theme::kWarnText);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
     // it again (or, there, the settings); first, though, it puts
     // the copy / paste tool away, or the building picked to place, then

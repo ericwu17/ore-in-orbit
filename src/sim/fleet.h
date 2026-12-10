@@ -100,6 +100,13 @@ struct Route {
     int next = 0;
     // Since when it's been at stop `next` (none: not there yet).
     std::optional<Tick> arrived;
+    // At a Holds or Emptied stop: the count last seen, and since when it
+    // has been that (see World::route_stall). Not saved: a loaded game
+    // starts watching again.
+    int last_count = -1;
+    Tick unchanged_since = 0;
+    // Whether the stall there has been reported (an event), once a stop.
+    bool stall_reported = false;
 };
 
 struct FleetShip {
