@@ -219,8 +219,9 @@ void RefaceDragged(Ship& ship, BuildHistory& history, GridPos p, ItemKind kind, 
 // places the selected item on every cell from the last one the drag was over
 // to this one, a step at a time, so a quick drag leaves no gaps; belts turn
 // to face the way it goes. Belt tunnels go down on the press only: a row of
-// them would pair off cell by cell. A press that builds nothing inspects the
-// building there, or says why.
+// them would pair off cell by cell. A press that fails to build inspects the
+// building there, or says why. (With nothing selected, a press does nothing
+// here: the click inspects on release, in DrawShipGrid, unless it panned.)
 void BuildDrag(Ship& ship, BuildHistory& history, GridPos cell) {
     BuildUiState& build = g_build;
     const bool pressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -260,7 +261,7 @@ void BuildDrag(Ship& ship, BuildHistory& history, GridPos cell) {
         }
         prev = p;
     }
-    if (!pressed || result == BuildResult::Ok)
+    if (!pressed || !build.selected || result == BuildResult::Ok)
         return;
     // Clicking a building (rather than building on it) inspects it.
     if (const Building* b = ship.building_at(cell)) {
@@ -397,6 +398,15 @@ void DrawShipGrid(Ship& ship, int ship_id, ImVec2 avail) {
                 PlayUi(audio::Sound::BuildRemove);
             else if (clicked)
                 SetBuildMessage(r);
+        }
+    }
+    // With nothing selected to build, a left click on a building inspects
+    // it, on the release, so a press that turns into a pan doesn't.
+    if (hover_cell && ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+        LeftDragPans() && !g_camera.left_pans) {
+        if (const Building* b = ship.building_at(*hover_cell)) {
+            g_build.inspected = ship.anchor_of(*hover_cell);
+            g_build.inspected_building = b;
         }
     }
 
