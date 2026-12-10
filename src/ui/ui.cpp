@@ -183,10 +183,10 @@ float Hash01(std::uint32_t i, std::uint32_t salt) {
 }
 
 // Starts the jump transition when the ship shown (`shown`) has just
-// jumped, and closes the star map so the player sees it.
+// come out of a jump, and closes the star map so the player sees it.
 void StartJumpTransition(const std::vector<Event>& events, int shown) {
     for (const Event& e : events) {
-        if (e.kind != EventKind::Jumped || e.ship != shown)
+        if (e.kind != EventKind::Arrived || e.ship != shown)
             continue;
         g_jump = {e.ship, e.sector, ImGui::GetTime()};
         if (g_map.shown)
@@ -257,6 +257,23 @@ void DrawJumpBanner(const World& world, int shown, ImVec2 grid_min, ImVec2 grid_
         subtitle += (i == 0 ? "" : i + 1 == here.size() ? " and " : ", ") + here[i];
     DrawBanner(title.c_str(), subtitle.c_str(), theme::kTeal, theme::kTeal, false, grid_min, grid_size, false,
                offset > 0.0f ? offset + ImGui::GetFrameHeight() * 0.3f : 0.0f);
+}
+
+// While the ship shown is in transit, a banner at the top of the grid:
+// where it's bound and how long till it arrives, `offset` under any other
+// banner there. Returns its height (0 when it's not in transit).
+float DrawTransitBanner(const World& world, const FleetShip& ship, ImVec2 grid_min, ImVec2 grid_size, float offset) {
+    if (!ship.transit)
+        return 0.0f;
+    const Sector& to = world.get_map().at(ship.transit->to);
+    const Tick now = world.get_tick();
+    const Tick left = ship.transit->arrives > now ? ship.transit->arrives - now : 0;
+    const std::string title = "IN TRANSIT: " + to.name;
+    const std::string subtitle =
+        "Arrives in " + std::to_string((left + kTicksPerSecond - 1) / kTicksPerSecond) +
+        " s. Nothing to gather and no trade on the way; the machines run on what's aboard.";
+    return DrawBanner(title.c_str(), subtitle.c_str(), theme::kTeal, theme::kTeal, false, grid_min, grid_size, false,
+                      offset > 0.0f ? offset + ImGui::GetFrameHeight() * 0.3f : 0.0f);
 }
 
 // The last message (SetMessage), for a few seconds after it's set: a toast
@@ -511,6 +528,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_build.selected.reset();
         else if (g_fleet.show_send)
             g_fleet.show_send = false;
+        else if (g_fleet.show_route)
+            g_fleet.show_route = false;
         else if (g_fleet.show_build)
             g_fleet.show_build = false;
         else if (g_fleet.show_shop)
@@ -630,6 +649,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     DrawToast(grid_min, grid_avail);
     // The jump over all of that, then where the ship came out.
     if (!g_map.shown) {
+        delivery_h += DrawTransitBanner(world, shown, grid_min, grid_avail, delivery_h);
         DrawJumpTransition(shown.id, grid_min, grid_avail);
         DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
     }
@@ -639,6 +659,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     if (!paused) {
         DrawBlueprintLibrary(blueprints_dir);
         DrawSendCargoWindow(world, shown);
+        DrawRouteWindow(world, shown);
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
         DrawEncyclopediaWindow(world, shown);

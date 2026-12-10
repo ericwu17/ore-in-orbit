@@ -539,7 +539,7 @@ void Ship::unload(GridPos p, Unloader& unloader) {
             return;
 }
 
-void Ship::tick(Reserves* reserves) {
+void Ship::tick(Reserves* reserves, std::optional<ItemKind> field) {
     refuel_thrusters();
     for (const GridPos p : placed) {
         Building& b = *at(buildings, p);
@@ -549,7 +549,8 @@ void Ship::tick(Reserves* reserves) {
         };
         if (auto* collector = dynamic_cast<Collector*>(&b)) {
             collector->set_standby(standby(collector->get_only_when_requested()));
-            collector->set_boost(bridge->get_progress().research_bonus(Research::Mining));
+            collector->set_boost(bridge->get_progress().research_bonus(Research::Mining) +
+                                (field && collector->get_target() == *field ? kFieldBonus : 0));
         } else if (auto* machine = dynamic_cast<Machine*>(&b)) {
             machine->set_standby(standby(machine->get_only_when_requested()));
             machine->set_boost(bridge->get_progress().research_bonus(Research::Assembly));

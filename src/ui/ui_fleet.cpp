@@ -9,6 +9,57 @@
 
 namespace ui {
 
+std::string WhereLabel(const World& world, const FleetShip& s) {
+    const StarMap& map = world.get_map();
+    if (!s.transit)
+        return map.at(s.sector).name;
+    const Tick now = world.get_tick();
+    const Tick left = s.transit->arrives > now ? s.transit->arrives - now : 0;
+    return "to " + map.at(s.transit->to).name + " (" +
+           std::to_string((left + kTicksPerSecond - 1) / kTicksPerSecond) + " s)";
+}
+
+namespace {
+
+// A route stop's condition, in a few words ("till 500 Iron ore aboard").
+std::string DepartLabel(const RouteStop& stop) {
+    switch (stop.depart) {
+    case Depart::Wait:
+        return "wait " + std::to_string(stop.seconds) + " s";
+    case Depart::Holds:
+        return "till " + std::to_string(stop.count) + " " + (stop.item ? item_name(*stop.item) : "?") + " aboard";
+    case Depart::Emptied:
+        return "till " + (stop.count == 0 ? std::string("no") : "at most " + std::to_string(stop.count)) + " " +
+               (stop.item ? item_name(*stop.item) : "?") + " aboard";
+    }
+    return "";
+}
+
+// How ship `s`'s route stands, in a line.
+std::string RouteStatus(const World& world, const FleetShip& s) {
+    const Route& route = s.route;
+    if (route.stops.empty())
+        return "No route";
+    if (!route.running)
+        return "Route stopped (" + std::to_string(route.stops.size()) + " stops)";
+    const RouteStop& stop = route.stops[static_cast<std::size_t>(
+        std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1))];
+    const std::string name = world.get_map().at(stop.sector).name;
+    if (s.in_transit())
+        return "Route: on the way to " + name;
+    if (s.sector != stop.sector) {
+        const JumpResult can = world.can_jump(s.id, world.get_map().next_hop(s.sector, stop.sector).value_or(-1));
+        return "Route: bound for " + name + (can == JumpResult::NotCharged ? ", charging thrusters" : "");
+    }
+    const std::optional<int> at = world.route_progress(s.id);
+    if (stop.depart == Depart::Wait)
+        return "Route: at " + name + ", leaving in " + std::to_string(at.value_or(stop.seconds)) + " s";
+    return "Route: at " + name + ", " + std::to_string(at.value_or(0)) + " " +
+           (stop.item ? item_name(*stop.item) : "?") + " aboard, " + DepartLabel(stop);
+}
+
+}  // namespace
+
 void DrawFleetStrip(World& world) {
     Fleet& fleet = world.get_fleet();
     FleetUiState& f = g_fleet;
@@ -62,7 +113,8 @@ void DrawFleetStrip(World& world) {
                 f.renaming.reset();
             }
         } else {
-            const std::string label = s->name + (s->provides ? " (S)" : "") + "  \xc2\xb7  " + sector.name;
+            const std::string label = s->name + (s->provides ? " (S)" : "") + (s->route.running ? " (R)" : "") +
+                                      "  \xc2\xb7  " + WhereLabel(world, *s);
             if (theme::SegmentedButton(label.c_str(), s->id == f.current && !g_map.shown))
                 show = s->id;
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -71,9 +123,11 @@ void DrawFleetStrip(World& world) {
                 f.focus_rename = true;
             }
             const ShipLayout* layout = s->ship.get_layout();
-            ImGui::SetItemTooltip("%s, a %s, in %s%s\nDouble-click to rename", s->name.c_str(),
-                                  layout ? layout->name : "ship", sector.name.c_str(),
-                                  s->provides ? "\nSupplier: sends what other ships here request" : "");
+            ImGui::SetItemTooltip("%s, a %s, %s %s%s%s\nDouble-click to rename", s->name.c_str(),
+                                  layout ? layout->name : "ship", s->in_transit() ? "bound for" : "in",
+                                  s->in_transit() ? world.get_map().at(s->transit->to).name.c_str() : sector.name.c_str(),
+                                  s->provides ? "\nSupplier: sends what other ships here request" : "",
+                                  s->route.running ? "\nRunning its freight route" : "");
         }
         ImGui::PopID();
     }
@@ -113,6 +167,14 @@ void DrawFleetSection(World& world, const FleetShip& current) {
         g_fleet.show_send = true;
     ImGui::SetItemTooltip("Send items from this bridge to another ship's, in cargo pods (%d items a pod)",
                           kPodCapacity);
+    if (ImGui::Button(current.route.stops.empty() ? "Freight route...###route" : "Edit freight route...###route",
+                      ImVec2(-1.0f, 0.0f)))
+        g_fleet.show_route = true;
+    ImGui::SetItemTooltip("Stops in sectors this ship runs round on its own, like a train: it waits at each\n"
+                          "until its condition is met, then jumps on to the next");
+    if (!current.route.stops.empty())
+        ImGui::TextColored(current.route.running ? theme::kGood : theme::kTextDim, "%s",
+                           RouteStatus(world, current).c_str());
 
     const Tick now = world.get_tick();
     for (const Transfer& t : fleet.in_flight()) {
@@ -222,6 +284,179 @@ void DrawSendCargoWindow(World& world, FleetShip& current) {
     ImGui::EndDisabled();
     if (result != FleetResult::Ok)
         ImGui::TextColored(theme::kTextDim, "%s", to ? describe(result) : "Pick a ship to send to");
+    ImGui::End();
+}
+
+void DrawRouteWindow(World& world, FleetShip& current) {
+    FleetUiState& f = g_fleet;
+    if (!f.show_route)
+        return;
+    const StarMap& map = world.get_map();
+    const float fh = ImGui::GetFrameHeight();
+    // The draft follows the ship shown, and the ship's route while the
+    // draft makes one.
+    if (f.route_draft_ship != current.id || (!f.route_error && f.route_draft != current.route.stops)) {
+        f.route_draft = current.route.stops;
+        f.route_draft_ship = current.id;
+        f.route_error.reset();
+    }
+    ImGui::SetNextWindowSize(ImVec2(fh * 33.0f, 0.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+    const std::string title = "Freight route: " + current.name + "###route_window";
+    if (!ImGui::Begin(title.c_str(), &f.show_route, ImGuiWindowFlags_NoCollapse)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(theme::kTextDim,
+                       "The ship runs round these stops on its own, jumping as soon as its thrusters are "
+                       "charged (keep fuel cells in its bridge). At each stop it waits until the condition is "
+                       "met: what it carries is counted in its bridge and cargo holds. Load and unload it "
+                       "with requesters, providers and unloaders on board.");
+    ImGui::PopTextWrapPos();
+    ImGui::Separator();
+
+    std::vector<RouteStop>& stops = f.route_draft;
+    bool changed = false;
+    std::optional<std::size_t> remove;
+    std::optional<std::pair<std::size_t, std::size_t>> swap;
+    const auto sector_name = [&](int i) { return map.at(i).name.c_str(); };
+    for (std::size_t i = 0; i < stops.size(); ++i) {
+        RouteStop& stop = stops[i];
+        ImGui::PushID(static_cast<int>(i));
+        const bool next = current.route.running && !f.route_error && static_cast<int>(i) == current.route.next;
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(next ? theme::kAccent : theme::kTextDim, "%s%zu.", next ? ">" : " ", i + 1);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(fh * 7.0f);
+        if (ImGui::BeginCombo("##sector", sector_name(stop.sector))) {
+            for (int k = 0; k < map.size(); ++k) {
+                if (!world.shown(k))
+                    continue;
+                ImGui::PushID(k);
+                if (ImGui::Selectable(sector_name(k), k == stop.sector)) {
+                    stop.sector = k;
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        static constexpr const char* kDepart[] = {"Wait", "Until it holds", "Until it holds at most"};
+        ImGui::SetNextItemWidth(fh * 7.0f);
+        if (ImGui::BeginCombo("##depart", kDepart[static_cast<int>(stop.depart)])) {
+            for (int k = 0; k < 3; ++k)
+                if (ImGui::Selectable(kDepart[k], k == static_cast<int>(stop.depart))) {
+                    stop.depart = static_cast<Depart>(k);
+                    // Something to count: what the sector's field gives.
+                    if (stop.depart != Depart::Wait && !stop.item)
+                        stop.item = map.at(stop.sector).field.value_or(ItemKind::IronOre);
+                    if (stop.depart == Depart::Holds && stop.count == 0)
+                        stop.count = 500;
+                    if (stop.depart == Depart::Emptied)
+                        stop.count = 0;
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (stop.depart == Depart::Wait) {
+            ImGui::SetNextItemWidth(fh * 4.5f);
+            if (ImGui::InputInt("s##seconds", &stop.seconds, 5, 30)) {
+                stop.seconds = std::clamp(stop.seconds, 0, 3600);
+                changed = true;
+            }
+        } else {
+            ImGui::SetNextItemWidth(fh * 4.5f);
+            if (ImGui::InputInt("##count", &stop.count, 50, 500)) {
+                stop.count = std::clamp(stop.count, 0, 1'000'000);
+                changed = true;
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(fh * 5.0f);
+            if (BeginIconCombo("##item", stop.item ? ItemIcon(*stop.item) : Icon{},
+                               stop.item ? item_name(*stop.item) : "Pick an item")) {
+                BeginComboSearch();
+                if (const std::optional<ItemKind> picked = ComboSearchItemOptions(stop.item)) {
+                    stop.item = picked;
+                    changed = true;
+                }
+                EndComboSearch();
+                ImGui::EndCombo();
+            }
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i == 0);
+        if (ImGui::ArrowButton("##up", ImGuiDir_Up))
+            swap = {i - 1, i};
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::BeginDisabled(i + 1 == stops.size());
+        if (ImGui::ArrowButton("##down", ImGuiDir_Down))
+            swap = {i, i + 1};
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (theme::DangerSmallButton("Remove"))
+            remove = i;
+        ImGui::PopID();
+    }
+    if (swap) {
+        std::swap(stops[swap->first], stops[swap->second]);
+        changed = true;
+    }
+    if (remove) {
+        stops.erase(stops.begin() + static_cast<std::ptrdiff_t>(*remove));
+        changed = true;
+    }
+    if (stops.empty())
+        ImGui::TextColored(theme::kTextDim, "No stops yet.");
+    if (static_cast<int>(stops.size()) < kMaxRouteStops) {
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##add_stop", "Add a stop...")) {
+            for (int k = 0; k < map.size(); ++k) {
+                if (!world.shown(k))
+                    continue;
+                ImGui::PushID(k);
+                std::string label = map.at(k).name;
+                if (const std::optional<ItemKind> field = map.at(k).field)
+                    label += std::string("  (") + item_name(*field) + " field)";
+                else if (k == kHomeSector)
+                    label += "  (deliveries)";
+                if (ImGui::Selectable(label.c_str())) {
+                    RouteStop stop;
+                    stop.sector = k;
+                    stops.push_back(stop);
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+    }
+    if (changed) {
+        const RouteResult result = world.set_route(current.id, stops);
+        f.route_error = result == RouteResult::Ok ? std::nullopt : std::optional<RouteResult>(result);
+    }
+
+    ImGui::Separator();
+    if (f.route_error) {
+        ImGui::TextColored(theme::kWarnText, "Not set yet: %s", describe(*f.route_error));
+    } else {
+        ImGui::TextColored(current.route.running ? theme::kGood : theme::kTextDim, "%s",
+                           RouteStatus(world, current).c_str());
+        if (current.route.running) {
+            if (ImGui::Button("Stop the route", ImVec2(-1.0f, 0.0f)))
+                world.run_route(current.id, false);
+        } else {
+            ImGui::BeginDisabled(current.route.stops.size() < 2);
+            if (theme::PrimaryButton("Start the route", ImVec2(-1.0f, 0.0f)))
+                world.run_route(current.id, true);
+            ImGui::EndDisabled();
+            if (current.route.stops.size() < 2)
+                ImGui::TextColored(theme::kTextDim, "A route needs two stops or more");
+        }
+    }
     ImGui::End();
 }
 
@@ -370,29 +605,62 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
     if (const std::size_t made = progress.done_count(); index == kHomeSector && made > 0)
         ImGui::TextColored(theme::kTextDim, "%zu deliver%s made here", made, made == 1 ? "y" : "ies");
     {
+        if (s.field)
+            ImGui::TextColored(theme::kAccent, "Field: %s (gathered %d%% faster here)", item_name(*s.field),
+                               kFieldBonus);
+        else if (index == kHomeSector)
+            ImGui::TextColored(theme::kTextDim, "No field: a starter stock only");
         ImGui::TextColored(theme::kTextDim, "What's left to gather");
-        const Reserves& full = index == 0 ? kHomeReserves : kSectorReserves;
         for (int r = 0; r < kRawResourceCount; ++r) {
             const auto i = static_cast<std::size_t>(r);
             const int left = s.reserves[i];
             if (left == 0) {
                 AmountLine(ItemIcon(kRawResources[r]), "none", theme::kTextDim, false);
             } else {
-                // Low once under a fifth of what a sector starts with.
-                const bool low = left * 5 < full[i];
-                AmountLine(ItemIcon(kRawResources[r]), Thousands(left), low ? theme::kWarnText : theme::kText, false);
+                // Low once under a fifth of what it started with.
+                const int full = index == kHomeSector       ? kHomeReserves[i]
+                                 : s.field == kRawResources[r] ? kFieldReserveFactor * kSectorReserves[i]
+                                                               : kSectorReserves[i];
+                const bool low = left * 5 < full;
+                AmountLine(ItemIcon(kRawResources[r]), Thousands(left), low ? theme::kWarnText : theme::kText, false,
+                           s.field == kRawResources[r] ? " (field)" : "");
             }
         }
     }
     std::string here;
-    for (const std::unique_ptr<FleetShip>& ship : world.get_fleet().get_ships())
-        if (ship->sector == index)
+    std::string bound;
+    for (const std::unique_ptr<FleetShip>& ship : world.get_fleet().get_ships()) {
+        if (!ship->in_transit() && ship->sector == index)
             here += (here.empty() ? "" : ", ") + ship->name;
+        else if (ship->transit && ship->transit->to == index)
+            bound += (bound.empty() ? "" : ", ") + ship->name;
+    }
     if (!here.empty())
         ImGui::Text("Here: %s", here.c_str());
+    if (!bound.empty())
+        ImGui::TextColored(theme::kTextDim, "On the way: %s", bound.c_str());
+
+    // Adding it to the ship shown's route.
+    if (static_cast<int>(current.route.stops.size()) < kMaxRouteStops &&
+        (current.route.stops.empty() || current.route.stops.back().sector != index)) {
+        if (ImGui::Button("Add to this ship's route", ImVec2(-1.0f, 0.0f))) {
+            std::vector<RouteStop> stops = current.route.stops;
+            RouteStop stop;
+            stop.sector = index;
+            stops.push_back(stop);
+            world.set_route(current.id, stops);
+            g_fleet.show_route = true;
+        }
+        ImGui::SetItemTooltip("A stop at %s on %s's freight route (opens the route)", s.name.c_str(),
+                              current.name.c_str());
+    }
 
     // Jumping the ship shown here.
-    if (index != current.sector) {
+    if (current.in_transit()) {
+        ImGui::Separator();
+        ImGui::TextColored(theme::kTextDim, "%s is in transit: %s", current.name.c_str(),
+                           WhereLabel(world, current).c_str());
+    } else if (index != current.sector) {
         ImGui::Separator();
         const std::vector<const Thruster*> thrusters = current.ship.thrusters();
         const auto charged = std::count_if(thrusters.begin(), thrusters.end(),
@@ -403,8 +671,15 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
         ImGui::BeginDisabled(can != JumpResult::Ok);
         // The jump transition (ui.cpp) shows it went: it closes the map and
         // names where the ship came out.
-        if (theme::PrimaryButton("Jump here", ImVec2(-1.0f, 0.0f)))
+        const std::string jump_label =
+            map.linked(current.sector, index)
+                ? "Jump here (" + std::to_string(map.travel_ticks(current.sector, index) / kTicksPerSecond) + " s)"
+                : std::string("Jump here");
+        if (theme::PrimaryButton(jump_label.c_str(), ImVec2(-1.0f, 0.0f))) {
+            // Flown by hand: off its route.
+            world.run_route(current.id, false);
             world.jump(current.id, index);
+        }
         ImGui::EndDisabled();
         if (can != JumpResult::Ok)
             ImGui::TextColored(theme::kWarnText, "%s", describe(can));
@@ -498,7 +773,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         for (const int j : map.at(i).neighbors) {
             if (j < i || !world.shown(i) || !world.shown(j))
                 continue;
-            const bool reach = i == current.sector || j == current.sector;
+            const bool reach = !current.in_transit() && (i == current.sector || j == current.sector);
             draw->AddLine(screen(map.at(i)), screen(map.at(j)),
                           theme::U32(reach ? theme::kAccent : theme::kFrameActive), reach ? 2.5f : 1.5f);
         }
@@ -540,12 +815,49 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     }
 
     // Ships: a marker per ship beside its sector, the one shown in red.
+    // The shown ship's route: a line through its stops, the way it flies.
+    if (current.route.stops.size() >= 2) {
+        const ImU32 color = theme::U32(theme::kTeal, current.route.running ? 0.9f : 0.45f);
+        const std::vector<RouteStop>& stops = current.route.stops;
+        for (std::size_t i = 0; i < stops.size(); ++i) {
+            int at = stops[i].sector;
+            const int to = stops[(i + 1) % stops.size()].sector;
+            for (int guard = 0; at != to && guard < map.size(); ++guard) {
+                const std::optional<int> hop = map.next_hop(at, to);
+                if (!hop)
+                    break;
+                const ImVec2 a = screen(map.at(at)), b = screen(map.at(*hop));
+                const ImVec2 off(4.0f, 4.0f);  // beside the link, not over it
+                draw->AddLine(ImVec2(a.x + off.x, a.y + off.y), ImVec2(b.x + off.x, b.y + off.y), color, 3.0f);
+                at = *hop;
+            }
+        }
+        for (std::size_t i = 0; i < stops.size(); ++i) {
+            const ImVec2 c = screen(map.at(stops[i].sector));
+            const std::string n = std::to_string(i + 1);
+            const ImVec2 ts = ImGui::CalcTextSize(n.c_str());
+            theme::DrawHaloText(draw, ImVec2(c.x - r - ts.x - 4.0f, c.y - r - ts.y * 0.5f), theme::U32(theme::kTeal),
+                                halo, n.c_str());
+        }
+    }
+
     std::vector<int> drawn(static_cast<std::size_t>(map.size()), 0);
     for (const std::unique_ptr<FleetShip>& ship : world.get_fleet().get_ships()) {
-        const ImVec2 c = screen(map.at(ship->sector));
-        int& k = drawn[static_cast<std::size_t>(ship->sector)];
-        const ImVec2 p(c.x + r + 6.0f + static_cast<float>(k) * r * 1.1f, c.y - r);
-        ++k;
+        ImVec2 p;
+        if (ship->transit) {
+            // Along the link, as far as it's come.
+            const Transit& t = *ship->transit;
+            const ImVec2 a = screen(map.at(t.from)), b = screen(map.at(t.to));
+            const float span = static_cast<float>(t.arrives - t.departed);
+            const float u = span > 0.0f ? std::clamp(static_cast<float>(world.get_tick() - t.departed) / span, 0.0f, 1.0f)
+                                        : 1.0f;
+            p = ImVec2(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - r * 0.6f);
+        } else {
+            const ImVec2 c = screen(map.at(ship->sector));
+            int& k = drawn[static_cast<std::size_t>(ship->sector)];
+            p = ImVec2(c.x + r + 6.0f + static_cast<float>(k) * r * 1.1f, c.y - r);
+            ++k;
+        }
         const float h = r * 0.9f;
         draw->AddTriangleFilled(ImVec2(p.x, p.y - h * 0.6f), ImVec2(p.x + h * 0.5f, p.y + h * 0.5f),
                                 ImVec2(p.x - h * 0.5f, p.y + h * 0.5f),
@@ -555,6 +867,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         // The sector's name, and the delivery it asks for now, if any.
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(map.at(*hovered).name.c_str());
+        if (const std::optional<ItemKind> field = map.at(*hovered).field)
+            ImGui::TextColored(theme::kAccent, "%s field", item_name(*field));
         DrawSectorRequest(progress, *hovered);
         ImGui::EndTooltip();
     }
@@ -563,7 +877,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const float pad = ImGui::GetStyle().WindowPadding.x;
     ImGui::SetCursorScreenPos(ImVec2(canvas_min.x + pad, canvas_max.y - ImGui::GetTextLineHeight() - pad));
     ImGui::TextColored(theme::kTextDim,
-                       "Green diamonds: deliveries (hollow: waiting on a tech). Hover or click a sector for details");
+                       "Green diamonds: deliveries (hollow: waiting on a tech). Teal: this ship's route. "
+                       "Click a sector for details");
     if (m.selected)
         DrawSectorPanel(world, current, *m.selected, ImVec2(canvas_min.x + pad, canvas_min.y + pad));
 }

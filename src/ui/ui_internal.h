@@ -247,6 +247,13 @@ struct FleetUiState {
     bool show_send = false;
     int send_to = 0;
     std::vector<ItemStack> cargo;
+    // The Route window, for the ship shown: the stops as edited (set on
+    // the ship whenever they make a route), whose ship they are, and why
+    // they don't make one, if they don't.
+    bool show_route = false;
+    std::vector<RouteStop> route_draft;
+    int route_draft_ship = 0;
+    std::optional<RouteResult> route_error;
     // The Build a new ship window, and the layout picked in it (an index
     // into all_layouts()).
     bool show_build = false;
@@ -579,6 +586,12 @@ void DrawFleetSection(World& world, const FleetShip& current);
 // The Send cargo window: from the ship shown to another in its sector, the
 // items picked (from its bridge inventory) and the pods they take.
 void DrawSendCargoWindow(World& world, FleetShip& current);
+// The Route window: the stops of the ship shown's freight route, to edit,
+// start and stop.
+void DrawRouteWindow(World& world, FleetShip& current);
+// Where ship `s` is, in a few words: its sector, or where it's bound and
+// how long till it gets there.
+std::string WhereLabel(const World& world, const FleetShip& s);
 // The Build a new ship window: every layout, the one picked drawn with what
 // it costs, and building it from the bridge of the ship shown.
 void DrawBuildShipWindow(World& world, FleetShip& current);

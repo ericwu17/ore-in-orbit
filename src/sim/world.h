@@ -1,9 +1,15 @@
 // world.h — World: owns all simulation state and drives it tick by tick.
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
-// Travel: a ship jumps from its sector to a linked one, at once, when every
-// ion thruster its layout has is online and charged with fuel cells; the
-// jump burns all their fuel. Every sector is safe.
+// Travel: a ship jumps from its sector to a linked one when every ion
+// thruster its layout has is online and charged with fuel cells; the jump
+// burns all their fuel, and takes the map's travel time between them
+// (StarMap::travel_ticks), in transit (see fleet.h) until it arrives.
+// Every sector is safe.
+//
+// Freight routes (see fleet.h): every tick, each ship running a route
+// heads for its next stop, jumping as soon as it can, or waits at it until
+// its condition is met (run_routes).
 //
 // Collectors gather from their sector's reserves (see sector.h), and what
 // runs out there is gone for good.
@@ -30,7 +36,23 @@ enum class JumpResult {
     NotLinked,        // not a neighbor of the ship's sector
     NoThrusters,
     NotCharged,       // some thruster isn't full of fuel
+    InTransit,        // already on its way somewhere
 };
+
+// Why a route couldn't be set.
+enum class RouteResult {
+    Ok,
+    NoSuchShip,
+    NoSuchSector,     // a stop in a sector not on the map, or not shown on it
+    TooManyStops,     // more than kMaxRouteStops
+    NoItem,           // a stop counting items, with no item to count
+    SameSectorTwice,  // two stops in a row in one sector
+};
+
+const char* describe(RouteResult result);
+
+// How many of `kind` ship `ship` carries: in its bridge and cargo holds.
+int count_aboard(const Ship& ship, ItemKind kind);
 
 // A short player-facing explanation ("Not every thruster is charged", ...).
 const char* describe(JumpResult result);
@@ -59,6 +81,11 @@ private:
 
     // Reports the ships whose engines just became ready to jump.
     void report_engines();
+    // Ships whose jump is over arrive.
+    void arrive();
+    // Ships running a route head for their next stop, or wait at it (see
+    // the top of this file).
+    void run_routes();
 
 public:
     // A new game on the map kDefaultMapSeed makes.
@@ -96,4 +123,17 @@ public:
     // Moves ship `ship` (an id) to `sector`, burning all its thrusters'
     // fuel; the sector is visited from now on.
     JumpResult jump(int ship, int sector);
+
+    // Gives ship `ship` the route `stops` (its stops shown on the map). A
+    // route running goes on running (if it still has two stops or more),
+    // heading for the stop at the same place in the list. An empty list
+    // clears it.
+    RouteResult set_route(int ship, std::vector<RouteStop> stops);
+    // Starts or stops ship `ship`'s route; starting needs two stops or more.
+    // False if there's no such ship, or starting a route too short.
+    bool run_route(int ship, bool on);
+    // Whether ship `ship` is waiting at its route's stop for its condition,
+    // and if so, how it stands: the count so far (Holds, Emptied) or the
+    // seconds left (Wait).
+    std::optional<int> route_progress(int ship) const;
 };

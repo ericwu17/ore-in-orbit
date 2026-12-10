@@ -267,17 +267,53 @@ full: a part-filled one goes only once it covers everything asked for, or
 after waiting 10 seconds for more. A supplier short of pods says so, and
 sends only what the pods it has can carry.
 
+#### Freight routes
+
+A ship can be given a freight route ("Freight route..." in the Fleet
+section, or "Add to this ship's route" on a sector's map card): up to 8
+stops in sectors on the map, each with a condition for leaving it: wait so
+many seconds, wait until the ship holds at least so many of an item, or
+until it holds at most so many. What it holds is counted in its bridge and
+cargo holds. Started, it runs round them on its own, like a train: it waits
+out each stop, then heads for the next, jump by jump through the sectors
+between (the fewest jumps), each as soon as its thrusters are charged, on
+the fuel cells in its bridge. Its tab shows
+"(R)", the map draws its route in teal with the stops numbered, and the
+Route window and Fleet section say where it's at ("at Tauos Expanse, 120
+Iron ore aboard, till 500 Iron ore aboard"). Jumping it by hand stops it.
+
+The route only moves the ship: what it carries is loaded and unloaded by
+the buildings on board, as for any ship. A miner can be its own hauler
+(collectors belting into its bridge, then unloaders into a provider at
+home), or a hauler can stand by a miner and pull from its providers with
+requesters. More haulers on the same route move more: copy the ship.
+
 ### The star map
 
 Beyond home lies a star map of sectors (M, or the Map button above the grid),
-a new one for each game. Each sector has its own raw resources (any sector
-but home may lack one or two, and a collector aimed at something a sector
-lacks stalls there). Every sector is safe: there are no enemies anywhere.
-Home and the six sectors nearest it (its neighbors, then theirs) have every
-raw resource. Collectors
-gather at the same pace wherever they are. Between them, home's neighbors
-have every raw resource, iridium included. A sector a ship has been to is
-visited; it and its neighbors show on the map, with their resources.
+a new one for each game. Every sector is safe: there are no enemies
+anywhere. A sector a ship has been to is visited; it and its neighbors show
+on the map, with their resources.
+
+#### Ore geography
+
+Home is the fleet's harbor, not its mine: it holds a starter stock (2,500
+iron ore, 600 copper ore, 500 silica, 1,000 carbon, no iridium), enough for
+the first acts and the first jumps, and no more. Every other sector has one
+field: a rich deposit of one raw resource, holding twice a sector's usual
+reserves (21,000 iron ore, 3,600 copper ore, 3,300 silica, 5,100 carbon or
+3,000 iridium ore), which collectors gather 50% faster there. Now and then
+it has a minor ore beside it, at the usual reserves (10,500, 1,800, 1,650,
+2,550 or 1,500). Nothing else: a collector aimed at what a sector lacks
+stalls there. Iron and copper never share a sector, so a circuit takes ore
+from two places. The six sectors nearest home (its neighbors, then theirs) have a field each of iron, copper, silica
+and carbon between them (and a second iron and carbon); iridium fields lie
+further out, two at least on every map. The map card
+and the sector's tooltip name its field.
+
+So a factory has to bring ore together from several places, and the way to
+do that, and to grow it, is freight: ships that run routes between the
+fields and the factory, like trains (see Freight routes, under The fleet).
 
 #### Running out
 
@@ -285,35 +321,31 @@ Every sector's resources run out. Each holds so many of each raw resource
 (the map shows how many are left, in amber once under a fifth), and every
 catch a collector makes there takes one; ships in the same sector share
 them. When one is gone it's gone for good: collectors aimed at it there
-stall (outlined in amber), and the game says so. Home holds 7,000 iron ore,
-1,200 copper ore, 1,100 silica, 1,700 carbon and 1,000 iridium ore. Other
-sectors hold more of what they have: 10,500 iron ore, 1,800 copper ore,
-1,650 silica, 2,550 carbon and 1,500 iridium ore. Home and the safe sectors
-around it have some of every kind, so progress never waits on one missing.
+stall (outlined in amber), and the game says so. When a field runs dry, it's
+the miners that move, not the factory.
 
-Home's amounts come from the sums in raw resources of what it takes to
-reach Escape velocity: the deliveries up to it, a factory of a fair size
-(around 20 asteroid collectors, 8 solar furnaces, 6 fabricators, 3
-refineries, 2 tractor arrays and 400 belts), a 25% margin on the
-deliveries' parts for ones made and never used (none on buildings, which
-are refunded), the fuel for a first jump and more to
-explore with. Played out in a model of a new game that pays for everything
-from home alone (the worst case: the ship gathers nowhere else), a player with a fair-sized factory
-runs home's copper, silica and carbon dry a couple of minutes after Escape
-velocity; one with a sprawling factory right after it; a lean one, gathering
-slowly, has plenty of time. `tools/home_reserves_model.py` is that model, to
-rerun with other amounts.
+(`tools/home_reserves_model.py` modelled home's old amounts, from when home
+had every ore; it hasn't been redone for the starter stock.)
 
-Travel itself costs little: a skiff's jump takes 20 fuel cells, 80 carbon,
-from home's 1,700. Fuel cells take nothing but carbon, so running out of the
-rest at home doesn't keep a fleet from leaving.
+Travel itself costs little: a skiff's jump takes 20 fuel cells, 80 carbon.
+Fuel cells take nothing but carbon.
 
-Ships jump to a linked sector at once, when every ion thruster their layout
-has is charged (10 fuel cells each). Thrusters draw their fuel cells
-straight from the bridge's inventory, every tick, until full (belts can't
-feed them), so fuel stockpiled in the bridge recharges them after each
-jump. The jump burns all their fuel. A new game starts charged, with fuel
-for three more jumps in the bridge: four in all.
+#### Jumps
+
+Ships jump to a linked sector when every ion thruster their layout has is
+charged (10 fuel cells each). Thrusters draw their fuel cells straight from
+the bridge's inventory, every tick, until full (belts can't feed them), so
+fuel stockpiled in the bridge recharges them after each jump. The jump burns
+all their fuel. A new game starts charged, with fuel for three more jumps in
+the bridge: four in all.
+
+A jump takes time: a second for every unit of distance on the map between
+the two sectors, ten seconds at least (most are 15 to 40; the map's Jump
+button says how long). A ship in transit shows where it's bound and how long
+till it gets there, on its tab, on the map (moving along the link) and in a
+banner over its grid. In transit it gathers nothing, trades with no other
+ship and makes no deliveries, but its machines and belts run on what it
+carries.
 
 ### The encyclopedia
 

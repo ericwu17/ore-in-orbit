@@ -774,17 +774,16 @@ void test_provider_delivers() {
     }
 }
 
-// On every map: home's neighbors, and kSafeSectors sectors around home in
-// all, stocked with every raw resource.
+// On every map: home's neighbors each have a field of a common ore (one
+// of the well-stocked sectors), never iridium; every common ore's field is
+// somewhere (see test_sectors for where).
 void test_map_placement() {
     for (std::uint64_t seed = 1; seed <= 40; ++seed) {
         const StarMap map = StarMap::generate(seed);
-        int stocked = 0;
-        for (int i = 1; i < map.size(); ++i)
-            stocked += map.at(i).reserves == kSectorReserves ? 1 : 0;
-        assert(stocked >= kSafeSectors);
         for (const int n : map.at(0).neighbors)
-            assert(map.at(n).reserves == kSectorReserves);
+            assert(map.at(n).field && *map.at(n).field != ItemKind::IridiumOre);
+        for (const ItemKind kind : {ItemKind::IronOre, ItemKind::CopperOre, ItemKind::Silica, ItemKind::Carbon})
+            assert(std::any_of(map.all().begin(), map.all().end(), [&](const Sector& s) { return s.field == kind; }));
     }
 }
 

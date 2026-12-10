@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <deque>
 #include <set>
 #include <string>
 
@@ -28,6 +29,16 @@ const GridPos kCollectorB = layout_to_grid(starter_layout(), {2, 18});
 void run(World& world, Tick ticks) {
     for (Tick t = 0; t < ticks; ++t)
         world.advance_tick();
+}
+
+// Runs until ship `id`'s jump is over; the ticks it took.
+Tick land(World& world, int id) {
+    Tick t = 0;
+    while (world.get_fleet().find(id)->in_transit()) {
+        world.advance_tick();
+        ++t;
+    }
+    return t;
 }
 
 // Charges the thrusters from the bridge, as a tick would.
@@ -67,28 +78,64 @@ void test_generate() {
                 assert(n != i && map.linked(n, i));
                 assert(std::count(s.neighbors.begin(), s.neighbors.end(), n) == 1);
             }
-            int present = 0;
-            for (std::size_t r = 0; r < s.reserves.size(); ++r) {
-                assert(s.reserves[r] == 0 || s.reserves[r] == (i == 0 ? kHomeReserves : kSectorReserves)[r]);
-                present += s.reserves[r] > 0 ? 1 : 0;
+            // Home: its starter stock, no field. Elsewhere: one field,
+            // with kFieldReserveFactor times a sector's reserves, and at
+            // most one minor ore, at a sector's; never iron with copper.
+            if (i == 0) {
+                assert(s.reserves == kHomeReserves && !s.field);
+            } else {
+                assert(s.field && raw_resource_index(*s.field));
+                int minor = 0;
+                for (std::size_t r = 0; r < s.reserves.size(); ++r) {
+                    if (kRawResources[r] == *s.field)
+                        assert(s.reserves[r] == kFieldReserveFactor * kSectorReserves[r]);
+                    else if (s.reserves[r] > 0) {
+                        assert(s.reserves[r] == kSectorReserves[r]);
+                        ++minor;
+                    }
+                }
+                assert(minor <= 1);
+                assert(!(s.left(ItemKind::IronOre) > 0 && s.left(ItemKind::CopperOre) > 0));
             }
-            assert(present >= 2);
             // Only home is visited.
             assert(s.visited == (i == 0));
         }
-        // Home, with some of everything; its neighbors and the other
-        // well-stocked sectors around it, with all of everything.
+        // Home, with a starter stock of the common ores, no iridium.
         const Sector& home = map.at(0);
         assert(home.name == "Home");
-        assert(home.reserves == kHomeReserves);
-        for (const int left : home.reserves)
-            assert(left > 0);
-        for (const int n : home.neighbors)
-            assert(map.at(n).reserves == kSectorReserves);
-        int stocked = 0;
+        assert(home.left(ItemKind::IridiumOre) == 0);
+        for (int r = 0; r < 4; ++r)
+            assert(home.reserves[static_cast<std::size_t>(r)] > 0);
+        // The well-stocked sectors (the kSafeSectors nearest home, by
+        // jumps): fields of iron, copper, silica and carbon among them, no
+        // iridium anywhere in them.
+        std::vector<int> hops(static_cast<std::size_t>(map.size()), -1);
+        hops[0] = 0;
+        for (std::deque<int> queue{0}; !queue.empty(); queue.pop_front())
+            for (const int j : map.at(queue.front()).neighbors)
+                if (hops[static_cast<std::size_t>(j)] < 0) {
+                    hops[static_cast<std::size_t>(j)] = hops[static_cast<std::size_t>(queue.front())] + 1;
+                    queue.push_back(j);
+                }
+        std::vector<int> stocked;
         for (int i = 1; i < map.size(); ++i)
-            stocked += map.at(i).reserves == kSectorReserves ? 1 : 0;
-        assert(stocked >= kSafeSectors);
+            stocked.push_back(i);
+        std::stable_sort(stocked.begin(), stocked.end(), [&](int a, int b) {
+            return hops[static_cast<std::size_t>(a)] < hops[static_cast<std::size_t>(b)];
+        });
+        stocked.resize(static_cast<std::size_t>(kSafeSectors));
+        std::set<ItemKind> stocked_fields;
+        for (const int i : stocked) {
+            stocked_fields.insert(*map.at(i).field);
+            assert(map.at(i).left(ItemKind::IridiumOre) == 0);
+        }
+        for (const ItemKind kind : {ItemKind::IronOre, ItemKind::CopperOre, ItemKind::Silica, ItemKind::Carbon})
+            assert(stocked_fields.count(kind) == 1);
+        // Iridium fields further out: two at least.
+        int iridium = 0;
+        for (const Sector& sector : map.all())
+            iridium += sector.field == ItemKind::IridiumOre ? 1 : 0;
+        assert(iridium >= 2);
         // Elsewhere, there's more of what there is than at home.
         for (std::size_t r = 0; r < kSectorReserves.size(); ++r)
             assert(kSectorReserves[r] > kHomeReserves[r]);
@@ -177,6 +224,7 @@ void test_four_jumps() {
         const FleetShip& s = *world.get_fleet().find(id);
         const int to = world.get_map().at(s.sector).neighbors.front();
         assert(world.jump(id, to) == JumpResult::Ok);
+        land(world, id);
         run(world, 1);
     }
     const FleetShip& s = *world.get_fleet().find(id);
@@ -211,7 +259,14 @@ void test_jump() {
     assert(world.can_jump(id, next_door) == JumpResult::Ok);
 
     assert(world.jump(id, next_door) == JumpResult::Ok);
-    assert(world.get_fleet().flagship().sector == next_door);
+    // On its way: still where it left, not yet there, and no other jump.
+    const FleetShip& flagship = world.get_fleet().flagship();
+    assert(flagship.in_transit() && flagship.sector == 0 && !map.at(next_door).visited);
+    assert(world.can_jump(id, 0) == JumpResult::InTransit);
+    const Tick travel = map.travel_ticks(0, next_door);
+    assert(travel >= kMinTravelTicks);
+    assert(land(world, id) == travel);
+    assert(flagship.sector == next_door && !flagship.in_transit());
     assert(map.at(next_door).visited);
     for (const Thruster* t : ship.thrusters())
         assert(t->get_fuel() == 0);

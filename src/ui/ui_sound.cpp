@@ -56,6 +56,7 @@ std::optional<Cue> CueFor(const Event& e) {
     case EventKind::CargoLanded:       return Cue{Sound::GameCargoLand, 1.0f, Heard::OnShownShip};
     case EventKind::ThrustersCharged:  return Cue{Sound::GameThrustersCharged, 1.0f, Heard::OnShownShip};
     case EventKind::Jumped:            return Cue{Sound::GameJump, 1.0f, Heard::OnShownShip};
+    case EventKind::Arrived:           return std::nullopt;
     case EventKind::ResourceRunOut:    return Cue{Sound::UiError, 0.8f, Heard::Anywhere};
     }
     return std::nullopt;

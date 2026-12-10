@@ -1,0 +1,356 @@
+// test_routes.cpp — headless tests for ore geography and freight: sectors'
+// fields (rich deposits gathered faster), travel taking time (ships in
+// transit gather and trade nothing), the shortest way between sectors,
+// and ships running freight routes on their own; saving and loading all of
+// it.
+#include "persistence/save_file.h"
+#include "sim/building.h"
+#include "sim/fleet.h"
+#include "sim/sector.h"
+#include "sim/ship.h"
+#include "sim/ship_layout.h"
+#include "sim/world.h"
+
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <deque>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+// Room on the starting hull, away from the bridge, for 2x2 buildings.
+const GridPos kCollectorA = layout_to_grid(starter_layout(), {2, 14});
+
+void run(World& world, Tick ticks) {
+    for (Tick t = 0; t < ticks; ++t)
+        world.advance_tick();
+}
+
+// Runs until ship `id`'s jump is over (at most `limit` ticks).
+void land(World& world, int id, Tick limit = 10'000) {
+    for (Tick t = 0; t < limit && world.get_fleet().find(id)->in_transit(); ++t)
+        world.advance_tick();
+    assert(!world.get_fleet().find(id)->in_transit());
+}
+
+RouteStop wait_at(int sector, int seconds) {
+    RouteStop stop;
+    stop.sector = sector;
+    stop.depart = Depart::Wait;
+    stop.seconds = seconds;
+    return stop;
+}
+
+RouteStop until(int sector, Depart depart, ItemKind item, int count) {
+    RouteStop stop;
+    stop.sector = sector;
+    stop.depart = depart;
+    stop.item = item;
+    stop.count = count;
+    return stop;
+}
+
+// Fewest jumps from `from` to every sector.
+std::vector<int> hops_from(const StarMap& map, int from) {
+    std::vector<int> hops(static_cast<std::size_t>(map.size()), -1);
+    hops[static_cast<std::size_t>(from)] = 0;
+    for (std::deque<int> queue{from}; !queue.empty(); queue.pop_front())
+        for (const int j : map.at(queue.front()).neighbors)
+            if (hops[static_cast<std::size_t>(j)] < 0) {
+                hops[static_cast<std::size_t>(j)] = hops[static_cast<std::size_t>(queue.front())] + 1;
+                queue.push_back(j);
+            }
+    return hops;
+}
+
+// A collector aimed at its sector's field gathers kFieldBonus% faster;
+// at anything else there, at the usual pace.
+void test_field_bonus() {
+    World world;
+    FleetShip& flagship = world.get_fleet().flagship();
+    const int next_door = world.get_map().at(0).neighbors.front();
+    const ItemKind field = *world.get_map().at(next_door).field;
+    flagship.sector = next_door;
+    Ship& ship = flagship.ship;
+    ship.inventory().add(ItemKind::AsteroidCollector);
+    assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
+    const auto* collector = dynamic_cast<const Collector*>(ship.building_at(kCollectorA));
+    const double base = static_cast<double>(kTicksPerSecond) / static_cast<double>(collector->get_spec().interval);
+    if (field != ItemKind::IridiumOre) {
+        assert(ship.set_collector_target(kCollectorA, field));
+        run(world, 1);
+        assert(collector->rate_per_second() == base * (100 + kFieldBonus) / 100.0);
+    }
+    // Home has no field: the usual pace.
+    flagship.sector = 0;
+    assert(ship.set_collector_target(kCollectorA, ItemKind::IronOre));
+    run(world, 1);
+    assert(collector->rate_per_second() == base);
+}
+
+// The way between sectors: a neighbor one jump nearer, every time.
+void test_next_hop() {
+    const StarMap map = StarMap::generate(3);
+    assert(!map.next_hop(0, 0));
+    assert(!map.next_hop(0, map.size()));
+    for (int from = 0; from < map.size(); ++from) {
+        const std::vector<int> hops = hops_from(map, from);
+        for (int to = 0; to < map.size(); ++to) {
+            if (to == from)
+                continue;
+            const std::vector<int> back = hops_from(map, to);
+            const std::optional<int> hop = map.next_hop(from, to);
+            assert(hop && map.linked(from, *hop));
+            assert(back[static_cast<std::size_t>(*hop)] == back[static_cast<std::size_t>(from)] - 1);
+            (void)hops;
+        }
+    }
+    // Further apart, longer to get there; never under the least.
+    for (int i = 0; i < map.size(); ++i)
+        for (const int j : map.at(i).neighbors)
+            assert(map.travel_ticks(i, j) >= kMinTravelTicks && map.travel_ticks(i, j) == map.travel_ticks(j, i));
+}
+
+// In transit a ship gathers nothing, trades with no other ship and makes
+// no deliveries; its machines and its own belts still run.
+void test_in_transit() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int id = fleet.flagship().id;
+    Ship& ship = fleet.flagship().ship;
+    ship.inventory().add(ItemKind::ShipStarterPack);
+    ship.inventory().add(starter_layout().cost);
+    int other = 0;
+    assert(fleet.launch(id, starter_layout(), &other) == FleetResult::Ok);
+    ship.inventory().add(ItemKind::AsteroidCollector);
+    ship.inventory().add(ItemKind::CargoPod, 2);
+    assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
+    assert(ship.set_collector_target(kCollectorA, ItemKind::IronOre));
+    const auto* collector = dynamic_cast<const Collector*>(ship.building_at(kCollectorA));
+
+    const int next_door = world.get_map().at(0).neighbors.front();
+    assert(world.jump(id, next_door) == JumpResult::Ok);
+    const int iron = world.get_map().at(0).left(ItemKind::IronOre);
+    const int caught = collector->stored();
+    run(world, collector->get_spec().interval * 3);
+    assert(fleet.flagship().in_transit());
+    assert(collector->stored() == caught && world.get_map().at(0).left(ItemKind::IronOre) == iron);
+    assert(fleet.can_send(id, other, {{ItemKind::IronPlate, 1}}) == FleetResult::InTransit);
+    assert(fleet.can_send(other, id, {{ItemKind::IronPlate, 1}}) == FleetResult::InTransit);
+    assert(fleet.can_launch(id, starter_layout()) == FleetResult::InTransit);
+    // It isn't anywhere, as far as trading goes, and not with itself
+    // under another ship's place.
+    assert(fleet.flagship().place() != fleet.find(other)->place());
+    assert(fleet.flagship().place() != 0 && fleet.flagship().place() != next_door);
+
+    // Told when it set out and when it came out.
+    land(world, id);
+    const std::vector<Event> events = world.take_events();
+    const auto told = [&](EventKind kind) {
+        return std::count_if(events.begin(), events.end(), [&](const Event& e) {
+            return e.kind == kind && e.ship == id && e.sector == next_door;
+        });
+    };
+    assert(told(EventKind::Jumped) == 1 && told(EventKind::Arrived) == 1);
+    // There, it gathers again.
+    run(world, collector->get_spec().interval * 3);
+    assert(collector->stored() > caught || collector->is_exhausted());
+}
+
+// What a route will take, and what it won't.
+void test_set_route() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    const StarMap& map = world.get_map();
+    const int next_door = map.at(0).neighbors.front();
+    int unknown = -1;
+    for (int i = 1; i < map.size() && unknown < 0; ++i)
+        if (!world.shown(i))
+            unknown = i;
+    assert(unknown > 0);
+
+    assert(world.set_route(99, {}) == RouteResult::NoSuchShip);
+    assert(world.set_route(id, {wait_at(0, 5), wait_at(unknown, 5)}) == RouteResult::NoSuchSector);
+    assert(world.set_route(id, {wait_at(0, 5), wait_at(0, 5)}) == RouteResult::SameSectorTwice);
+    RouteStop counting = wait_at(next_door, 0);
+    counting.depart = Depart::Holds;
+    assert(world.set_route(id, {wait_at(0, 5), counting}) == RouteResult::NoItem);
+    std::vector<RouteStop> many;
+    for (int i = 0; i <= kMaxRouteStops; ++i)
+        many.push_back(wait_at(i % 2 == 0 ? 0 : next_door, 5));
+    assert(world.set_route(id, many) == RouteResult::TooManyStops);
+    assert(world.get_fleet().flagship().route.stops.empty());
+
+    // One stop is a route, but not one to run.
+    assert(world.set_route(id, {wait_at(next_door, 5)}) == RouteResult::Ok);
+    assert(!world.run_route(id, true));
+    assert(world.set_route(id, {wait_at(0, 5), wait_at(next_door, 5)}) == RouteResult::Ok);
+    assert(world.run_route(id, true) && world.get_fleet().flagship().route.running);
+    // Changed while running, it goes on running.
+    assert(world.set_route(id, {wait_at(0, 7), wait_at(next_door, 5)}) == RouteResult::Ok);
+    assert(world.get_fleet().flagship().route.running);
+    // Down to one stop, it stops.
+    assert(world.set_route(id, {wait_at(0, 7)}) == RouteResult::Ok);
+    assert(!world.get_fleet().flagship().route.running);
+    assert(world.set_route(id, {}) == RouteResult::Ok);
+    assert(world.get_fleet().flagship().route.stops.empty());
+}
+
+// A ship on a route shuttles between its stops on its own: it waits out
+// each stop, then jumps as soon as its thrusters are charged, on the fuel
+// in its bridge.
+void test_shuttle() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    Ship& ship = world.flagship();
+    ship.inventory().add(ItemKind::FuelCell, 200);
+    const int next_door = world.get_map().at(0).neighbors.front();
+    assert(world.set_route(id, {wait_at(0, 2), wait_at(next_door, 2)}) == RouteResult::Ok);
+    assert(world.run_route(id, true));
+
+    // Waiting at home, its first stop.
+    run(world, kTicksPerSecond);
+    assert(!world.get_fleet().flagship().in_transit());
+    assert(world.route_progress(id) && *world.route_progress(id) >= 1);
+    run(world, kTicksPerSecond + 2);
+    assert(world.get_fleet().flagship().in_transit());
+    assert(world.get_fleet().flagship().transit->to == next_door);
+
+    (void)world.take_events();
+    const Tick round_trip = 2 * world.get_map().travel_ticks(0, next_door) + 4 * kTicksPerSecond;
+    run(world, round_trip * 3);
+    const std::vector<Event> events = world.take_events();
+    const auto arrivals = [&](int sector) {
+        return std::count_if(events.begin(), events.end(), [&](const Event& e) {
+            return e.kind == EventKind::Arrived && e.ship == id && e.sector == sector;
+        });
+    };
+    assert(arrivals(next_door) >= 2 && arrivals(0) >= 2);
+
+    // Stopped, it stays where it is.
+    land(world, id);
+    assert(world.run_route(id, false));
+    const int at = world.get_fleet().flagship().sector;
+    run(world, round_trip);
+    assert(!world.get_fleet().flagship().in_transit() && world.get_fleet().flagship().sector == at);
+}
+
+// A stop counting cargo holds the ship there until it has it (or is rid
+// of it); the bridge and cargo holds both count.
+void test_cargo_conditions() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    Ship& ship = world.flagship();
+    ship.inventory().add(ItemKind::FuelCell, 200);
+    const int next_door = world.get_map().at(0).neighbors.front();
+    ship.inventory().take(ItemKind::IronPlate, ship.inventory().count(ItemKind::IronPlate));
+    assert(world.set_route(id, {until(0, Depart::Holds, ItemKind::IronPlate, 50),
+                                until(next_door, Depart::Emptied, ItemKind::IronPlate, 0)}) == RouteResult::Ok);
+    assert(world.run_route(id, true));
+    run(world, 5 * kTicksPerSecond);
+    assert(!world.get_fleet().flagship().in_transit());
+    assert(world.route_progress(id) == 0);
+
+    ship.inventory().add(ItemKind::IronPlate, 30);
+    ship.inventory().add(ItemKind::CargoHold);
+    assert(ship.place(ItemKind::CargoHold, kCollectorA) == BuildResult::Ok);
+    auto* hold = dynamic_cast<CargoHold*>(ship.building_anchored_at(kCollectorA));
+    for (int i = 0; i < 20; ++i)
+        hold->receive(ItemKind::IronPlate);
+    assert(count_aboard(ship, ItemKind::IronPlate) == 50);
+    run(world, 2);
+    assert(world.get_fleet().flagship().in_transit());
+    land(world, id);
+    assert(world.get_fleet().flagship().sector == next_door);
+
+    // Holding them still, it waits there till they're gone.
+    run(world, 5 * kTicksPerSecond);
+    assert(!world.get_fleet().flagship().in_transit());
+    assert(world.route_progress(id) == 50);
+    ship.inventory().take(ItemKind::IronPlate, 30);
+    for (int i = 0; i < 20; ++i)
+        hold->unload(ItemKind::IronPlate);
+    run(world, 2);
+    assert(world.get_fleet().flagship().in_transit());
+}
+
+// A stop more than a jump away is reached jump by jump, through the
+// sectors between.
+void test_multi_hop() {
+    World world;
+    world.reveal_map();
+    const StarMap& map = world.get_map();
+    const std::vector<int> hops = hops_from(map, 0);
+    int far = -1;
+    for (int i = 1; i < map.size() && far < 0; ++i)
+        if (hops[static_cast<std::size_t>(i)] == 2)
+            far = i;
+    assert(far > 0);
+    const int id = world.get_fleet().flagship().id;
+    world.flagship().inventory().add(ItemKind::FuelCell, 200);
+    assert(world.set_route(id, {wait_at(0, 0), wait_at(far, 60)}) == RouteResult::Ok);
+    assert(world.run_route(id, true));
+    (void)world.take_events();
+    run(world, 4 * kMinTravelTicks * 10);
+    const std::vector<Event> events = world.take_events();
+    std::vector<int> arrived;
+    for (const Event& e : events)
+        if (e.kind == EventKind::Arrived && e.ship == id)
+            arrived.push_back(e.sector);
+    assert(arrived.size() >= 2);
+    assert(map.linked(0, arrived[0]) && map.linked(arrived[0], far) && arrived[1] == far);
+}
+
+// Fields, a ship in transit and a route all come back from a save as they
+// were.
+void test_save_round_trip() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    world.flagship().inventory().add(ItemKind::FuelCell, 200);
+    const int next_door = world.get_map().at(0).neighbors.front();
+    assert(world.set_route(id, {wait_at(0, 1), until(next_door, Depart::Holds, ItemKind::Gear, 40)}) ==
+           RouteResult::Ok);
+    assert(world.run_route(id, true));
+    run(world, kTicksPerSecond + 5);
+    assert(world.get_fleet().flagship().in_transit());
+
+    std::ostringstream out;
+    write_save(out, "Routes", 1'700'000'000, world);
+    std::istringstream in(out.str());
+    std::string error;
+    std::optional<LoadedSave> loaded = read_save(in, error);
+    assert(loaded);
+    const World& back = loaded->world;
+    for (int i = 0; i < world.get_map().size(); ++i)
+        assert(back.get_map().at(i).field == world.get_map().at(i).field);
+    const FleetShip& a = world.get_fleet().flagship();
+    const FleetShip& b = back.get_fleet().flagship();
+    assert(b.transit && b.transit->from == a.transit->from && b.transit->to == a.transit->to &&
+           b.transit->departed == a.transit->departed && b.transit->arrives == a.transit->arrives);
+    assert(b.route.stops == a.route.stops && b.route.running && b.route.next == a.route.next);
+
+    // And it goes on: it arrives when the original would.
+    World& resumed = loaded->world;
+    land(resumed, id);
+    land(world, id);
+    assert(resumed.get_tick() == world.get_tick());
+    assert(resumed.get_fleet().flagship().sector == next_door);
+}
+
+}  // namespace
+
+int main() {
+    test_field_bonus();
+    test_next_hop();
+    test_in_transit();
+    test_set_route();
+    test_shuttle();
+    test_cargo_conditions();
+    test_multi_hop();
+    test_save_round_trip();
+    std::puts("test_routes: all passed");
+    return 0;
+}

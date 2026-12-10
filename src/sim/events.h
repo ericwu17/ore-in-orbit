@@ -18,7 +18,8 @@ enum class EventKind {
     DeliveryComplete,   // delivery `delivery` complete, in sector `sector`
     CargoLanded,        // cargo pods landed at ship `ship`
     ThrustersCharged,   // every engine of ship `ship` charged: it can jump
-    Jumped,             // ship `ship` jumped, to sector `sector`
+    Jumped,             // ship `ship` jumped, setting out for sector `sector`
+    Arrived,            // ship `ship` arrived in sector `sector`, at the end of a jump
     ResourceRunOut,     // the last of raw resource `item` in sector `sector` was gathered
 };
 
