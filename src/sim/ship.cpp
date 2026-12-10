@@ -174,6 +174,11 @@ TunnelPreview Ship::tunnel_preview(GridPos p, Direction facing) const {
     return {tunnel_along(p, facing, facing), false};
 }
 
+int Ship::built_count() const {
+    const int fixed = layout ? 1 + static_cast<int>(layout->engines.size()) : 0;
+    return std::max(0, static_cast<int>(placed.size()) - fixed);
+}
+
 int Ship::hull_count() const {
     int n = 0;
     for (const auto& row : hull)

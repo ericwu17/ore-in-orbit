@@ -152,6 +152,9 @@ public:
     const std::vector<GridPos>& placement_order() const { return placed; }
     // How many cells have hull.
     int hull_count() const;
+    // How many buildings have been placed on it: all of them but its
+    // bridge and engines, which come with its layout.
+    int built_count() const;
     // The smallest box holding all the hull: its top-left cell and size.
     std::pair<GridPos, GridSize> hull_bounds() const;
     // Every ion thruster (engine) on board.

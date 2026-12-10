@@ -4,7 +4,8 @@
 // Travel: a ship jumps from its sector to a linked one when every ion
 // thruster its layout has is charged with fuel cells; the jump
 // burns all their fuel, and takes the map's travel time between them
-// (StarMap::travel_ticks), in transit (see fleet.h) until it arrives.
+// (StarMap::travel_ticks), longer the more it has built aboard
+// (World::travel_ticks), in transit (see fleet.h) until it arrives.
 // Every sector is safe.
 //
 // Freight routes (see fleet.h): every tick, each ship running a route
@@ -37,6 +38,26 @@ enum class JumpResult {
     NoThrusters,
     NotCharged,       // some thruster isn't full of fuel
     InTransit,        // already on its way somewhere
+};
+
+// Each building placed on a ship (not its bridge or engines) makes its
+// jumps this much longer, as a share of the map's travel time: a factory
+// is heavy to move, a lean miner or hauler isn't.
+constexpr double kJumpTimePerBuilding = 0.005;
+// At most this many times the map's travel time.
+constexpr double kMaxJumpTimeFactor = 4.0;
+
+// How long ship `ship`, with `built` buildings placed on it, takes over
+// `base` ticks of map distance.
+Tick loaded_travel_ticks(Tick base, int built);
+
+// A route stop where nothing has changed this long is stalled.
+constexpr Tick kRouteStallTicks = 60 * kTicksPerSecond;
+
+// Why a ship on its route is stuck at a stop.
+enum class RouteStall {
+    FieldRunOut,  // waiting to hold an ore that has run out in this sector
+    NoProgress,   // its count hasn't moved for kRouteStallTicks
 };
 
 // Why a route couldn't be set.
@@ -120,6 +141,9 @@ public:
 
     // Whether jump(ship, sector) would succeed.
     JumpResult can_jump(int ship, int sector) const;
+    // How long ship `ship`'s jump from its sector to `sector` takes: the
+    // map's travel time, longer for each building it has aboard.
+    Tick travel_ticks(int ship, int sector) const;
     // Moves ship `ship` (an id) to `sector`, burning all its thrusters'
     // fuel; the sector is visited from now on.
     JumpResult jump(int ship, int sector);
@@ -136,4 +160,7 @@ public:
     // and if so, how it stands: the count so far (Holds, Emptied) or the
     // seconds left (Wait).
     std::optional<int> route_progress(int ship) const;
+    // Whether ship `ship` is stuck at its route's stop, waiting on a
+    // count (Holds, Emptied) that can't or doesn't move, and why.
+    std::optional<RouteStall> route_stall(int ship) const;
 };

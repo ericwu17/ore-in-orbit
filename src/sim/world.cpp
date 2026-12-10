@@ -122,6 +122,18 @@ JumpResult World::can_jump(int ship, int sector) const {
     return JumpResult::Ok;
 }
 
+Tick loaded_travel_ticks(Tick base, int built) {
+    const double factor = std::min(kMaxJumpTimeFactor, 1.0 + kJumpTimePerBuilding * std::max(0, built));
+    return static_cast<Tick>(static_cast<double>(base) * factor);
+}
+
+Tick World::travel_ticks(int ship, int sector) const {
+    const FleetShip* s = fleet.find(ship);
+    if (!s || sector < 0 || sector >= map.size())
+        return 0;
+    return loaded_travel_ticks(map.travel_ticks(s->sector, sector), s->ship.built_count());
+}
+
 JumpResult World::jump(int ship, int sector) {
     const JumpResult result = can_jump(ship, sector);
     if (result != JumpResult::Ok)
@@ -131,7 +143,7 @@ JumpResult World::jump(int ship, int sector) {
     s.transit = Transit{.from = s.sector,
                         .to = sector,
                         .departed = current_tick,
-                        .arrives = current_tick + map.travel_ticks(s.sector, sector)};
+                        .arrives = current_tick + travel_ticks(ship, sector)};
     events.push({.kind = EventKind::Jumped, .ship = ship, .sector = sector});
     return JumpResult::Ok;
 }
@@ -162,6 +174,14 @@ bool may_leave(const FleetShip& s, const RouteStop& stop, Tick since, Tick now) 
     return true;
 }
 
+// Forgets what was seen at the stop: it's a new one, or a new visit.
+void leave_stop(Route& route) {
+    route.arrived.reset();
+    route.last_count = -1;
+    route.unchanged_since = 0;
+    route.stall_reported = false;
+}
+
 }  // namespace
 
 void World::run_routes() {
@@ -174,13 +194,28 @@ void World::run_routes() {
         if (s->sector == stop.sector) {
             if (!route.arrived)
                 route.arrived = current_tick;
-            if (!may_leave(*s, stop, *route.arrived, current_tick))
+            if (!may_leave(*s, stop, *route.arrived, current_tick)) {
+                // Watching a count that should move, to tell when it's stuck.
+                if (stop.depart != Depart::Wait && stop.item) {
+                    const int n = count_aboard(s->ship, *stop.item);
+                    if (n != route.last_count) {
+                        route.last_count = n;
+                        route.unchanged_since = current_tick;
+                        route.stall_reported = false;
+                    }
+                    if (!route.stall_reported && route_stall(s->id)) {
+                        route.stall_reported = true;
+                        events.push({.kind = EventKind::RouteStalled, .ship = s->id, .sector = stop.sector,
+                                     .item = *stop.item});
+                    }
+                }
                 continue;
+            }
             route.next = (route.next + 1) % static_cast<int>(route.stops.size());
-            route.arrived.reset();
+            leave_stop(route);
             continue;  // off next tick
         }
-        route.arrived.reset();
+        leave_stop(route);
         if (const std::optional<int> hop = map.next_hop(s->sector, stop.sector);
             hop && can_jump(s->id, *hop) == JumpResult::Ok)
             jump(s->id, *hop);
@@ -217,7 +252,11 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
     route.running = route.running && route.stops.size() >= 2;
     route.next = route.stops.empty() ? 0 : std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1);
     if (!was || route.stops.empty() || route.stops[static_cast<std::size_t>(route.next)].sector != was->sector)
-        route.arrived.reset();
+        leave_stop(route);
+    else {
+        route.last_count = -1;  // the condition may have changed: watch it afresh
+        route.stall_reported = false;
+    }
     return RouteResult::Ok;
 }
 
@@ -226,7 +265,7 @@ bool World::run_route(int ship, bool on) {
     if (!s || (on && s->route.stops.size() < 2))
         return false;
     s->route.running = on;
-    s->route.arrived.reset();
+    leave_stop(s->route);
     return true;
 }
 
@@ -242,4 +281,25 @@ std::optional<int> World::route_progress(int ship) const {
         return waited >= wait ? 0 : static_cast<int>((wait - waited + kTicksPerSecond - 1) / kTicksPerSecond);
     }
     return stop.item ? count_aboard(s->ship, *stop.item) : 0;
+}
+
+std::optional<RouteStall> World::route_stall(int ship) const {
+    const FleetShip* s = fleet.find(ship);
+    if (!s || !s->route.running || !s->route.arrived || s->route.stops.empty() || s->in_transit())
+        return std::nullopt;
+    const RouteStop& stop = s->route.stops[static_cast<std::size_t>(
+        std::clamp(s->route.next, 0, static_cast<int>(s->route.stops.size()) - 1))];
+    if (stop.depart == Depart::Wait || !stop.item || s->sector != stop.sector || s->route.last_count < 0)
+        return std::nullopt;
+    const Tick still = current_tick - s->route.unchanged_since;
+    // Waiting to fill up with an ore this sector has none left of: nothing
+    // more will come (once what the collectors hold has come aboard).
+    if (stop.depart == Depart::Holds) {
+        const std::optional<int> r = raw_resource_index(*stop.item);
+        if (r && map.at(stop.sector).reserves[static_cast<std::size_t>(*r)] <= 0 && still >= 5 * kTicksPerSecond)
+            return RouteStall::FieldRunOut;
+    }
+    if (still >= kRouteStallTicks)
+        return RouteStall::NoProgress;
+    return std::nullopt;
 }

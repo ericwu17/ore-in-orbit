@@ -81,7 +81,7 @@ std::vector<Recipe> make_recipes() {
         // Travel and deliveries, from the start: fuel cells, pressed from
         // carbon in a fabricator, and the provider, which hands goods over
         // to the deliveries at home (see deliveries.h).
-        R(Assemble, 2).in(Carbon, 4).out(FuelCell),
+        R(Assemble, 2).in(Carbon, 2).out(FuelCell),
         R(Assemble, 3).in(IronPlate, 10).in(Gear, 6).in(Circuit, 6).in(TransportBelt, 4).out(Provider).hand(),
 
         // Logistics (Sorting, Unloading).

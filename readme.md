@@ -283,6 +283,14 @@ the fuel cells in its bridge. Its tab shows
 Route window and Fleet section say where it's at ("at Tauos Expanse, 120
 Iron ore aboard, till 500 Iron ore aboard"). Jumping it by hand stops it.
 
+A route can get stuck at a stop waiting on a count that won't move: a ship
+waiting to fill up with an ore its stop's sector has run out of, or one
+whose count hasn't changed for a minute (nothing aboard to take its cargo
+off, say). Then its status turns amber and says why ("Route stuck at Tauos
+Expanse: it has run out of iron ore..."), and the game says so once, over
+the grid, with a sound. It goes on waiting: move the stop, or change its
+count.
+
 The route only moves the ship: what it carries is loaded and unloaded by
 the buildings on board, as for any ship. A miner can be its own hauler
 (collectors belting into its bridge, then unloaders into a provider at
@@ -299,11 +307,11 @@ on the map, with their resources.
 #### Ore geography
 
 Home is the fleet's harbor, not its mine: it holds a starter stock (2,500
-iron ore, 600 copper ore, 500 silica, 1,000 carbon, no iridium), enough for
+iron ore, 850 copper ore, 650 silica, 1,000 carbon, no iridium), enough for
 the first acts and the first jumps, and no more. Every other sector has one
-field: a rich deposit of one raw resource, holding twice a sector's usual
-reserves (21,000 iron ore, 3,600 copper ore, 3,300 silica, 5,100 carbon or
-3,000 iridium ore), which collectors gather 50% faster there. Now and then
+field: a rich deposit of one raw resource, holding four times a sector's
+usual reserves (42,000 iron ore, 7,200 copper ore, 6,600 silica, 10,200
+carbon or 6,000 iridium ore), which collectors gather 50% faster there. Now and then
 it has a minor ore beside it, at the usual reserves (10,500, 1,800, 1,650,
 2,550 or 1,500). Nothing else: a collector aimed at what a sector lacks
 stalls there. Iron and copper never share a sector, so a circuit takes ore
@@ -330,8 +338,8 @@ had every ore; it hasn't been redone for the starter stock.)
 
 #### Jumps
 
-Travel itself costs little: a skiff's jump takes 20 fuel cells, 80 carbon.
-Fuel cells take nothing but carbon.
+Travel itself costs little: a skiff's jump takes 20 fuel cells, 40 carbon.
+Fuel cells take nothing but carbon (2 each).
 
 Ships jump to a linked sector when every ion thruster their layout has is
 charged (10 fuel cells each). Thrusters draw their fuel cells straight from
@@ -341,8 +349,11 @@ all their fuel. A new game starts charged, with fuel for three more jumps in
 the bridge: four in all.
 
 A jump takes time: a second for every unit of distance on the map between
-the two sectors, ten seconds at least (most are 15 to 40; the map's Jump
-button says how long). A ship in transit shows where it's bound and how long
+the two sectors, ten seconds at least (most are 15 to 50), and longer the
+more is built on the ship: half a percent more for every building on it
+besides its bridge and engines, up to four times as long. A lean miner or
+hauler jumps at the map's pace; a factory of 200 buildings takes twice as
+long. The map's Jump button says how long. A ship in transit shows where it's bound and how long
 till it gets there, on its tab, on the map (moving along the link) and in a
 banner over its grid. In transit it gathers nothing, trades with no other
 ship and makes no deliveries, but its machines and belts run on what it

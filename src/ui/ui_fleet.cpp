@@ -52,10 +52,26 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
         return "Route: bound for " + name + (can == JumpResult::NotCharged ? ", charging thrusters" : "");
     }
     const std::optional<int> at = world.route_progress(s.id);
+    const std::string what = stop.item ? LowerItemName(*stop.item) : "?";
+    if (const std::optional<RouteStall> stall = world.route_stall(s.id)) {
+        if (*stall == RouteStall::FieldRunOut)
+            return "Route stuck at " + name + ": it has run out of " + what +
+                   ", so the ship can't fill up. Move the stop, or lower its count";
+        return "Route stuck at " + name + ": no change in " + what + " aboard for " +
+               std::to_string(kRouteStallTicks / kTicksPerSecond) + " s or more" +
+               (stop.depart == Depart::Emptied ? ". Is anything here taking it off?" : "");
+    }
     if (stop.depart == Depart::Wait)
         return "Route: at " + name + ", leaving in " + std::to_string(at.value_or(stop.seconds)) + " s";
     return "Route: at " + name + ", " + std::to_string(at.value_or(0)) + " " +
            (stop.item ? item_name(*stop.item) : "?") + " aboard, " + DepartLabel(stop);
+}
+
+// The color to show it in: amber if it's stuck.
+ImVec4 RouteStatusColor(const World& world, const FleetShip& s) {
+    if (!s.route.running)
+        return theme::kTextDim;
+    return world.route_stall(s.id) ? theme::kWarnText : theme::kGood;
 }
 
 }  // namespace
@@ -173,8 +189,7 @@ void DrawFleetSection(World& world, const FleetShip& current) {
     ImGui::SetItemTooltip("Stops in sectors this ship runs round on its own, like a train: it waits at each\n"
                           "until its condition is met, then jumps on to the next");
     if (!current.route.stops.empty())
-        ImGui::TextColored(current.route.running ? theme::kGood : theme::kTextDim, "%s",
-                           RouteStatus(world, current).c_str());
+        ImGui::TextColored(RouteStatusColor(world, current), "%s", RouteStatus(world, current).c_str());
 
     const Tick now = world.get_tick();
     for (const Transfer& t : fleet.in_flight()) {
@@ -443,8 +458,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
     if (f.route_error) {
         ImGui::TextColored(theme::kWarnText, "Not set yet: %s", describe(*f.route_error));
     } else {
-        ImGui::TextColored(current.route.running ? theme::kGood : theme::kTextDim, "%s",
-                           RouteStatus(world, current).c_str());
+        ImGui::TextColored(RouteStatusColor(world, current), "%s", RouteStatus(world, current).c_str());
         if (current.route.running) {
             if (ImGui::Button("Stop the route", ImVec2(-1.0f, 0.0f)))
                 world.run_route(current.id, false);
@@ -673,7 +687,7 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
         // is over it closes the map and names where the ship came out.
         const std::string jump_label =
             map.linked(current.sector, index)
-                ? "Jump here (" + std::to_string(map.travel_ticks(current.sector, index) / kTicksPerSecond) + " s)"
+                ? "Jump here (" + std::to_string(world.travel_ticks(current.id, index) / kTicksPerSecond) + " s)"
                 : std::string("Jump here");
         if (theme::PrimaryButton(jump_label.c_str(), ImVec2(-1.0f, 0.0f))) {
             // Flown by hand: off its route.
@@ -683,6 +697,13 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
         ImGui::EndDisabled();
         if (can != JumpResult::Ok)
             ImGui::TextColored(theme::kWarnText, "%s", describe(can));
+        if (const int built = current.ship.built_count(); built > 0 && map.linked(current.sector, index)) {
+            const Tick base = map.travel_ticks(current.sector, index);
+            const Tick loaded = world.travel_ticks(current.id, index);
+            ImGui::TextColored(theme::kTextDim, "%d s at the map's pace, +%d s for the %d buildings aboard",
+                               static_cast<int>(base / kTicksPerSecond),
+                               static_cast<int>((loaded - base) / kTicksPerSecond), built);
+        }
     }
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
