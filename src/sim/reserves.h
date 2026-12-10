@@ -23,9 +23,8 @@ std::optional<int> raw_resource_index(ItemKind kind);
 // kRawResources index. 0: run out (or never there).
 using Reserves = std::array<int, kRawResourceCount>;
 
-// What home starts with: enough of each to reach the "Escape velocity"
-// delivery (weapons) with a factory of a fair size, a jump and a first
-// fight's ammunition, and a margin over (see the readme's
+// What home starts with: enough of each for a factory of a fair size, the
+// first deliveries and a jump, and a margin over (see the readme's
 // "Running out" section for the sums); and some of everything, iridium
 // included, so no recipe is out of reach at home.
 constexpr Reserves kHomeReserves = {7000, 1200, 1100, 1700, 1000};

@@ -56,7 +56,6 @@ STORAGE = (112, 98, 72)          # kTileStorage
 COLLECTOR = (150, 92, 58)        # kTileCollector: oxidized copper
 MACHINE = (70, 92, 116)          # kTileMachine
 SYSTEM = (150, 62, 48)           # kTileSystem
-TURRET = (48, 52, 58)            # kTileTurret
 BRIDGE_COLOR = (201, 133, 22)    # kTileBridge
 
 ITEM_IRON = (150, 160, 174)
@@ -69,7 +68,7 @@ ITEM_COMPONENT = STEEL_HOVER
 
 # Buildings: id -> (width, height in cells, look, color, label).
 # Looks: hull, belt, tunnel, tunnel_entrance, sorter, reverse_sorter, junction, router, unloader,
-# tile, turret, bridge.
+# tile, bridge.
 BUILDINGS = {
     "TransportBelt":     (1, 1, "belt", BELT, ""),
     "ExpressBelt":       (1, 1, "belt", EXPRESS_BELT, ""),
@@ -90,13 +89,6 @@ BUILDINGS = {
     "FabricatorMk2":     (3, 3, "tile", MACHINE, "F2"),
     "FabricatorMk3":     (3, 3, "tile", MACHINE, "F3"),
     "IonThruster":       (2, 3, "tile", SYSTEM, "IT"),
-    "ShieldProjector":   (2, 2, "tile", SYSTEM, "SH"),
-    "BurstLaser":        (2, 2, "turret", TURRET, "BL"),
-    "HeavyLaser":        (2, 2, "turret", TURRET, "HL"),
-    "MissileLauncher":   (2, 2, "turret", TURRET, "MS"),
-    "IonBlaster":        (2, 2, "turret", TURRET, "ION"),
-    "FlakCannon":        (3, 3, "turret", TURRET, "FK"),
-    "BeamEmitter":       (3, 3, "turret", TURRET, "BM"),
 }
 BRIDGE = (6, 6, "bridge", BRIDGE_COLOR, "BRIDGE")
 HULL_TILE = (1, 1, "hull", HULL, "")
@@ -124,11 +116,6 @@ ITEMS = {
     "Processor":         ("plate", ITEM_COMPONENT, "CPU"),
     "ShipStarterPack":   ("plate", ACCENT, "SHIP"),
     "CargoPod":          ("plate", STORAGE, "Pod"),
-    "FocusCrystal":      ("plate", ITEM_SILICA, "Fc"),
-    "Missile":           ("plate", BAD, "Ms"),
-    "IonCell":           ("plate", ITEM_COPPER, "Ion"),
-    "FlakShell":         ("plate", ITEM_IRON, "Fk"),
-    "IridiumLens":       ("plate", ITEM_EXOTIC, "Ln"),
 }
 
 
@@ -275,7 +262,7 @@ def building_image(w, h, look, color, label):
         hazard(img, (box[0] + edge, box[3] - s * 0.2, box[2] - edge, box[3] - edge), ACCENT, s * 0.08)
         d = ImageDraw.Draw(img)
         arrow_up(d, W / 2, H / 2 - s * 0.08, s * 0.24, GLYPH)
-    else:  # tile, turret, bridge: a machine housing
+    else:  # tile, bridge: a machine housing
         bevel(d, box, color, edge)
         # A recessed panel inside, where the label goes.
         panel = s * 0.22 if min(w, h) > 1 else s * 0.16
@@ -288,12 +275,7 @@ def building_image(w, h, look, color, label):
             hazard(img, (box[0] + edge, box[1] + edge, box[2] - edge, box[1] + band), ACCENT, s * 0.18)
             hazard(img, (box[0] + edge, box[3] - band, box[2] - edge, box[3] - edge), ACCENT, s * 0.18)
             d = ImageDraw.Draw(img)
-        if look == "turret":
-            # A barrel ring round the label.
-            r = min(inner[2] - inner[0], inner[3] - inner[1]) * 0.42
-            cx, cy = (inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=ACCENT, width=edge)
-        centered_text(d, inner, label, ACCENT if look == "turret" else GLYPH, int(s * 0.55))
+        centered_text(d, inner, label, GLYPH, int(s * 0.55))
     return finish(img)
 
 
@@ -396,7 +378,7 @@ def belt_shape_image(color, inputs):
 def placeable_icon(item_id):
     """A placeable's item icon: its building, shrunk to fit a square."""
     w, h, look, color, label = BUILDINGS[item_id]
-    if look in ("tile", "turret"):
+    if look == "tile":
         # Shrunk, a big building's label is unreadable: one tile instead.
         return building_image(1, 1, look, color, label)
     built = building_image(w, h, look, color, label)

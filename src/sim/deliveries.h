@@ -28,13 +28,7 @@
 // Points buy techs, at the shop (no sector to visit): each tech has a price
 // and comes after others (a wide tree: several to choose from at each
 // step), and unlocks the recipes making the items it lists, or a ship
-// layout. A recipe no tech lists is unlocked from the start, unless it makes
-// the ammunition of a weapon the fleet has yet to find.
-//
-// Weapons have no recipes at all: they are found, salvaged from beaten enemy
-// ships (see combat.h), and a new game starts with a burst laser. Finding a
-// weapon unlocks its ammunition's recipe (the burst laser's focus crystals
-// come with a tech instead).
+// layout. A recipe no tech lists is unlocked from the start.
 #pragma once
 
 #include "sim/game_types.h"
@@ -122,7 +116,6 @@ int quota_target_points(long long earned);
 enum class Research {
     Mining,    // collectors and tractor arrays gather faster
     Assembly,  // machines (furnaces, fabricators, refineries) craft faster
-    Gunnery,   // the fleet's weapons do more damage
     Count,     // not a line: the number of them
 };
 constexpr int kResearchCount = static_cast<int>(Research::Count);
@@ -156,13 +149,9 @@ int tech_tier(std::size_t t);
 // if it is unlocked from the start.
 std::optional<std::size_t> tech_unlocking(ItemKind kind);
 
-// The weapon whose finding unlocks the recipe making `kind` (the
-// ammunition only it fires), or nullopt.
-std::optional<ItemKind> weapon_unlocking(ItemKind kind);
-
 // How far the player is: the deliveries posted so far and how far along
-// each is, the points to spend and earned all game, the techs bought and
-// research levels, and the weapons found.
+// each is, the points to spend and earned all game, and the techs bought and
+// research levels.
 class Progress {
 private:
     // Saving and loading (persistence/save_file.cpp) reads and restores
@@ -181,8 +170,6 @@ private:
     long long earned_ = 0;    // every point deliveries ever paid out
     std::vector<bool> bought_;  // per tech
     std::array<int, kResearchCount> research_{};  // the level of each line
-    // The kinds of weapon the fleet has found, in the order it did.
-    std::vector<ItemKind> found;
 
     // What the map has left of each raw resource (StarMap::total_left), as
     // last told: quotas are made up to fit it. Unknown (a Progress on its
@@ -316,17 +303,8 @@ public:
     // Sets its level, without paying (saves, tests, the debug menu).
     void set_research_level(Research r, int level);
 
-    // --- Weapons ---
-    // Whether the fleet has found a weapon of kind `weapon`.
-    bool has_found(ItemKind weapon) const;
-    const std::vector<ItemKind>& found_weapons() const { return found; }
-    // Finds a weapon of kind `weapon`, unlocking its ammunition; false if
-    // it's no weapon, or one already found.
-    bool add_found(ItemKind weapon);
-
     // Whether the recipe making `kind` (and so the recipe itself, by its
-    // main output) has been unlocked; for a weapon, which has none, whether
-    // it has been found.
+    // main output) has been unlocked.
     bool unlocked(ItemKind kind) const;
     bool unlocked(const Recipe& recipe) const { return unlocked(recipe.outputs.front().kind); }
 };

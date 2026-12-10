@@ -21,7 +21,7 @@ void Shutdown();
 
 // Starts effect `sound` at `gain` (1: as made; the effects volume applies on
 // top). The same sound started again within kRetriggerMs is dropped, so a
-// burst of events (a flak volley's pellets, a belt dragged across the grid)
+// burst of events (a belt dragged across the grid)
 // sounds once rather than as a roar; with kMaxVoices effects playing, the
 // oldest gives way.
 void Play(Sound sound, float gain = 1.0f);

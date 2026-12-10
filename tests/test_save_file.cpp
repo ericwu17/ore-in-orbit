@@ -4,7 +4,6 @@
 // files are refused with a reason (never an assert).
 #include "persistence/save_file.h"
 #include "sim/building.h"
-#include "sim/combat.h"
 #include "sim/fleet.h"
 #include "sim/recipes.h"
 #include "sim/ship.h"
@@ -29,14 +28,12 @@ namespace {
 // of it, on the starting hull, with room for a 10x13 patch.
 constexpr int c = kShipGridSize / 2;
 const int x0 = layout_to_grid(starter_layout(), starter_layout().bridge).x + kBridgeSize + 3;
-// The starting ship's first weapon port.
-const GridPos kGun = layout_to_grid(starter_layout(), starter_layout().weapon_ports[0]);
 // The starting ship's first engine.
 const GridPos kEngine = layout_to_grid(starter_layout(), starter_layout().engines.front());
 
-// The quota lines: the yards, and munitions.
+// The quota lines: the yards, and stores.
 constexpr int kYards = 0;
-constexpr int kMunitions = 1;
+constexpr int kStores = 1;
 
 // The index of `progress`'s delivery named `name` (which must be one).
 std::size_t named(const Progress& progress, std::string_view name) {
@@ -76,10 +73,8 @@ const Recipe& recipe_named(const char* name) {
 // cargo hold, a filter sorter with items queued on the belt into it, two machines
 // mid-craft, a west-facing express belt, a junction and a router holding
 // items, and the bridge hand-crafting, part way through a delivery; an
-// engine (ion thruster) part charged, a burst laser with fuel and
-// ammunition and a damaged cargo hold, in a fight with a Raider, targeting
-// its bridge, with a weapon found; and a second ship, with cargo on its
-// way to it.
+// engine (ion thruster) part charged; and a second ship, with cargo on
+// its way to it.
 World busy_world() {
     World world;
     world.flagship().inventory().add({{ItemKind::TransportBelt, 10},
@@ -88,11 +83,10 @@ World busy_world() {
                                       {ItemKind::Junction, 1},
                                       {ItemKind::Router, 1},
                                       {ItemKind::CargoHold, 1},
-                                      {ItemKind::BurstLaser, 1},
                                       {ItemKind::Refinery, 1}});
     // Two techs granted (the refinery's recipes need them) and one bought,
     // the first act's first requisition made and some way into the second,
-    // two of the yards' quotas made (so a third posted), the munitions
+    // two of the yards' quotas made (so a third posted), the stores
     // quotas' goods picked, and points to spend.
     Progress& progress = world.flagship().get_bridge().get_progress();
     assert(progress.grant(tech_index("Steelworks")) && progress.grant(tech_index("Refining")));
@@ -102,8 +96,8 @@ World busy_world() {
     assert(!progress.deliver(act[1], progress.delivery(act[1]).wants.front().kind, 3));
     for (int i = 0; i < 2; ++i)
         assert(progress.complete(*progress.quota_current(kYards)));
-    assert(progress.choose_goods(kMunitions, ItemKind::Glass));
-    assert(progress.buy(tech_index("Optics")));  // spent: less to spend than earned
+    assert(progress.choose_goods(kStores, ItemKind::Glass));
+    assert(progress.buy(tech_index("Structures")));  // spent: less to spend than earned
     Ship& ship = world.flagship();
 
     assert(ship.place(ItemKind::AsteroidCollector, {x0, c - 6}) == BuildResult::Ok);
@@ -116,11 +110,6 @@ World busy_world() {
     ship.burn_thrusters();
     ship.inventory().take(ItemKind::FuelCell, ship.inventory().count(ItemKind::FuelCell));
     ship.inventory().add(ItemKind::FuelCell, 3);
-    assert(ship.place(ItemKind::BurstLaser, kGun) == BuildResult::Ok);
-    for (int i = 0; i < 3; ++i) {
-        assert(ship.insert_item(kGun, {kGun.x, kGun.y - 1}, ItemKind::FocusCrystal));
-        assert(ship.insert_item(kGun, {kGun.x, kGun.y - 1}, ItemKind::FuelCell));
-    }
 
     assert(ship.place(ItemKind::TransportBelt, {x0 + 2, c - 2}, Direction::East) == BuildResult::Ok);
     assert(ship.place(ItemKind::FilterSorter, {x0 + 3, c - 2}) == BuildResult::Ok);
@@ -165,14 +154,6 @@ World busy_world() {
     assert(fleet.rename(launched, "Tender"));
     assert(fleet.send(fleet.flagship().id, launched, {{ItemKind::TransportBelt, 5}}, world.get_tick()) ==
            FleetResult::Ok);
-    // A fight under way, the laser aimed at the enemy's bridge, and a
-    // building already hurt.
-    assert(progress.add_found(ItemKind::MissileLauncher));
-    assert(world.spawn_enemy(fleet.flagship().id, EnemyClass::Raider));
-    run(world, 1);
-    const Ship& enemy = world.engagement_in(0)->ship;
-    assert(world.set_target(fleet.flagship().id, layout_to_grid(*enemy.get_layout(), enemy.get_layout()->bridge)));
-    assert(!ship.building_anchored_at({x0 + 5, c - 6})->take_damage(30));
     run(world, 10);
     return world;
 }
@@ -234,17 +215,6 @@ void test_round_trip() {
     assert(router && router->get_held() == ItemKind::Gear && router->get_came_from() == Direction::East);
     const auto* thruster = dynamic_cast<const Thruster*>(copy.building_at({kEngine.x + 1, kEngine.y + 2}));
     assert(thruster && thruster->get_fuel() == 3);
-    const auto* weapon = dynamic_cast<const Weapon*>(copy.building_at({kGun.x + 1, kGun.y + 1}));
-    assert(weapon && weapon->get_ammo() == 3 && weapon->get_fuel() == 3);
-    assert(copy.building_at({x0 + 5, c - 6})->get_hp() == max_hp_of(ItemKind::CargoHold) - 30);
-    // The fight, with its shots in flight and the target.
-    const Engagement* fight = loaded->world.engagement_in(0);
-    assert(fight && fight->enemy == EnemyClass::Raider);
-    assert(fight->shots.size() == world.engagement_in(0)->shots.size());
-    assert(fight->ship.get_bridge().max_hp() == enemy_design(EnemyClass::Raider).hull);
-    assert(loaded->world.get_fleet().flagship().target == world.get_fleet().flagship().target);
-    assert(loaded->world.get_fleet().flagship().target);
-    assert(loaded->world.get_fleet().get_progress().has_found(ItemKind::MissileLauncher));
     // The same star map.
     assert(loaded->world.get_map().size() == world.get_map().size());
     assert(loaded->world.get_map().at(3).name == world.get_map().at(3).name);
@@ -273,7 +243,7 @@ void test_round_trip() {
     assert(now.delivered(act[1], now.delivery(act[1]).wants.front().kind) == 3);
     assert(now.done(act[0]) && now.open(act[1]) && now.act() == 0);
     assert(now.quotas_made(kYards) == 2 && now.delivery(*now.quota_current(kYards)).number == 3);
-    assert(now.chosen_goods(kMunitions) == ItemKind::Glass && !now.chosen_goods(kYards));
+    assert(now.chosen_goods(kStores) == ItemKind::Glass && !now.chosen_goods(kYards));
     assert(now.points() == was.points() && now.earned() == was.earned() && now.earned() > now.points());
     assert(now.bought(tech_index("Refining")) && !now.bought(tech_index("Logistics")));
     assert(fleet.in_flight().size() == 1 && fleet.in_flight()[0].to == tender.id);
@@ -341,14 +311,14 @@ static_assert(kBridgeSize == 6, "the hand-written saves below place things aroun
 Json minimal() {
     Json save = Json::parse(R"({
         "format": "ore-in-orbit-save", "version": 0, "name": "T", "saved_at": 0, "played": 0,
-        "world": {"tick": 100, "rng": 7,
+        "world": {"tick": 100,
           "star_map": {"sectors": [
             {"name": "Home", "x": 0, "y": 0, "neighbors": [1],
              "reserves": {"IronOre": 7000, "CopperOre": 1200, "Silica": 1100, "Carbon": 1700, "IridiumOre": 0},
-             "threat": 0, "enemy": null, "beaten": false, "visited": true},
+             "visited": true},
             {"name": "Next door", "x": 10, "y": -5.5, "neighbors": [0],
              "reserves": {"IronOre": 0, "CopperOre": 2700, "Silica": 1650, "Carbon": 2550, "IridiumOre": 0},
-             "threat": 1, "enemy": "Scout", "beaten": false, "visited": false}]},
+             "visited": false}]},
           "fleet": {
             "next_ship_id": 2,
             "progress": {"deliveries": [], "line_goods": {}, "points": 0, "earned": 0, "techs": []},
@@ -358,8 +328,7 @@ Json minimal() {
                     {"kind": "Bridge", "x": 0, "y": 0, "facing": "North", "output_side": 0,
                      "inventory": {}, "queue": []}
                 ]}}],
-            "transfers": []},
-          "engagements": []}})");
+            "transfers": []}}})");
     save["version"] = kSaveVersion;
     const ShipLayout& layout = starter_layout();
     const GridPos at = layout_to_grid(layout, layout.bridge);
@@ -494,63 +463,9 @@ void test_refused() {
     });
     refused_after(save, "reserves of a plate", [](Json& j) { sectors(j)[1]["reserves"]["IronPlate"] = 100; });
     refused_after(save, "missing reserves", [](Json& j) { sectors(j)[1]["reserves"].erase("Carbon"); });
-    refused_after(save, "a threat past the highest", [](Json& j) { sectors(j)[1]["threat"] = kMaxThreat + 1; });
     refused_after(save, "a sector at infinity", [](Json& j) { sectors(j)[1]["x"] = 1e300; });
     refused_after(save, "no reserves", [](Json& j) { sectors(j)[1].erase("reserves"); });
-    refused_after(save, "an unknown enemy", [](Json& j) { sectors(j)[1]["enemy"] = "Kraken"; });
-    refused_after(save, "no word of beaten enemies", [](Json& j) { sectors(j)[1].erase("beaten"); });
-    refused_after(save, "no random number state", [](Json& j) { j["world"].erase("rng"); });
-    refused_after(save, "the bridge at no health", [](Json& j) { bridge(j)["hp"] = 0; });
-    refused_after(save, "the bridge past full health", [](Json& j) { bridge(j)["hp"] = 1e6; });
-    refused_after(save, "no fights", [](Json& j) { j["world"].erase("engagements"); });
-    refused_after(save, "a target with no fight", [](Json& j) { first_ship(j)["target"] = {{"x", 1}, {"y", 1}}; });
-    refused_after(save, "a found weapon that's no weapon", [](Json& j) { progress(j)["found_weapons"] = {"Missile"}; });
-    refused_after(save, "a weapon found twice",
-                  [](Json& j) { progress(j)["found_weapons"] = {"MissileLauncher", "MissileLauncher"}; });
 
-    // An engine knocked offline (at 0) loads; nothing else does at 0.
-    Json offline = minimal();
-    engine(offline, 0)["hp"] = 0;
-    assert(loads(offline.dump()));
-
-    // A fight, as the game saves one, with a shot added on its way.
-    Json fighting = [] {
-        World world;
-        world.spawn_enemy(world.get_fleet().flagship().id, EnemyClass::Scout);
-        run(world, 1);
-        return Json::parse(save_text(world));
-    }();
-    auto fight = [](Json& j) -> Json& { return j["world"]["engagements"][0]; };
-    const Tick now = fighting["world"]["tick"].get<Tick>();
-    fight(fighting)["shots"].push_back({{"at_enemy", true}, {"ship", 1}, {"weapon", "BurstLaser"}, {"x", 64},
-                                        {"y", 64}, {"sweep", "East"}, {"fired", now}, {"lands", now + 30}});
-    const ShipLayout& scout = *find_layout(enemy_design(EnemyClass::Scout).layout);
-    const GridPos enemy_bridge = layout_to_grid(scout, scout.bridge);
-    first_ship(fighting)["target"] = {{"x", enemy_bridge.x}, {"y", enemy_bridge.y}};
-    {
-        std::string error;
-        if (!load_text(fighting.dump(), error))
-            std::fprintf(stderr, "fight refused: %s\n", error.c_str());
-    }
-    assert(loads(fighting.dump()));
-    auto shot = [&](Json& j) -> Json& { return fight(j)["shots"][0]; };
-    refused_after(fighting, "an unknown enemy class", [&](Json& j) { fight(j)["enemy"] = "Kraken"; });
-    refused_after(fighting, "another enemy than its sector's", [&](Json& j) { fight(j)["enemy"] = "Raider"; });
-    refused_after(fighting, "a fight where none of the fleet is", [&](Json& j) { fight(j)["sector"] = 1; });
-    refused_after(fighting, "two fights in a sector",
-                  [&](Json& j) { j["world"]["engagements"].push_back(fight(j)); });
-    refused_after(fighting, "an enemy in another class's layout",
-                  [&](Json& j) { fight(j)["ship"]["layout"] = "raider"; });
-    refused_after(fighting, "an enemy tougher than its class",
-                  [&](Json& j) { fight(j)["ship"]["buildings"][0]["hp"] = 1500; });
-    refused_after(fighting, "an enemy beaten but fighting",
-                  [&](Json& j) { fight(j)["ship"]["buildings"][0]["hp"] = 0; });
-    refused_after(fighting, "a shot that has landed", [&](Json& j) { shot(j)["lands"] = now; });
-    refused_after(fighting, "a shot landing in ages", [&](Json& j) { shot(j)["lands"] = now + 100'000; });
-    refused_after(fighting, "a shot from a plate", [&](Json& j) { shot(j)["weapon"] = "IronPlate"; });
-    refused_after(fighting, "a shot from a ship never built", [&](Json& j) { shot(j)["ship"] = 99; });
-    refused_after(fighting, "a shot off the grid", [&](Json& j) { shot(j)["x"] = 500; });
-    refused_after(fighting, "a target on bare hull", [&](Json& j) { first_ship(j)["target"] = {{"x", 0}, {"y", 0}}; });
     refused_after(save, "two bridges", [](Json& j) {
         Json second = bridge(j);
         second["x"] = 70;
@@ -634,8 +549,7 @@ void test_transfers_refused() {
     refused_after(save, "cargo that takes too long", [&](Json& j) { transfer(j)["arrives"] = 100 + kTransferTicks + 1; });
 }
 
-// Machines check their recipe and progress, collectors their target, and
-// turrets their ammunition.
+// Machines check their recipe and progress, and collectors their target.
 void test_machine_refused() {
     // A solar furnace at (70..71, 58..59).
     Json save = minimal();
@@ -664,41 +578,6 @@ void test_machine_refused() {
     refused_after(gathering, "a collector with no target", [&](Json& j) { collector(j).erase("target"); });
     refused_after(gathering, "negative collector progress", [&](Json& j) { collector(j)["progress"] = -1; });
 
-    // A weapon's fuel, ammunition and charge, and a shield projector.
-    Json armed = minimal();
-    buildings(armed).push_back(Json::parse(R"({
-        "kind": "BurstLaser", "x": 60, "y": 48, "facing": "North", "output_side": 0,
-        "fuel": 2, "ammo": 4, "charge": 300, "stun": 0})"));
-    buildings(armed).push_back(Json::parse(R"({
-        "kind": "ShieldProjector", "x": 64, "y": 52, "facing": "North", "output_side": 0,
-        "recharge": 60, "stun": 0})"));
-    assert(loads(armed.dump()));
-    auto weapon = [](Json& j) -> Json& { return buildings(j)[buildings(j).size() - 2]; };
-    auto shield = [](Json& j) -> Json& { return buildings(j).back(); };
-    refused_after(armed, "too much fuel", [&](Json& j) { weapon(j)["fuel"] = kWeaponFuelCapacity + 1; });
-    refused_after(armed, "too much ammunition", [&](Json& j) { weapon(j)["ammo"] = kWeaponAmmoCapacity + 1; });
-    refused_after(armed, "past a full charge", [&](Json& j) { weapon(j)["charge"] = 1e9; });
-    refused_after(armed, "a weapon stunned for ages", [&](Json& j) { weapon(j)["stun"] = 1e6; });
-    refused_after(armed, "a shield recharging too long", [&](Json& j) { shield(j)["recharge"] = 1e6; });
-    // Only over the layout's ports (the starter's: two weapon ports, one
-    // shield port), and nothing else over them.
-    assert(starter_layout().weapon_ports[0] == (GridPos{16, 2}) && starter_layout().weapon_ports[1] == (GridPos{23, 2}) &&
-           starter_layout().shield_ports[0] == (GridPos{20, 6}));
-    Json two_guns = armed;
-    Json gun = weapon(two_guns);
-    gun["x"] = 67;
-    buildings(two_guns).push_back(gun);
-    assert(loads(two_guns.dump()));
-    refused_after(armed, "a weapon off its port", [&](Json& j) { weapon(j)["x"] = 74; });
-    refused_after(armed, "a shield off its port", [&](Json& j) {
-        Json second = shield(j);
-        second["x"] = 74;
-        buildings(j).push_back(second);
-    });
-    refused_after(armed, "a cargo hold over a weapon port", [&](Json& j) {
-        weapon(j) = Json::parse(R"({"kind": "CargoHold", "x": 60, "y": 48, "facing": "North", "output_side": 0,
-                                    "stored": {}})");
-    });
 }
 
 // A tunnel saved with an item partway under comes back linked, and the item
@@ -922,7 +801,7 @@ void test_delivery_progress() {
     progress(save)["points"] = 5;
     progress(save)["earned"] = 17;
     progress(save)["techs"] = {"Steelworks", "Warp drive"};
-    progress(save)["line_goods"] = {{"Munitions", "Glass"}, {"Skunkworks", "Gear"}, {"Fleet yards", "BatteryBank"}};
+    progress(save)["line_goods"] = {{"Stores", "Glass"}, {"Skunkworks", "Gear"}, {"Fleet yards", "BatteryBank"}};
     std::string error;
     const std::optional<LoadedSave> loaded = load_text(save.dump(), error);
     if (!loaded)
@@ -930,17 +809,17 @@ void test_delivery_progress() {
     assert(loaded && error.empty());
     const Progress& p = loaded->world.get_fleet().get_progress();
     assert(p.act() == 1 && p.act_done(0) && p.done_count() == 3);
-    assert(p.delivered(named(p, "Patrol beacons"), ItemKind::Glass) == 12);
+    assert(p.delivered(named(p, "Lane beacons"), ItemKind::Glass) == 12);
     assert(p.delivered(named(p, "Fleet yards quota #2"), ItemKind::Gear) == 4);
     assert(p.delivery(named(p, "Fleet yards quota #2")).wants.size() == 1);
-    assert(p.delivery(named(p, "Armor plate")).wants == war_acts()[1].requisitions[0].wants);
+    assert(p.delivery(named(p, "Convoy hulls")).wants == war_acts()[1].requisitions[0].wants);
     assert(p.points() == 5 && p.earned() == 17 && p.bought(tech_index("Steelworks")) && p.bought_count() == 1);
     assert(p.unlocked(ItemKind::Steel) && !p.unlocked(ItemKind::Refinery));
-    assert(p.chosen_goods(kMunitions) == ItemKind::Glass && !p.chosen_goods(kYards));
-    // Munitions had no quota saved: one is posted, of the goods picked.
-    const std::optional<std::size_t> munitions = p.quota_current(kMunitions);
-    assert(munitions && p.delivery(*munitions).number == 1);
-    assert(p.delivery(*munitions).wants.front().kind == ItemKind::Glass);
+    assert(p.chosen_goods(kStores) == ItemKind::Glass && !p.chosen_goods(kYards));
+    // Stores had no quota saved: one is posted, of the goods picked.
+    const std::optional<std::size_t> stores = p.quota_current(kStores);
+    assert(stores && p.delivery(*stores).number == 1);
+    assert(p.delivery(*stores).wants.front().kind == ItemKind::Glass);
     // Saved again, it loads back the same.
     const std::string text = save_text(loaded->world);
     const std::optional<LoadedSave> again = load_text(text, error);

@@ -5,7 +5,7 @@
 // The UI is split by screen area, each file drawing one part:
 //   ui.cpp             the game screen (DrawPlaying): the layout of its panels,
 //                      the keys, the hint bar, banners and toasts, the pause
-//                      menu and the fleet-lost screen
+//                      menu
 //   ui_common.cpp      the state below, and the small widgets every part uses
 //                      (icon buttons, amount lines, searchable combos)
 //   ui_draw.cpp        drawing buildings, items and icons into a draw list
@@ -16,8 +16,8 @@
 //   ui_blueprints.cpp  the Blueprints window (the library)
 //   ui_war.cpp         the War log window: the war effort's briefings and
 //                      reports
-//   ui_encyclopedia.cpp the encyclopedia window (E): every item, tech, ship
-//                      and enemy, and their supply chains
+//   ui_encyclopedia.cpp the encyclopedia window (E): every item, tech and
+//                      ship, and their supply chains
 //   ui_menus.cpp       the main menu, the save list, the settings page and
 //                      the credits
 //   ui_keys.cpp        the action keys, which the player can rebind, and the
@@ -35,7 +35,6 @@
 #include "sim/blueprint.h"
 #include "sim/build_history.h"
 #include "sim/building.h"
-#include "sim/combat.h"
 #include "sim/deliveries.h"
 #include "sim/fleet.h"
 #include "sim/ship.h"
@@ -60,7 +59,7 @@ namespace ui {
 // A borderless, transparent window covering the whole display, for a screen's
 // contents, plus any `extra` window flags. Pair with ImGui::End().
 void BeginFullscreenPage(const char* id, ImGuiWindowFlags extra = 0);
-// Stars behind a full-screen page (the menus, the fleet-lost screen),
+// Stars behind a full-screen page (the menus),
 // across the whole display, under every window.
 void DrawPageStarfield();
 
@@ -159,9 +158,6 @@ struct BuildUiState {
     std::optional<GridPos> drag_last;
     std::vector<GridPos> drag_placed;
     bool show_keys = false;  // the keys overlay (?)
-    // During a fight, the right-hand column shows the craft panel instead
-    // of the enemy.
-    bool craft_in_fight = false;
 };
 extern BuildUiState g_build;
 
@@ -275,13 +271,12 @@ extern MapUiState g_map;
 void ShowStarMap(bool shown);
 
 // One page of the encyclopedia: an item (by ItemKind), a tech (an index into
-// all_techs()), a ship layout (into all_layouts()) or an enemy (EnemyClass).
+// all_techs()) or a ship layout (into all_layouts()).
 struct EncyclopediaEntry {
     enum class Type {
         Item,
         Tech,
         Ship,
-        Enemy,
     };
     Type type = Type::Item;
     int index = static_cast<int>(ItemKind::IronOre);
@@ -296,7 +291,6 @@ struct EncyclopediaUiState {
         Items,
         Techs,
         Ships,
-        Enemies,
     };
     bool shown = false;
     EncyclopediaEntry entry;
@@ -559,7 +553,7 @@ void DrawBuildPalette(Ship& ship, float width);
 void DrawCraftPanel(World& world, FleetShip& current, float width);
 // The inspector window, while a building is inspected (clicked on the grid;
 // Esc or its cross closes it), where it was last moved to and at the size it
-// was last resized to (at first, in the middle of the screen): a heading with its picture, name and health,
+// was last resized to (at first, in the middle of the screen): a heading with its picture and name,
 // then what it's doing and, in a second column, what can be set: for a
 // machine, the recipe picker; for a collector, what it gathers (for both,
 // whether they run only on request); for a sorter or an unloader, the filter
@@ -567,8 +561,8 @@ void DrawCraftPanel(World& world, FleetShip& current, float width);
 // requests.
 void DrawInspectorWindow(Fleet& fleet, FleetShip& shown);
 // What a building is and what it's doing: for the grid's hover tooltip
-// (`in_tooltip`, which writes item names out and starts with its picture,
-// name and health) and the inspector window (where hovering an icon shows
+// (`in_tooltip`, which writes item names out and starts with its picture
+// and name) and the inspector window (where hovering an icon shows
 // its name, and which draws its own heading).
 void BuildingDetails(const Building& b, bool in_tooltip);
 
@@ -597,7 +591,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail);
 // ui_encyclopedia.cpp
 
 // The encyclopedia window, while it's open: a searchable list of every
-// item, tech, ship layout and enemy, and the entry picked: what it is, and
+// item, tech and ship layout, and the entry picked: what it is, and
 // its supply chain (what makes it, what it's used in, what unlocks it, which
 // deliveries want it), every icon and name a link to its own entry. `shown`
 // is the ship on screen (whose bridge and sector it counts from).
@@ -624,30 +618,10 @@ void DrawWarLogWindow(const World& world);
 
 // ui_grid.cpp
 
-// The ship's build grid, filling `avail`: the hull and buildings, the
-// fight it's in (`fight`, if any: the shots coming in, its shields), and
+// The ship's build grid, filling `avail`: the hull and buildings, and
 // building, removing, copying and pasting with the mouse. `ship_id` is its
 // FleetShip's.
-void DrawShipGrid(Ship& ship, int ship_id, const Engagement* fight, Tick now, ImVec2 avail);
-// A building's health, as a thin bar along its top, once it's damaged; and a
-// red flash for a few frames after it's hit (`now`: the World's tick).
-void DrawBuildingDamage(ImDrawList* draw, const Building& b, ImVec2 min, ImVec2 max, float cell, Tick now);
-
-// ui_combat.cpp
-
-// A weapon's charge and ammunition, or a shield projector's layer, on its
-// tile (`min`..`max`); nothing for other buildings.
-void DrawCombatStatus(ImDrawList* draw, const Building& b, ImVec2 min, ImVec2 max, float cell);
-// The fight over `ship`'s grid (drawn at `origin`, `cell` px per cell, on
-// the canvas `canvas_min`..`canvas_max`): its shield bubble, the shots on
-// their way to it (from the right, on a player's ship, `ship_id`; from the
-// left on the enemy's, `enemy_side`) and those that just landed.
-void DrawCombatOverlay(ImDrawList* draw, const Ship& ship, const Engagement& fight, bool enemy_side, int ship_id,
-                       ImVec2 origin, float cell, ImVec2 canvas_min, ImVec2 canvas_max, Tick now);
-// The enemy panel, filling `avail` beside the grid while the ship shown is
-// in a fight: the enemy's name, bridge health, shields and evasion, and its
-// ship, whose buildings a click targets for the ship shown's weapons.
-void DrawEnemyPanel(World& world, FleetShip& shown, ImVec2 avail);
+void DrawShipGrid(Ship& ship, int ship_id, ImVec2 avail);
 
 // ui_blueprints.cpp
 

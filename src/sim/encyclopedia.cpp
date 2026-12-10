@@ -62,40 +62,19 @@ const char* item_description(ItemKind kind) {
         return "Refines carbon, silica and iridium ore into plastic, silicon and iridium plates, and smelts "
                "too, twice as fast as a solar furnace.";
     case ItemKind::FabricatorMk1:
-        return "The assembler: turns plates and parts into components, ammunition and new buildings.";
+        return "The assembler: turns plates and parts into components and new buildings.";
     case ItemKind::FabricatorMk2:
         return "A Fabricator Mk1, rebuilt to assemble twice as fast.";
     case ItemKind::FabricatorMk3:
         return "The fastest assembler there is: four times a Fabricator Mk1's pace.";
     case ItemKind::IonThruster:
         return "A ship's engine. Each comes with the ship's layout, and draws fuel cells from the bridge until "
-               "it's charged; a ship jumps once every thruster is. Each one also dodges some of the shots "
-               "aimed at the ship. Shot down, it's knocked offline until it mends.";
-    case ItemKind::ShieldProjector:
-        return "Puts up a shield layer around the ship, which stops one laser shot or flak pellet and then "
-               "recharges. Goes only over a shield port.";
-    case ItemKind::BurstLaser:
-        return "The weapon every fleet starts with: two quick laser shots a volley, the weakest of the guns. "
-               "Fires focus crystals, and burns a fuel cell a volley. Goes only over a weapon port.";
-    case ItemKind::HeavyLaser:
-        return "Two heavy laser shots a volley, nearly three times a burst laser's punch, on the same focus "
-               "crystals.";
-    case ItemKind::MissileLauncher:
-        return "One slow, heavy missile a volley that flies straight through shields.";
-    case ItemKind::IonBlaster:
-        return "Weak on its own, but its bolt knocks down a shield layer and stuns the projector, or stuns the "
-               "weapon it hits: the opener for the heavier guns.";
-    case ItemKind::FlakCannon:
-        return "A spray of pellets round its target. Each pellet takes down a shield layer, so it strips shields "
-               "fast.";
-    case ItemKind::BeamEmitter:
-        return "Sweeps a beam across the enemy ship, hitting every building on its line. It never misses, but "
-               "every shield layer up weakens it.";
+               "it's charged; a ship jumps once every thruster is.";
     case ItemKind::IronOre:
         return "The most common raw resource, and the one most of a factory runs on: smelted into iron plates, "
                "which become gears, belts, circuits and buildings.";
     case ItemKind::CopperOre:
-        return "Smelted into copper plates, for circuits, focus crystals and shield projectors.";
+        return "Smelted into copper plates, for circuits and wiring.";
     case ItemKind::Silica:
         return "Sand from the asteroids: smelted into glass, refined with carbon into silicon, and baked "
                "straight into solar furnaces.";
@@ -111,21 +90,19 @@ const char* item_description(ItemKind kind) {
     case ItemKind::CopperPlate:
         return "Smelted from copper ore: half of every circuit.";
     case ItemKind::Glass:
-        return "Smelted from silica. For refineries, focus crystals and lenses, and the observatory's "
-               "deliveries.";
+        return "Smelted from silica. For refineries and solar furnaces, and wanted by many deliveries.";
     case ItemKind::Steel:
         return "Iron plates hardened with carbon in a furnace. Strong and slow to make: for frames, express "
                "belts and most bigger buildings.";
     case ItemKind::Silicon:
-        return "Refined from silica and carbon. Goes into advanced circuits and ion cells.";
+        return "Refined from silica and carbon. Goes into advanced circuits.";
     case ItemKind::IridiumPlate:
-        return "Refined from iridium ore: for processors, the Fabricator Mk3, beam lenses and the last "
-               "deliveries.";
+        return "Refined from iridium ore: for processors, the Fabricator Mk3 and the last deliveries.";
     case ItemKind::Plastic:
-        return "Refined from carbon. For advanced circuits, missiles and flak shells.";
+        return "Refined from carbon. For advanced circuits, and wanted by many deliveries.";
     case ItemKind::FuelCell:
         return "Pressed from carbon. The fleet's fuel: ion thrusters draw it from the bridge to charge for a "
-               "jump, and every weapon burns one a volley.";
+               "jump.";
     case ItemKind::Gear:
         return "Two iron plates, cut and toothed. In belts, collectors, frames and most machines.";
     case ItemKind::Circuit:
@@ -133,27 +110,16 @@ const char* item_description(ItemKind kind) {
     case ItemKind::StructuralFrame:
         return "Steel and gears, braced: the skeleton of the bigger buildings and of new ships.";
     case ItemKind::AdvancedCircuit:
-        return "Circuits, plastic and silicon: the electronics nearly every later building and round of "
-               "ammunition needs.";
+        return "Circuits, plastic and silicon: the electronics nearly every later building needs.";
     case ItemKind::Processor:
         return "The top of the production chain: advanced circuits on an iridium plate. For the Fabricator "
-               "Mk3, beam lenses and the last deliveries.";
+               "Mk3 and the last deliveries.";
     case ItemKind::ShipStarterPack:
         return "Everything a new ship's bridge needs to come alive. Building a ship from the fleet panel takes "
                "one, on top of its layout's cost.";
     case ItemKind::CargoPod:
         return "Carries cargo between ships in the same sector: each pod holds 50 items, and is used up when "
                "it lands.";
-    case ItemKind::FocusCrystal:
-        return "The lasers' ammunition: one a volley, for the burst laser and the heavy laser.";
-    case ItemKind::Missile:
-        return "The missile launcher's ammunition: one a volley.";
-    case ItemKind::IonCell:
-        return "The ion blaster's ammunition: one a volley.";
-    case ItemKind::FlakShell:
-        return "The flak cannon's ammunition: one a volley.";
-    case ItemKind::IridiumLens:
-        return "The beam emitter's ammunition: one a volley, and the dearest round there is.";
     case ItemKind::Count:
         break;
     }
@@ -200,27 +166,6 @@ std::vector<ItemKind> collectors_gathering(ItemKind kind) {
         const std::vector<ItemKind>& targets = collector_spec(c).targets;
         if (std::find(targets.begin(), targets.end(), kind) != targets.end())
             found.push_back(c);
-    }
-    return found;
-}
-
-std::vector<ItemKind> weapons_firing(ItemKind kind) {
-    std::vector<ItemKind> found;
-    for (int i = 0; i < kItemKindCount; ++i)
-        if (const ItemKind w = static_cast<ItemKind>(i); is_weapon(w) && weapon_spec(w).ammo == kind)
-            found.push_back(w);
-    return found;
-}
-
-std::vector<EnemyClass> enemies_carrying(ItemKind kind) {
-    std::vector<EnemyClass> found;
-    for (int c = 0; c < kEnemyClassCount; ++c) {
-        const EnemyDesign& design = enemy_design(static_cast<EnemyClass>(c));
-        const auto has = [kind](const std::vector<ItemKind>& kinds) {
-            return std::find(kinds.begin(), kinds.end(), kind) != kinds.end();
-        };
-        if (has(design.weapons) || has(design.loot))
-            found.push_back(static_cast<EnemyClass>(c));
     }
     return found;
 }

@@ -3,15 +3,14 @@
 
     python3 tools/make_sounds.py           # only the missing ones
     python3 tools/make_sounds.py --force   # all of them, overwriting
-    python3 tools/make_sounds.py --only ui_click combat_heavy_laser   # just these, overwriting
+    python3 tools/make_sounds.py --only ui_click game_jump   # just these, overwriting
 
 Needs NumPy (pip install numpy). Files go under assets/sounds/ (see the
 readme's "Sounds" section), as 16-bit mono WAV:
 
     sfx/<name>.wav       one short effect per game event (see SOUNDS),
                          44.1 kHz
-    music/<name>.wav     the tracks (see MUSIC: four calm, four for
-                         combat), 32 kHz, each written to loop seamlessly:
+    music/<name>.wav     the tracks (see MUSIC: four calm ones), 32 kHz, each written to loop seamlessly:
                          its echo tail is folded back onto its start
 
 Without --force (or --only, which names what to overwrite), files that
@@ -20,8 +19,7 @@ already exist are left alone, so real audio is never overwritten. The game plays
 sampled: pulse, saw and triangle oscillators, noise, pitch sweeps, filters,
 bit crushing and echoes. The style follows the sprites': cold, hard and
 retro, so effects are short, dry and mechanical (clicks of relays, thumps of
-heavy plating, servo whines, clipped alarms) and lasers are chip-style
-pitch drops rather than anything lush. The noise is seeded per sound, so a
+heavy plating, servo whines, chip-style beeps) rather than anything lush. The noise is seeded per sound, so a
 run always writes the same files.
 """
 
@@ -290,22 +288,6 @@ def burst(dur, cutoff=3000, hz=8000, curve=5, attack=0.001):
     return lowpass(stepped_noise(dur, hz), cutoff) * env(dur, attack, curve=curve)
 
 
-def boom(dur=1.0, size=1.0):
-    """An explosion in vacuum, as games hear it: a rumbling noise swell with a
-    sub-bass drop, crushed hard."""
-    rumble = lowpass(stepped_noise(dur, 2500 / size), ramp(2400, 180, dur)) * env(dur, 0.003, curve=4)
-    sub = sine(ramp(110 / size, 28, dur), dur) * env(dur, 0.002, curve=3.5)
-    crack = highpass(noise(0.08), 1500) * env(0.08, 0.0005, curve=6)
-    return crush(drive(mix(1.3 * rumble, 1.2 * sub, 0.7 * crack), 2.5), 7, 2)
-
-
-def alarm(f_lo, f_hi, period, cycles, duty=0.5):
-    """A two-tone klaxon."""
-    half = period / 2
-    tone = seq(*[seq(square(f_hi, half, duty), square(f_lo, half, duty)) for _ in range(cycles)])
-    return crush(lowpass(tone, 3500) * adsr(len(tone) / _rate, 0.004, 0.05, 0.8, 0.05), 6)
-
-
 # ---------------------------------------------------------------------------
 # The effects. Each is (description, function); the name is the file name.
 
@@ -475,160 +457,6 @@ def game_map_open():
     return crush(lowpass(sweep, 4000) * adsr(d, 0.005, 0.1, 0.5, 0.1), 4, 2)
 
 
-def game_enemy_detected():
-    """An enemy ship in the sector: a klaxon."""
-    return alarm(370, 554, 0.36, 3, 0.4)
-
-
-def game_over():
-    """The last bridge falls: a long power-down, everything sagging to
-    nothing."""
-    d = 2.2
-    f = ramp(440, 35, d)
-    chord = (square(f, d, 0.4) + square(f * 1.19, d, 0.3) + saw(f * 1.5, d)) / 3
-    down = lowpass(chord, ramp(3000, 150, d), 0.5) * adsr(d, 0.01, 0.2, 0.8, 0.8)
-    return crush(mix(boom(1.4, 1.6), 0.7 * down, at=[0, 0.1]), 6, 2)
-
-
-# -- Combat -------------------------------------------------------------------
-
-def combat_burst_laser():
-    """Three fast chip zaps."""
-    shot = lambda k: zap(2400 * k, 300 * k, 0.07, 0.5, 0.7, 7000, 6)
-    return mix(shot(1.0), 0.9 * shot(1.04), 0.8 * shot(0.97), at=[0, 0.075, 0.15])
-
-
-def combat_heavy_laser():
-    """One slow, fat zap with a charge click before it."""
-    d = 0.32
-    body = zap(1500, 90, d, 0.3, 0.75, 5000, 4) + 0.6 * zap(1508, 92, d, 0.5, 0.5, 3000, 4)
-    return crush(drive(mix(0.4 * relay_click(0.5), body, at=[0, 0.025]), 2), 7)
-
-
-def combat_missile_launch():
-    """A clamp letting go, then a rocket hissing away."""
-    d = 0.6
-    rocket = lowpass(stepped_noise(d, 6000), ramp(1500, 4500, d), 0.3) * adsr(d, 0.02, 0.1, 0.7, 0.3)
-    whistle = 0.15 * sine(ramp(600, 1800, d), d) * adsr(d, 0.05, 0.1, 0.6, 0.3)
-    return mix(thump(110, 0.1, 0.6), 0.7 * rocket + whistle, at=[0, 0.03])
-
-
-def combat_ion_blaster():
-    """A crackling electric bolt: a wobbling, ring-modulated pulse."""
-    d = 0.35
-    wobble = 1.0 + 0.3 * np.sin(2 * np.pi * phase(28, d))
-    tone = square(ramp(900, 220, d) * wobble, d, 0.5) * square(ramp(130, 70, d), d)
-    crackle = highpass(stepped_noise(d, 12000), 3000) * (np.abs(stepped_noise(d, 60)) > 0.5)
-    out = lowpass(tone, 5000, 0.5) * env(d, 0.002, curve=3) + 0.35 * crackle * env(d, 0.002, curve=3)
-    return crush(out, 6)
-
-
-def combat_flak_cannon():
-    """A dull boom and a spray of pellets."""
-    pellets = mix(*[0.35 * burst(0.03, 5000, 14000, 6) for _ in range(5)], at=[0.04 + 0.018 * i for i in range(5)])
-    return crush(mix(thump(70, 0.22, 0.4), 1.2 * burst(0.15, 1800, 3000, 5), pellets), 7)
-
-
-def combat_beam_emitter():
-    """A beam held across the enemy hull: a rough, sustained hum that swells
-    and is cut off."""
-    d = 0.9
-    f = 180 + 12 * np.sin(2 * np.pi * phase(6, d))
-    tone = saw(f, d) + square(f * 2.005, d, 0.3) + 0.5 * saw(f * 3.01, d)
-    out = lowpass(tone, 1800 + 1200 * np.sin(np.linspace(0, np.pi, n_of(d))), 0.6) * adsr(d, 0.06, 0.1, 0.85, 0.06)
-    out += 0.15 * highpass(stepped_noise(d, 9000), 4000) * adsr(d, 0.06, 0.1, 0.85, 0.06)
-    return crush(drive(out, 1.5), 6)
-
-
-def combat_hit_hull():
-    """A shot striking plating: a hard metallic clang."""
-    d = 0.3
-    partials = [(310, 1.0), (747, 0.6), (1190, 0.45), (1803, 0.3)]
-    ring = sum(a * square(f, d, 0.3) * env(d, 0.0005, curve=6 + i) for i, (f, a) in enumerate(partials))
-    return crush(drive(mix(lowpass(ring, 3500), 1.2 * burst(0.06, 4000, 9000, 5)), 2), 7)
-
-
-def combat_hit_shield():
-    """A shot stopped by a shield layer: a bright, shimmering ping."""
-    d = 0.4
-    shimmer = 1 + 0.02 * np.sin(2 * np.pi * phase(35, d))
-    ping = (sine(1760 * shimmer, d) + 0.6 * tri(2637 * shimmer, d) + 0.4 * sine(3520, d)) * env(d, 0.001, curve=5)
-    return crush(mix(ping, 0.5 * highpass(noise(0.03), 4000) * env(0.03, 0.0003, curve=5)), 7)
-
-
-def combat_shield_down():
-    """The last shield layer broken: a crackle and a falling buzz."""
-    d = 0.55
-    fall = lowpass(square(ramp(880, 110, d), d, 0.5) * square(ramp(47, 23, d), d), ramp(4000, 400, d), 0.5) * env(d, 0.002, curve=3)
-    return crush(mix(0.8 * highpass(stepped_noise(0.15, 10000), 2000) * env(0.15, 0.001, curve=4), fall), 5)
-
-
-def combat_shield_recharge():
-    """One layer back up: a rising hum ending in a soft chime."""
-    d = 0.35
-    rise = lowpass(tri(ramp(330, 990, d), d) + 0.4 * square(ramp(331, 992, d), d, 0.25), 3000) * adsr(d, 0.04, 0.05, 0.8, 0.05)
-    return mix(0.6 * rise, 0.5 * (sine(1980, 0.3) + 0.4 * sine(2970, 0.3)) * env(0.3, 0.002, curve=5), at=[0, d - 0.03])
-
-
-def combat_miss():
-    """A shot dodged: a zap flying past and away."""
-    d = 0.3
-    return lowpass(square(ramp(1800, 700, d), d, 0.4), ramp(5000, 800, d), 0.5) * adsr(d, 0.08, 0.05, 0.7, 0.15)
-
-
-def combat_building_destroyed():
-    """One of your buildings shot to pieces: a crunchy, short explosion."""
-    return mix(boom(0.6, 0.8), 0.5 * thump(140, 0.15, 0.5))
-
-
-def combat_engine_offline():
-    """An engine knocked out: a spark and a turbine winding down."""
-    d = 0.9
-    wind = lowpass(saw(ramp(320, 40, d), d) + square(ramp(640, 80, d), d, 0.3), ramp(2500, 200, d), 0.5) * env(d, 0.003, curve=2.5)
-    spark = highpass(stepped_noise(0.12, 11000), 2500) * env(0.12, 0.0005, curve=4)
-    return crush(mix(0.8 * spark, 0.8 * wind), 6)
-
-
-def combat_enemy_destroyed():
-    """The enemy ship blown apart: a long rumbling blast with a few late
-    secondary bursts."""
-    secondary = [0.5 * boom(0.5, 0.7), 0.35 * boom(0.4, 0.6), 0.3 * boom(0.35, 0.5)]
-    return mix(boom(1.8, 1.4), *secondary, at=[0, 0.35, 0.6, 0.9])
-
-
-def combat_ship_lost():
-    """One of your ships lost (not the last): a heavy blast and a sagging
-    alarm."""
-    d = 0.8
-    sag = crush(lowpass(square(ramp(554, 200, d), d, 0.4), 2500) * adsr(d, 0.005, 0.1, 0.8, 0.3), 5)
-    return mix(boom(1.5, 1.5), 0.5 * sag, at=[0, 0.25])
-
-
-def combat_target_set():
-    """Targeting an enemy building: a quick lock-on chirp."""
-    return crush(seq(square(1760, 0.025, 0.25), silence(0.015), square(1760, 0.025, 0.25), silence(0.015), square(2349, 0.06, 0.25) * env(0.06, 0.001, curve=3)), 5)
-
-
-def combat_target_clear():
-    return crush(seq(square(1760, 0.025, 0.25), silence(0.015), square(1175, 0.05, 0.25) * env(0.05, 0.001, curve=3)), 5)
-
-
-def combat_salvage():
-    """Salvage aboard: a clatter of parts and a pickup arpeggio."""
-    clatter = mix(*[0.4 * relay_click(0.4 + 0.25 * (i % 3), 0.035) for i in range(7)], at=[0.03 * i + 0.01 * (i % 2) for i in range(7)])
-    arp = seq(*[beep(note(n), 0.05, 0.125) for n in ("E5", "G5", "B5", "E6")])
-    return mix(clatter, arp, at=[0, 0.22])
-
-
-def combat_weapon_found():
-    """A new weapon found in a hold: the rarest reward, so the longest
-    jingle."""
-    phrase = [("A4", 0.08), ("E5", 0.08), ("A5", 0.08), ("C6", 0.08), ("B5", 0.08), ("E6", 0.5)]
-    lead = seq(*[crush(square(note(n), d, 0.25) * adsr(d, 0.002, 0.03, 0.7, 0.03), 5) for n, d in phrase])
-    bass = crush(tri(note("A2"), len(lead) / _rate), 6) * adsr(len(lead) / _rate, 0.003, 0.1, 0.7, 0.3)
-    return echo(mix(lead, 0.6 * bass), 0.13, 0.35, 0.3, 4)
-
-
 SOUNDS = {
     # UI
     "ui_click": ui_click,
@@ -657,58 +485,27 @@ SOUNDS = {
     "game_thrusters_charged": game_thrusters_charged,
     "game_jump": game_jump,
     "game_map_open": game_map_open,
-    "game_enemy_detected": game_enemy_detected,
-    "game_over": game_over,
-    # Combat
-    "combat_burst_laser": combat_burst_laser,
-    "combat_heavy_laser": combat_heavy_laser,
-    "combat_missile_launch": combat_missile_launch,
-    "combat_ion_blaster": combat_ion_blaster,
-    "combat_flak_cannon": combat_flak_cannon,
-    "combat_beam_emitter": combat_beam_emitter,
-    "combat_hit_hull": combat_hit_hull,
-    "combat_hit_shield": combat_hit_shield,
-    "combat_shield_down": combat_shield_down,
-    "combat_shield_recharge": combat_shield_recharge,
-    "combat_miss": combat_miss,
-    "combat_building_destroyed": combat_building_destroyed,
-    "combat_engine_offline": combat_engine_offline,
-    "combat_enemy_destroyed": combat_enemy_destroyed,
-    "combat_ship_lost": combat_ship_lost,
-    "combat_target_set": combat_target_set,
-    "combat_target_clear": combat_target_clear,
-    "combat_salvage": combat_salvage,
-    "combat_weapon_found": combat_weapon_found,
 }
 
-# Loudness offsets in dB: quieter for what's heard constantly (UI, belts,
-# guns firing every few seconds), louder for the big moments.
+# Loudness offsets in dB: quieter for what's heard constantly (UI, belts),
+# louder for the big moments.
 LEVELS = {
     "ui_type": -10, "ui_click": -5, "ui_tab_switch": -4,
     "ui_toggle_on": -4, "ui_toggle_off": -4, "ui_panel_open": -4, "ui_panel_close": -4,
     "build_place_belt": -4, "build_rotate": -5, "build_remove": -9, "build_invalid": -3,
     "game_ship_switch": -4, "game_craft_queued": -11,
-    "combat_burst_laser": -2, "combat_heavy_laser": -2, "combat_missile_launch": -2,
-    "combat_ion_blaster": -2, "combat_flak_cannon": -2, "combat_beam_emitter": -3,
-    "combat_hit_shield": -3, "combat_miss": -5,
-    "combat_target_set": -4, "combat_target_clear": -4,
-    "game_jump": 2, "combat_enemy_destroyed": 2, "game_over": 2, "combat_ship_lost": 2,
-    "game_delivery_complete": 1, "combat_weapon_found": 1,
+    "game_jump": 2, "game_delivery_complete": 1,
 }
 
 
 # ---------------------------------------------------------------------------
 # The music: loops, each played a few times through as one song (the game
-# shuffles them, see src/audio/sounds.h), in two sets.
+# shuffles them, see src/audio/sounds.h), all calm.
 #
 #   cold_orbit   calm: A minor, 96 bpm, 16 bars, calm and cold
 #   ice_drift    calm: E minor, 84 bpm, 16 bars, chiming and sparse
 #   deep_core    calm: D Dorian, 104 bpm, 16 bars, plucked and busy
 #   far_beacon   calm: C minor, 88 bpm, 16 bars, lonely, a pinging beacon
-#   red_alert    combat: D minor, 132 bpm, 16 bars, tense and driving
-#   broadside    combat: E Phrygian, 140 bpm, 16 bars, chord stabs
-#   hard_burn    combat: G minor, 126 bpm, 16 bars, a galloping bass
-#   hull_breach  combat: B minor, 150 bpm, 16 bars, the most frantic
 #
 # Each is built over its length plus a tail, and the echoes ringing past the
 # end are folded back onto its start, so it loops without a seam.
@@ -868,94 +665,6 @@ def music_cold_orbit():
     pad = echo(pad, 2 * beat, feedback=0.3, mix=0.25, repeats=3)[:n]
     out = 0.38 * bass + 0.16 * pad + 0.10 * arp + 0.17 * lead + 0.42 * drums
     return fold_loop(np.tanh(out * 1.4) / np.tanh(1.4), total)
-
-
-# -- Red Alert ------------------------------------------------------------------
-#
-# The same kit, wound tight: D minor at 132 bpm, the chords leaning on the
-# half step above the root (D minor to E flat, the Phrygian sound of a
-# threat), a bass pulsing in sixteenths, a two-note ostinato ticking like a
-# warning, and four-on-the-floor kicks. The first eight bars build; the
-# second add a siren-like lead and a tom fill into the loop. The last bar's
-# A major pulls back to D minor.
-
-RED_BEAT = 60.0 / 132
-RED_BAR = 4 * RED_BEAT
-RED_CHORDS = [  # one per bar: (bass root, pad voicing)
-    ("D1", ["D3", "F3", "A3", "E4"]),
-    ("Eb1", ["Eb3", "G3", "Bb3", "D4"]),
-    ("D1", ["D3", "F3", "A3", "C4"]),
-    ("C1", ["C3", "Eb3", "G3", "D4"]),
-    ("Bb0", ["Bb2", "D3", "F3", "A3"]),
-    ("G0", ["G2", "Bb2", "D3", "F3"]),
-    ("A0", ["A2", "C#3", "E3", "Bb3"]),
-    ("A0", ["A2", "C#3", "E3", "G3"]),
-]
-# Over the chords, an ostinato in sixteenths: the root, the half step above
-# it, the root an octave up (the "-" here never hold: each step plays).
-RED_OSTINATO = [0, 1, 12, 1, 0, 1, 7, 1]
-# Lead for bars 9-16, in eighth notes: a falling siren, then a climbing line.
-RED_LEAD = (
-    "A5 - - - Bb5 - - - | A5 - - - . . F5 E5 | D5 - - - Eb5 - - - | D5 - - - . . . . | "
-    "F5 - E5 - D5 - C5 - | D5 - - - Bb4 - - - | A4 - C#5 - E5 - G5 - | A5 - - - - - . ."
-)
-
-
-def siren_note(freq, dur):
-    """The lead: a hard pulse with a fast, narrow vibrato, like an alarm."""
-    vib = 1 + 0.008 * np.sin(2 * np.pi * phase(9.0, dur))
-    v = square(freq * vib, dur, 0.3) + 0.4 * saw(freq * vib * 1.004, dur)
-    return crush(lowpass(v, 3600, 0.3) * adsr(dur, 0.004, 0.06, 0.75, 0.04), 5)
-
-
-def music_red_alert():
-    beat, bar = RED_BEAT, RED_BAR
-    total = 2 * len(RED_CHORDS) * bar
-    n = n_of(total + 4.0)
-    bass, pad, ostinato, lead, drums = (np.zeros(n) for _ in range(5))
-    eighth = beat / 2
-    sixteenth = beat / 4
-
-    for i, (root, voicing) in enumerate(RED_CHORDS * 2):
-        t0 = i * bar
-        second_half = i >= len(RED_CHORDS)
-        for nm in voicing:
-            place(pad, pad_voice(note(nm), bar + 0.3), t0)
-        # Bass: sixteenths on the root, an octave jump on every off-beat,
-        # biting harder in the second half.
-        r = note(root)
-        bite = 2600 if second_half else 1800
-        for k in range(16):
-            f = r * 2 if k % 4 == 2 else r
-            place(bass, bass_note(f, sixteenth * 0.8, bite), t0 + k * sixteenth)
-        # Ostinato: from bar 3, two octaves over the bass's root.
-        if i >= 2:
-            base = r * 4
-            for k in range(16):
-                semis = RED_OSTINATO[k % len(RED_OSTINATO)]
-                place(ostinato, arp_note(base * 2 ** (semis / 12), sixteenth * 0.8), t0 + k * sixteenth)
-        # Drums: four on the floor; sixteenth hats from bar 2; snare on 2
-        # and 4 from bar 5; a tom fill in each half's last bar.
-        last_bar = i % len(RED_CHORDS) == len(RED_CHORDS) - 1
-        for b in range(4):
-            place(drums, kick(), t0 + b * beat)
-        if i >= 1:
-            for k in range(16):
-                place(drums, (0.6 if k % 4 == 2 else 0.35) * hat(), t0 + k * sixteenth)
-        if i >= 4:
-            place(drums, 0.75 * snare(), t0 + beat)
-            if not last_bar:
-                place(drums, 0.75 * snare(), t0 + 3 * beat)
-        if last_bar:
-            for k, f in enumerate([180, 180, 140, 140, 110, 110, 90, 90]):
-                place(drums, 0.7 * tom(f), t0 + 2 * beat + k * sixteenth)
-    place_melody(lead, RED_LEAD, len(RED_CHORDS) * bar, eighth, siren_note)
-
-    ostinato = echo(ostinato, 3 * sixteenth, feedback=0.3, mix=0.25, repeats=3)[:n]
-    lead = echo(lead, 2 * eighth, feedback=0.3, mix=0.3, repeats=4)[:n]
-    pad = echo(pad, beat, feedback=0.25, mix=0.2, repeats=3)[:n]
-    out = 0.36 * bass + 0.13 * pad + 0.09 * ostinato + 0.16 * lead + 0.45 * drums
-    return fold_loop(np.tanh(out * 1.6) / np.tanh(1.6), total)
 
 
 # -- More voices, for the tracks below ------------------------------------------
@@ -1187,182 +896,11 @@ def music_far_beacon():
                        {"bass": 0.34, "pad": 0.2, "arp": 0.16, "lead": 0.2, "drums": 0.4}, 1.3)
 
 
-# -- Broadside (combat) -----------------------------------------------------------
-#
-# Trading fire: E Phrygian at 140 bpm, the F major leaning on E minor,
-# driving eighth bass, syncopated chord stabs (sparse, then busier), a
-# punchy beat, and the lead in the second half. B major leads back to E
-# minor.
-
-BROADSIDE_CHORDS = [
-    ("E1", ["E3", "G3", "B3", "D4"]),
-    ("F1", ["F3", "A3", "C4", "E4"]),
-    ("E1", ["E3", "G3", "B3", "E4"]),
-    ("D1", ["D3", "F#3", "A3", "C4"]),
-    ("C1", ["C3", "E3", "G3", "B3"]),
-    ("D1", ["D3", "F#3", "A3", "D4"]),
-    ("E1", ["E3", "G3", "B3", "F4"]),
-    ("B0", ["B2", "D#3", "F#3", "A3"]),
-]
-BROADSIDE_LEAD = (
-    "E5 - - - F5 - E5 - | D5 - - - C5 - - - | B4 - - - - - E5 - | F#5 - - - - - . . | "
-    "G5 - F#5 - E5 - D5 - | C5 - - - D5 - E5 - | F5 - - - E5 - D5 - | D#5 - - - F#5 - - - "
-)
-
-
-def music_broadside():
-    def bar_fn(L, i, t0, r, voicing, second_half):
-        beat = 60.0 / 140
-        bar, eighth, sixteenth = 4 * beat, beat / 2, beat / 4
-        for nm in voicing:
-            place(L["pad"], pad_voice(note(nm), bar + 0.3), t0)
-        for k in range(8):
-            place(L["bass"], bass_note(r * 2 if k % 4 == 3 else r, eighth * 0.8, 2400 if second_half else 1700),
-                  t0 + k * eighth)
-        freqs = [note(nm) * 2 for nm in voicing]
-        for step in ((0, 3, 6, 10, 12) if second_half else (0, 6)):
-            place(L["arp"], stab(freqs, sixteenth * 1.6), t0 + step * sixteenth)
-        last_bar = i % len(BROADSIDE_CHORDS) == len(BROADSIDE_CHORDS) - 1
-        for step in (0, 6, 8, 11):
-            place(L["drums"], kick(), t0 + step * sixteenth)
-        place(L["drums"], 0.75 * snare(), t0 + beat)
-        if not last_bar:
-            place(L["drums"], 0.75 * snare(), t0 + 3 * beat)
-        if i >= 2:
-            for k in range(16):
-                place(L["drums"], (0.55 if k % 2 == 0 else 0.3) * hat(), t0 + k * sixteenth)
-        if last_bar:
-            for k, f in enumerate([200, 170, 150, 130, 115, 100, 90, 80]):
-                place(L["drums"], 0.7 * tom(f), t0 + 2 * beat + k * sixteenth)
-
-    layers, beat, n, total = song(140, BROADSIDE_CHORDS, bar_fn, BROADSIDE_LEAD, lead_note)
-    return finish_song(layers, beat, n, total,
-                       {"arp": (0.75, 0.3, 0.25, 3), "lead": (1, 0.3, 0.3, 4), "pad": (1, 0.25, 0.2, 3)},
-                       {"bass": 0.36, "pad": 0.12, "arp": 0.12, "lead": 0.16, "drums": 0.45}, 1.6)
-
-
-# -- Hard Burn (combat) -----------------------------------------------------------
-#
-# Running at full thrust: G minor at 126 bpm, a galloping bass (an eighth
-# and two sixteenths a beat), a ticking ostinato from bar 5, and a brassy
-# lead in the second half; the A flat chord (the Neapolitan) and D major
-# lead back to G minor.
-
-BURN_CHORDS = [
-    ("G1", ["G3", "Bb3", "D4", "A4"]),
-    ("Eb1", ["G3", "Bb3", "Eb4", "F4"]),
-    ("F1", ["F3", "A3", "C4", "G4"]),
-    ("G1", ["G3", "Bb3", "D4", "F4"]),
-    ("C1", ["G3", "C4", "Eb4", "G4"]),
-    ("Eb1", ["G3", "Bb3", "Eb4", "Bb4"]),
-    ("Ab0", ["Ab3", "C4", "Eb4", "G4"]),
-    ("D1", ["F#3", "A3", "C4", "D4"]),
-]
-BURN_LEAD = (
-    "G5 - - - - - D5 - | Eb5 - - - D5 - C5 - | D5 - - - - - A4 - | Bb4 - - - - - . . | "
-    "C5 - - - Eb5 - G5 - | Bb5 - - - G5 - Eb5 - | Ab5 - - - G5 - Eb5 - | F#5 - - - - - D5 - "
-)
-BURN_OSTINATO = [0, 7, 12, 7, 15, 12, 7, 3]
-
-
-def music_hard_burn():
-    def bar_fn(L, i, t0, r, voicing, second_half):
-        beat = 60.0 / 126
-        bar, eighth, sixteenth = 4 * beat, beat / 2, beat / 4
-        for nm in voicing:
-            place(L["pad"], pad_voice(note(nm), bar + 0.3), t0)
-        for b in range(4):
-            for step, length in ((0, 2), (2, 1), (3, 1)):
-                f = r * 2 if (b == 3 and step == 3) else r
-                place(L["bass"], bass_note(f, length * sixteenth * 0.85, 2200), t0 + b * beat + step * sixteenth)
-        if i >= 4:
-            base = r * 4
-            for k in range(16):
-                semis = BURN_OSTINATO[k % len(BURN_OSTINATO)]
-                place(L["arp"], arp_note(base * 2 ** (semis / 12), sixteenth * 0.8), t0 + k * sixteenth)
-        for step in (0, 8, 15):
-            place(L["drums"], kick(), t0 + step * sixteenth)
-        if i >= 1:
-            place(L["drums"], 0.75 * snare(), t0 + beat)
-            place(L["drums"], 0.75 * snare(), t0 + 3 * beat)
-        for k in range(8):
-            place(L["drums"], (0.6 if k % 2 else 0.4) * hat(), t0 + k * eighth)
-        if i % 2 == 1:
-            place(L["drums"], 0.45 * hat(True), t0 + 3.5 * beat)
-
-    layers, beat, n, total = song(126, BURN_CHORDS, bar_fn, BURN_LEAD, power_lead)
-    return finish_song(layers, beat, n, total,
-                       {"arp": (0.75, 0.3, 0.25, 3), "lead": (1, 0.3, 0.3, 4), "pad": (1, 0.25, 0.2, 3)},
-                       {"bass": 0.34, "pad": 0.13, "arp": 0.09, "lead": 0.15, "drums": 0.45}, 1.6)
-
-
-# -- Hull Breach (combat) ---------------------------------------------------------
-#
-# The most frantic: B minor at 150 bpm, a sixteenth bass, a klaxon-like
-# ostinato, four-on-the-floor kicks and a snare roll into the loop. F sharp
-# major leads back to B minor.
-
-BREACH_CHORDS = [
-    ("B1", ["B2", "D3", "F#3", "C#4"]),
-    ("G1", ["B2", "D3", "G3", "A3"]),
-    ("A1", ["C#3", "E3", "A3", "B3"]),
-    ("F#1", ["C#3", "F#3", "A#3", "E4"]),
-    ("B1", ["D3", "F#3", "B3", "C#4"]),
-    ("G1", ["D3", "G3", "B3", "F#4"]),
-    ("E1", ["E3", "G3", "B3", "D4"]),
-    ("F#1", ["C#3", "F#3", "A#3", "C#4"]),
-]
-BREACH_LEAD = (
-    "F#5 - - - - - E5 D5 | D5 - - - B4 - - - | C#5 - - - E5 - A5 - | A#5 - - - - - . . | "
-    "B5 - - - A5 - F#5 - | G5 - - - F#5 - D5 - | E5 - - - D5 - B4 - | A#4 - - - C#5 - F#5 - "
-)
-BREACH_OSTINATO = [0, 12, 7, 12, 0, 12, 8, 12]
-
-
-def music_hull_breach():
-    def bar_fn(L, i, t0, r, voicing, second_half):
-        beat = 60.0 / 150
-        bar, sixteenth = 4 * beat, beat / 4
-        for nm in voicing:
-            place(L["pad"], pad_voice(note(nm), bar + 0.3), t0)
-        for k in range(16):
-            place(L["bass"], bass_note(r * 2 if k % 8 == 6 else r, sixteenth * 0.8, 2600 if second_half else 2000),
-                  t0 + k * sixteenth)
-        if i >= 2:
-            base = r * 4
-            for k in range(16):
-                semis = BREACH_OSTINATO[k % len(BREACH_OSTINATO)]
-                place(L["arp"], arp_note(base * 2 ** (semis / 12), sixteenth * 0.7), t0 + k * sixteenth)
-        last_bar = i % len(BREACH_CHORDS) == len(BREACH_CHORDS) - 1
-        for b in range(4):
-            place(L["drums"], kick(), t0 + b * beat)
-        for k in range(16):
-            place(L["drums"], (0.6 if k % 4 == 2 else 0.3) * hat(), t0 + k * sixteenth)
-        if i >= 4 or second_half:
-            place(L["drums"], 0.75 * snare(), t0 + beat)
-            if not last_bar:
-                place(L["drums"], 0.75 * snare(), t0 + 3 * beat)
-        if last_bar:
-            for k in range(8):
-                place(L["drums"], (0.3 + 0.07 * k) * snare(), t0 + 2 * beat + k * sixteenth)
-
-    layers, beat, n, total = song(150, BREACH_CHORDS, bar_fn, BREACH_LEAD, siren_note)
-    return finish_song(layers, beat, n, total,
-                       {"arp": (0.75, 0.3, 0.25, 3), "lead": (1, 0.3, 0.3, 4), "pad": (1, 0.25, 0.2, 3)},
-                       {"bass": 0.35, "pad": 0.12, "arp": 0.09, "lead": 0.16, "drums": 0.45}, 1.6)
-
-
 MUSIC = {
-    # Calm: shuffled while nothing is fighting.
     "cold_orbit": music_cold_orbit,
     "ice_drift": music_ice_drift,
     "deep_core": music_deep_core,
     "far_beacon": music_far_beacon,
-    # Combat: shuffled while the ship on screen is in a fight.
-    "red_alert": music_red_alert,
-    "broadside": music_broadside,
-    "hard_burn": music_hard_burn,
-    "hull_breach": music_hull_breach,
 }
 
 

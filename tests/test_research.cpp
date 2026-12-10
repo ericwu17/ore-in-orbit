@@ -147,7 +147,7 @@ void test_save() {
     Progress& progress = world.get_fleet().get_progress();
     for (std::size_t t = 0; t < all_techs().size(); ++t)
         progress.grant(t);
-    progress.set_research_level(Research::Gunnery, 4);
+    progress.set_research_level(Research::Assembly, 4);
     progress.set_research_level(Research::Mining, 1);
     std::ostringstream out;
     write_save(out, "Research", 1'700'000'000, world);
@@ -158,9 +158,8 @@ void test_save() {
     const std::optional<LoadedSave> loaded = read_save(in, error);
     assert(loaded);
     const Progress& back = loaded->world.get_fleet().get_progress();
-    assert(back.research_level(Research::Gunnery) == 4);
+    assert(back.research_level(Research::Assembly) == 4);
     assert(back.research_level(Research::Mining) == 1);
-    assert(back.research_level(Research::Assembly) == 0);
 
     // None saved at all with no levels (as older saves have none).
     World fresh;
@@ -170,7 +169,7 @@ void test_save() {
 
     // A level of a line whose tech isn't bought won't load.
     World early;
-    early.get_fleet().get_progress().set_research_level(Research::Gunnery, 1);
+    early.get_fleet().get_progress().set_research_level(Research::Assembly, 1);
     std::ostringstream bad;
     write_save(bad, "Early", 1'700'000'000, early);
     std::istringstream bad_in(bad.str());

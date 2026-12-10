@@ -107,17 +107,11 @@ void DrawBuildPalette(Ship& ship, float width) {
             ImGui::TextUnformatted(item_name(kind));
             const GridSize footprint = footprint_of(kind);
             ImGui::TextColored(theme::kTextDim, "%d in the bridge, %dx%d", count, footprint.w, footprint.h);
-            if (const std::optional<Port> port = port_of(kind))
-                ImGui::TextColored(ship.ports_taken(*port) < ship.ports(*port) ? theme::kTextDim : theme::kBad,
-                                   "%d of %d %s ports taken", ship.ports_taken(*port), ship.ports(*port),
-                                   port_name(*port));
             if (key)
                 ImGui::TextColored(theme::kTextDim, "Key %s", key);
             if (hand) {
                 ImGui::TextColored(theme::kTextDim, "Right click: hand-craft 1 (Shift: 5)");
                 RecipeDetails(*hand, &bridge.get_inventory());
-            } else if (is_weapon(kind)) {
-                ImGui::TextColored(theme::kTextDim, "Found on beaten enemy ships, never made");
             } else {
                 ImGui::TextColored(theme::kTextDim, "Made in machines");
             }
@@ -209,9 +203,6 @@ void RecipeTooltip(const Recipe& recipe, const Inventory* inv, const char* hint 
 std::string LockedHint(const Progress& progress, const Recipe& recipe) {
     if (progress.unlocked(recipe))
         return {};
-    if (const std::optional<ItemKind> w = weapon_unlocking(recipe.outputs.front().kind))
-        return std::string("Unlocks once the fleet finds a ") + item_name(*w) +
-               ": salvage one from a beaten enemy ship";
     const std::size_t i = *tech_unlocking(recipe.outputs.front().kind);
     return std::string("Unlocks with the tech ") + all_techs()[i].name + ", from the Shop";
 }
@@ -220,8 +211,6 @@ std::string LockedHint(const Progress& progress, const Recipe& recipe) {
 std::string LockedBadge(const Progress& progress, const Recipe& recipe) {
     if (progress.unlocked(recipe))
         return {};
-    if (weapon_unlocking(recipe.outputs.front().kind))
-        return "W";
     return "T" + std::to_string(*tech_unlocking(recipe.outputs.front().kind) + 1);
 }
 
@@ -264,8 +253,8 @@ void DrawHandCraftButtons(Bridge& bridge, ItemCategory category) {
 
 void BuildingDetails(const Building& b, bool in_tooltip) {
     const std::optional<ItemKind> kind = b.item_kind();
-    // Its picture, its name beside it, and its health (the inspector window
-    // has its own heading with them).
+    // Its picture and its name beside it (the inspector window has its own
+    // heading with them).
     if (in_tooltip) {
         const float picture = ImGui::GetFrameHeight() * 1.6f;
         const ImVec2 picture_min = ImGui::GetCursorScreenPos();
@@ -275,7 +264,6 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
         ImGui::SameLine();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (picture - ImGui::GetTextLineHeight()) * 0.5f);
         ImGui::TextUnformatted(kind ? item_name(*kind) : "Bridge");
-        ImGui::TextColored(b.damaged() ? theme::kBad : theme::kTextDim, "Health %d / %d", b.get_hp(), b.max_hp());
     }
 
     // Across the inspector window's column; a set width in the tooltip,
@@ -391,53 +379,11 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
         const std::string fuel = Fraction(thruster->get_fuel(), kThrusterCharge) + " fuel cells";
         ImGui::ProgressBar(static_cast<float>(thruster->get_fuel()) / static_cast<float>(kThrusterCharge),
                            ImVec2(bar_w, 0.0f), fuel.c_str());
-        if (thruster->offline())
-            ImGui::TextColored(theme::kBad, "Knocked offline: it takes no fuel until it mends");
-        else if (thruster->charged())
+        if (thruster->charged())
             ImGui::TextColored(theme::kGood, "Charged: ready to jump (see the map, %s)", KeyName(Action::StarMap));
         else
             ImGui::TextColored(theme::kTextDim, "It draws fuel cells from the bridge to charge");
         ImGui::TextColored(theme::kTextDim, "Part of the ship's layout: it can't be removed");
-    }
-    if (const auto* weapon = dynamic_cast<const Weapon*>(&b)) {
-        const WeaponSpec& spec = weapon->get_spec();
-        ImGui::TextColored(theme::kTextDim, "%s", spec.blurb);
-        if (spec.family == WeaponFamily::Beam)
-            ImGui::TextColored(theme::kTextDim, "Each shield layer up takes %d off each hit.", kBeamShieldReduction);
-        if (spec.family == WeaponFamily::Beam)
-            ImGui::TextColored(theme::kTextDim, "%d damage to each building it crosses, every %.0f s", spec.damage,
-                               static_cast<double>(spec.charge) / static_cast<double>(kTicksPerSecond));
-        else
-            ImGui::TextColored(theme::kTextDim, "%d x %d damage, every %.0f s", spec.shots, spec.damage,
-                               static_cast<double>(spec.charge) / static_cast<double>(kTicksPerSecond));
-        AmountLine(ItemIcon(ItemKind::FuelCell), Fraction(weapon->get_fuel(), kWeaponFuelCapacity),
-                   weapon->get_fuel() > 0 ? theme::kText : theme::kBad, in_tooltip, " power");
-        AmountLine(ItemIcon(spec.ammo), Fraction(weapon->get_ammo(), kWeaponAmmoCapacity),
-                   weapon->get_ammo() > 0 ? theme::kText : theme::kBad, in_tooltip, " ammo");
-        const std::string charge = std::to_string(static_cast<int>(weapon->charge_fraction() * 100.0f)) + "% charged";
-        ImGui::ProgressBar(weapon->charge_fraction(), ImVec2(bar_w, 0.0f), charge.c_str());
-        if (weapon->get_stun() > 0)
-            ImGui::TextColored(theme::kBad, "Stunned by an ion hit: %d s", static_cast<int>((weapon->get_stun() + kTicksPerSecond - 1) / kTicksPerSecond));
-        else if (weapon->get_fuel() == 0)
-            ImGui::TextColored(theme::kBad, "No power: belt fuel cells into it");
-        else if (weapon->get_ammo() == 0)
-            ImGui::TextColored(theme::kBad, "No ammunition: belt %s into it", item_name(spec.ammo));
-        else
-            ImGui::TextColored(theme::kTextDim, "Each volley burns a fuel cell and a round. It charges and fires "
-                                                "while an enemy ship is in the sector.");
-    }
-    if (const auto* shield = dynamic_cast<const ShieldProjector*>(&b)) {
-        ImGui::TextColored(theme::kTextDim,
-                           "One shield layer round the ship: it stops a laser shot or flak pellet, then "
-                           "recharges in %.1f s, in turn with the ship's other projectors. Missiles go through.",
-                           static_cast<double>(kShieldRecharge) / static_cast<double>(kTicksPerSecond));
-        if (shield->get_stun() > 0)
-            ImGui::TextColored(theme::kBad, "Stunned by an ion hit: %d s", static_cast<int>((shield->get_stun() + kTicksPerSecond - 1) / kTicksPerSecond));
-        else if (shield->up())
-            ImGui::TextColored(theme::kGood, "Layer up");
-        else
-            ImGui::TextColored(theme::kWarnText, "Down: %d%% recharged",
-                               static_cast<int>(100 * (kShieldRecharge - shield->get_recharge()) / kShieldRecharge));
     }
     if (const auto* hold = dynamic_cast<const CargoHold*>(&b)) {
         ImGui::Text("Stored: %d / %d", hold->get_stored().total(), kCargoCapacity);
@@ -698,8 +644,8 @@ void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
 }
 
 // The top of the inspector window: a sunk strip with an amber stripe down
-// its left edge, the building's picture, and beside it its name, its health
-// and which way it faces.
+// its left edge, the building's picture, and beside it its name and which
+// way it faces.
 void DrawInspectorHeader(const Building& b) {
     const std::optional<ItemKind> kind = b.item_kind();
     const float fh = ImGui::GetFrameHeight();
@@ -728,11 +674,6 @@ void DrawInspectorHeader(const Building& b) {
             OpenEncyclopedia(*kind);
         ImGui::SetItemTooltip("Its entry in the encyclopedia: what it does, what it costs, what it's used in");
     }
-    const std::string health = "Health " + Fraction(b.get_hp(), b.max_hp());
-    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, b.damaged() ? theme::kBad : theme::kGood);
-    ImGui::ProgressBar(static_cast<float>(b.get_hp()) / static_cast<float>(std::max(1, b.max_hp())),
-                       ImVec2(min.x + width - pad - ImGui::GetCursorScreenPos().x, 0.0f), health.c_str());
-    ImGui::PopStyleColor();
     if (b.rotatable())
         ImGui::TextColored(theme::kTextDim, "Facing %s", DirectionName(b.facing()));
     ImGui::EndGroup();
@@ -879,9 +820,6 @@ void DeliveryGoods(const Progress& progress, std::size_t d) {
                 techs.push_back(*t);
         for (const std::size_t t : techs)
             ImGui::TextColored(theme::kWarnText, "Waiting on the tech %s (Shop)", all_techs()[t].name);
-        for (const ItemStack& s : delivery.wants)
-            if (const std::optional<ItemKind> weapon = weapon_unlocking(s.kind); weapon && !progress.unlocked(s.kind))
-                ImGui::TextColored(theme::kWarnText, "Waiting on finding a %s", item_name(*weapon));
         return;
     }
     for (const ItemStack& s : delivery.wants) {
