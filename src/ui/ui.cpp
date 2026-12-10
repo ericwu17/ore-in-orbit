@@ -89,15 +89,68 @@ float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
     }
 
     const Delivery& made = progress.delivery(banner.shown);
-    const std::string title = "DELIVERY COMPLETE: " + made.name;
+    const std::string title = (made.quota() ? "QUOTA MET: " : "REQUISITION MET: ") + made.name;
     // Where the currency goes: the Shop, while it has a tech left to sell.
     bool to_spend = progress.bought_count() < all_techs().size();
     for (int r = 0; r < kResearchCount; ++r)
         to_spend = to_spend || progress.research_open(static_cast<Research>(r));
     const std::string subtitle = "+" + std::to_string(made.points) + " " + kPointsName +
                                  (to_spend ? ", to spend in the Shop" : "") +
-                                 (chain_endless(made.chain) ? ". Another order is in" : "");
+                                 (made.quota() ? ". The next quota is in" : "");
     return DrawBanner(title.c_str(), subtitle.c_str(), theme::kGood, theme::kAccent, false, grid_min, grid_size, false);
+}
+
+// The banner over the grid when dispatches come in from Home (see
+// sim/war.h): the game it follows (its progress), how many it last saw,
+// what it announces, and until when (ImGui::GetTime()) it shows.
+struct DispatchBanner {
+    const Progress* progress = nullptr;
+    std::size_t seen = 0;
+    std::string title;
+    std::string subtitle;
+    double until = 0.0;
+};
+DispatchBanner g_dispatch_banner;
+
+// Announces new dispatches in the War log, as DrawDeliveryBanner does a
+// delivery, `offset` under it: an act done (and the next one's orders), or
+// a new game's first orders. Returns its height (0 when there's none).
+float DrawDispatchBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_size, bool over_map, float offset) {
+    const std::vector<Dispatch> log = war_log(progress);
+    DispatchBanner& banner = g_dispatch_banner;
+    if (banner.progress != &progress) {
+        // A new or loaded game: nothing to announce, but a new game's orders.
+        banner = {&progress, progress.done_count() == 0 ? 0 : log.size(), "", "", 0.0};
+    }
+    if (log.size() > banner.seen) {
+        const Dispatch& last = log.back();
+        bool report = false;
+        int done_act = -1;
+        for (std::size_t i = banner.seen; i < log.size(); ++i)
+            if (log[i].report) {
+                report = true;
+                done_act = log[i].act;
+            }
+        const std::string see = std::string("Read it in the War log (") + KeyName(Action::WarLog) + ")";
+        if (report) {
+            banner.title = std::string("ACT COMPLETE: ") + war_acts()[static_cast<std::size_t>(done_act)].name;
+            banner.subtitle = last.report ? "The war goes on through the quotas. " + see
+                                          : std::string("New orders from Home: ") + last.title() + ". " + see;
+        } else {
+            banner.title = std::string("ORDERS FROM HOME: ") + last.title();
+            banner.subtitle = see;
+        }
+        banner.until = ImGui::GetTime() + 7.0;
+    }
+    banner.seen = log.size();
+    if (ImGui::GetTime() >= banner.until)
+        return 0.0f;
+    if (over_map) {
+        banner.until = ImGui::GetTime() + 7.0;
+        return 0.0f;
+    }
+    return DrawBanner(banner.title.c_str(), banner.subtitle.c_str(), theme::kTeal, theme::kTeal, false, grid_min,
+                      grid_size, false, offset);
 }
 
 // The shown ship's last jump: which ship, to where, and when
@@ -302,6 +355,8 @@ void LeaveGame(Screen& screen) {
     g_fleet = {};
     g_map = {};
     g_banner = {};
+    g_dispatch_banner = {};
+    g_war = {};
     g_jump = {};
     g_salvage.clear();
     g_build.craft_in_fight = false;  // the next game's first fight opens on the enemy
@@ -426,6 +481,7 @@ void DrawKeysWindow() {
         {KeyName(Action::Undo), "Undo the last build: placing, removing, a paste or a settings change"},
         {KeyName(Action::Blueprints), "Blueprint library"},
         {KeyName(Action::Encyclopedia), "Encyclopedia (over a building: look it up)"},
+        {KeyName(Action::WarLog), "War log: the war effort's briefings and reports"},
         {KeyName(Action::StarMap), "Star map"},
         {ships.c_str(), "Previous / next ship"},
         {KeyName(Action::KeysList), "This list"},
@@ -555,6 +611,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_fleet.show_shop = false;
         else if (g_encyclopedia.shown)
             ToggleEncyclopedia();
+        else if (g_war.shown)
+            ToggleWarLog();
         else if (g_build.inspected) {
             g_build.inspected.reset();
             g_build.inspected_building = nullptr;
@@ -629,6 +687,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             bp.show_library = !bp.show_library;
         if (ActionPressed(Action::Encyclopedia))
             LookUpOrToggleEncyclopedia(ship);
+        if (ActionPressed(Action::WarLog))
+            ToggleWarLog();
         if (ActionPressed(Action::Undo) && !g_map.shown)
             UndoBuildAction(ship, current.id);
     }
@@ -665,7 +725,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     } else {
         DrawShipGrid(shown.ship, shown.id, fight, world.get_tick(), grid_avail);
     }
-    const float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
+    float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
+    delivery_h += DrawDispatchBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown, delivery_h);
     const float battle_h = g_map.shown ? 0.0f : DrawBattleBanner(world, shown, grid_min, grid_avail);
     DrawToast(grid_min, grid_avail, battle_h);
     // The jump over all of that, then where the ship came out.
@@ -703,6 +764,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
         DrawEncyclopediaWindow(world, shown);
+        DrawWarLogWindow(world);
         DrawInspectorWindow(world.get_fleet(), shown);
         DrawKeysWindow();
     }

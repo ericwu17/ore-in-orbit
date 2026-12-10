@@ -418,9 +418,9 @@ void Fleet::link(Tick now, EventLog& events, const StarMap* map) {
                 continue;
             }
             const auto delivery = [&]() -> std::optional<std::size_t> {
-                if (map)
-                    for (const std::size_t d : map->deliveries_at(s->sector, *progress))
-                        if (progress->open(d) && progress->wanted(d, *kind) > 0)
+                if (map && s->sector == kHomeSector)
+                    for (const std::size_t d : progress->open_deliveries())
+                        if (progress->wanted(d, *kind) > 0)
                             return d;
                 return std::nullopt;
             }();
@@ -457,12 +457,11 @@ void Fleet::limit_providers(const StarMap* map) {
         for (const auto& [at, requester] : requesters)
             if (at == sector && requester->wants_after_tick())
                 ++room[static_cast<std::size_t>(*requester->get_filter())];
-        // What open deliveries here still want.
-        if (map)
-            for (const std::size_t d : map->deliveries_at(sector, *progress))
-                if (progress->open(d))
-                    for (const ItemStack& want : progress->delivery(d).wants)
-                        room[static_cast<std::size_t>(want.kind)] += progress->wanted(d, want.kind);
+        // What open deliveries still want, at home.
+        if (map && sector == kHomeSector)
+            for (const std::size_t d : progress->open_deliveries())
+                for (const ItemStack& want : progress->delivery(d).wants)
+                    room[static_cast<std::size_t>(want.kind)] += progress->wanted(d, want.kind);
         // Less what the providers here took already, still to pass on.
         for (const Provider* provider : providers)
             if (const std::optional<ItemKind> kind = provider->get_passing())
@@ -476,7 +475,7 @@ void Fleet::limit_providers(const StarMap* map) {
 }
 
 void Fleet::tick(Tick now, EventLog& events, StarMap* map) {
-    // Standing orders made up this tick fit what the map has left.
+    // Quotas made up this tick fit what the map has left.
     if (map)
         progress->set_supply(map->total_left());
     limit_providers(map);

@@ -116,78 +116,77 @@ tunnel, onto the cell in front of it. A tunnel with no exit (outlined in
 amber) takes items and holds on to them, and those on their way when an exit
 goes wait for the next.
 
-### Deliveries, currency and the shop
+### The war effort: deliveries, currency and the shop
 
-Progress comes in deliveries: goods asked for in five of the safe sectors
-around home (a shipyard, an electronics works, a fuel depot, an observatory
-and a frontier outpost), each marked on the star map with a green diamond
-while it has a request open (a hollow one while its next request waits on a
-tech). Hover a sector on the map to see what it asks
-for, how much is in, and what it pays. Each sector asks for one delivery at
-a time, the next once that one is made; make them in any order, in
-whichever sectors suit. No delivery is written out by hand: each game makes
-its own, from its map's seed, out of each sector's line of goods.
+Home is at war. The pirate clans are pushing in from the outer sectors, and
+Home's War Office turns to the factory-ship for everything its guard needs.
+Every delivery is taken at Home, and every one goes to the front; Home is
+marked on the star map with a green diamond while it has a delivery open (a
+hollow one while every one there waits on a tech). Hover it on the map to
+see what it asks for, how much is in, and what it pays. Mining elsewhere
+means hauling the goods home.
 
-- The electronics works, the observatory and the frontier outpost each
-  open with four, each asking for more, and for parts needing later techs,
-  than the one before (about 5, 11, 20 and 34 currency's worth). Then they
-  ask for standing orders, as below, of their own goods up to the top tiers: the
-  electronics works circuits, advanced circuits and processors; the
-  observatory glass, focus crystals, advanced circuits and iridium plates;
-  the frontier outpost steel, structural frames, plastic and processors.
-- Every sector keeps ordering for good, the shipyard (next to home) and
-  the fuel depot from the start: standing orders, a new one made up as
-  soon as the last is made, open at once. The shipyard wants iron and what's made from it (plates, gears,
-  steel, frames) and iridium plates; the depot glass, copper, focus
-  crystals and what the refinery makes (and never fuel cells, the fleet's
-  jump fuel). So the two draw on different ores: the shipyard on iron,
-  iridium and a little carbon (in steel), the depot on copper, silica and
-  carbon. Each aims to pay 6 currency plus twice the square root of all the
-  currency deliveries have paid so far, up to 60 (1,500 raw resources).
-  - Goods: each order asks for the same goods as the last, so a line built
-    for them keeps working. Only when a tech the player buys brings a more
-    advanced good the sector takes does it move on to it, at the next 4th
-    order, keeping the last order's main good beside the new one (so the
-    shipyard goes from plates and gears to steel, frames, then iridium, as
-    the techs come). The deliveries list shows the next order's goods
-    ("Next order: ...", marked "new goods" when they change), so there's
-    time to get a line ready.
-  - Running out: no order takes more than a quarter of a fresh sector's
+There are two kinds of delivery, both listed in the War effort section of
+the right panel:
+
+- Requisitions, told in six acts, written out by hand: First pickets,
+  Raider season, Holding the line, The drydocks, Iridium and The flagship.
+  Each act opens with a briefing from the War Office and posts its two or
+  three requisitions at once (picket hull plating, armor plate, gun
+  platforms, fire control, iridium armor, the flagship's keel...), to make
+  in any order. Each act asks for more, and for parts needing later techs,
+  than the one before (about 5, 10, 16, 24, 35 and 50 currency a
+  requisition); one asking for something locked waits for its tech. Once
+  every requisition of an act is made, its after-action report comes in and
+  the next act opens, announced in a banner over the grid.
+- Standing quotas, from the start and for good: each line of goods asks for
+  one quota at a time, the next posted as soon as the last is made. Fleet
+  yards takes iron and what's made from it (plates, gears, steel, frames)
+  and iridium plates; Munitions copper, glass, focus crystals, silicon,
+  plastic and the ammunition of weapons the fleet has found; Signals corps
+  (from when Raider season is done) circuits, advanced circuits and
+  processors. Never fuel cells, the fleet's jump fuel. Each quota aims to
+  pay 6 currency plus twice the square root of all the currency deliveries
+  have paid so far, up to 60 (1,500 raw resources). The quotas keep
+  currency coming between acts, and once the last act is done the war goes
+  on through them.
+  - Goods: left to pick its own, a quota asks for its line's most advanced
+    good you can make, with the one before it in the line beside it (so the
+    yards go from gears and plates to steel, frames, then iridium, as the
+    techs come). The list shows the next quota's goods ("Next quota: ...",
+    marked "new goods" when they change), so there's time to get a line
+    ready. "Pick goods..." keeps a line on one good of your choosing
+    instead (or lets it pick again): the quota now changes at once if
+    nothing has been delivered toward it, otherwise the next one does.
+  - Running out: no quota takes more than a quarter of a fresh sector's
     reserves of any ore, nor more than a tenth of what the whole map has
     left of it (though always up to 10 currency's worth, while it lasts, so
-    the last orders aren't tiny). Once the map is down to a few orders'
-    worth of an ore, orders turn to goods made from others, and an order
-    of goods from it says so; once every good is short, to the one with the
-    most left. An order the map can no longer fill (the other sector took
-    the last of an ore) is made up again, if nothing was delivered toward
-    it yet; otherwise it says so.
-  - "Change goods..." (or Escape to back out) opens a list of what a
-    standing order could ask for instead: the order before's goods, then
-    one order for each other good its sector takes that the player can
-    make, each with its goods and pay (what a new order would pay). Picking
-    one keeps what was delivered of goods it wants too, short of
-    completing it; the rest is lost (the list says how much). The orders
-    after it keep the new goods, until a tech brings better ones.
+    the last quotas aren't tiny). Once the map is down to a few quotas'
+    worth of an ore, quotas picking their own goods turn to goods made from
+    others, and one of goods from it says so; once every good is short, to
+    the one with the most left. A quota the map can no longer fill is made
+    up again, if nothing was delivered toward it yet; otherwise it says so.
 
-Fly a ship there, belt the goods into a
-provider on it, and the provider hands them straight over, 12 a second,
-and they're used up. A provider holds nothing: it only takes what the
-delivery still wants, and what requesters there are ready for, so a
-surplus of one part waits on the belts and can't keep out another. The right
-panel lists each sector's current request: the open ones and how far along
-they are, then those waiting on a tech, and which.
+The War log (L, or the button above the grid) keeps the War Office's
+briefings and after-action reports, the latest first, and marks what's new.
+
+Bring a ship home, belt the goods into a provider on it, and the provider
+hands them straight over, 12 a second, and they're used up. A provider
+holds nothing: it only takes what the deliveries still want, and what
+requesters there are ready for, so a surplus of one part waits on the belts
+and can't keep out another.
 
 Each delivery made pays out currency (a placeholder name, set in one place
 in `deliveries.h`): one for every 25 raw resources its goods take. Currency
 buys techs and research in the Shop (the button beside Map, or from the deliveries list;
 no sector to visit), and techs unlock recipes and bigger ship layouts.
 Locked recipes show greyed out, marked with the tech that unlocks them
-("T2"), and a request asking for something locked waits for its tech.
+("T2"), and a delivery asking for something locked waits for its tech.
 
 Fuel cells (pressed from carbon in a fabricator) and providers are there
 from the start (a new game has one provider ready to place, and more can
-be hand-crafted), so the first deliveries, the nearest next to home, are
-the first reason to jump.
+be hand-crafted), so the first deliveries can be made at home from the
+start, and the first jump is for ore home runs short of.
 
 The techs are a wide tree of cheap ones (5 to 50 currency each), so there's
 a choice at every step; the Shop lists them tier by tier, with what each
@@ -211,12 +210,11 @@ is for and the deliveries waiting on it.
 - Tier 7, the capstones: Starforge (Fabricator Mk3), after Fabrication and
   Processors; Carrier hull, after Frigate hull and Processors.
 
-Every tech costs 375 currency in all. The opening deliveries pay about 210
-of it; the standing orders the rest (a player who makes every delivery
-they can has bought the whole tree after about ten of them, with about 410
-earned), and keep paying after, up to 60 an order, for about 300
-deliveries in all before the whole map's ore is gone, about 14,000
-currency.
+Every tech costs 375 currency in all. The acts' requisitions pay 360 in
+all; the quotas the rest, and keep paying after, up to 60 a quota, until
+the map's ore is gone. A player who makes every delivery they can, and buys
+the cheapest tech they can afford, has made every act and bought the whole
+tree after about 18 rounds of them.
 
 What's left goes on levelled research, listed first in the Shop: lines
 bought again and again, each level 10% better and half again as dear as
@@ -277,12 +275,11 @@ a new one for each game. Each sector has its own raw resources (any sector
 but home may lack one or two, and a collector aimed at something a sector
 lacks stalls there) and a threat, growing with the distance from home.
 Home and the six sectors nearest it (its neighbors, then theirs) are safe:
-no threat, no enemy ships, and every raw resource; the deliveries are all
-taken there. Collectors
+no threat, no enemy ships, and every raw resource. Collectors
 gather at the same pace wherever they are. Between them, home's neighbors
 have every raw resource, iridium included. A sector a ship has been to is
 visited; it and its neighbors show on the map, with their resources and
-threat, and so does every sector taking an open delivery.
+threat.
 
 #### Running out
 
@@ -303,8 +300,7 @@ refineries, 2 tractor arrays and 400 belts), a 25% margin on the
 deliveries' parts for ones made and never used (none on buildings, which
 are refunded), the fuel for a first jump and a first fight's focus
 crystals. Played out in a model of a new game that pays for everything
-from home alone (the worst case: the deliveries are made in other sectors,
-where the ship gathers from theirs too), a player with a fair-sized factory
+from home alone (the worst case: the ship gathers nowhere else), a player with a fair-sized factory
 runs home's copper, silica and carbon dry a couple of minutes after Escape
 velocity; one with a sprawling factory right after it; a lean one, gathering
 slowly, has plenty of time. `tools/home_reserves_model.py` is that model, to
@@ -433,6 +429,7 @@ the recipe book.
   Undo).
 - **B**: the Blueprints window (saved blueprints, import and export).
 - **E**: the encyclopedia; over a building on the grid, its entry.
+- **L**: the War log: the War Office's briefings and after-action reports.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
   simulation, give the bridge items, reveal the map, charge the thrusters,
   nearly run the sector out (20 of each left), spawn or beat an enemy ship,
@@ -498,11 +495,9 @@ and every minute while you play. The save list (Play) loads a save (Load,
 or double-click it), renames it (the pencil), copies it, or deletes it
 (after asking). Saves are JSON, so you can read them; one the game can't
 read stays in the list, greyed out, with the reason in its tooltip. That
-goes for saves from an older save format too (`kSaveVersion`), with one
-exception: format 11 saves, from before deliveries were made up per game,
-still load (their deliveries from the table every game had then, their
-standing orders made up after it) and are written back as format 12, which
-a build from then refuses. Items and recipes the game no longer knows don't
+goes for saves from an older save format too (`kSaveVersion`): format 13
+came with the war effort, and saves from before it (with deliveries taken
+around the map) no longer load. Items and recipes the game no longer knows don't
 make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).
@@ -647,8 +642,7 @@ One directory per layer under `src/`; includes name their layer
     hull, bridge and engines, its cost, and the tech that unlocks it.
   - `sector.h/.cpp` — the `StarMap` of `Sector`s (links, what's left to
     gather, threat, what the player knows of each), generating it
-    from a seed (with the safe sectors around home, and where each delivery
-    is taken), and how much of each resource home and the other sectors
+    from a seed (with the safe sectors around home), and how much of each resource home and the other sectors
     start with.
   - `rng.h` — `Rng`: a small random number generator whose whole state is
     one number, so saves keep it.
@@ -660,13 +654,15 @@ One directory per layer under `src/`; includes name their layer
     action kept as what it changed at each building's top-left cell
     (before and after, as blueprint pieces), and undoing the last one, all
     or nothing.
-  - `deliveries.h/.cpp` — the delivery chains (each sector's line of goods,
-    opening deliveries, then standing orders) and how a game's deliveries
-    are made up from them,
-    the techs (price, what each comes after, what it unlocks), the
+  - `war.h/.cpp` — the war effort's story and tables: the acts (briefing,
+    report, requisitions), the quota lines, and the war log, worked out from
+    the deliveries made.
+  - `deliveries.h/.cpp` — the deliveries Home asks for (the acts'
+    requisitions, and the quotas, sized to what's earned and what the map
+    has left), the techs (price, what each comes after, what it unlocks), the
     levelled research lines, and
-    `Progress`, the fleet's way through them (the deliveries made up so far
-    and how far along each is, currency to spend and earned all game, techs
+    `Progress`, the fleet's way through them (the deliveries posted so far
+    and how far along each is, the goods picked for each quota line, currency to spend and earned all game, techs
     bought, research levels; every bridge shares one), which gates hand-crafting and machine
     recipes.
   - `fleet.h/.cpp` — `Fleet`: the player's ships (`FleetShip`: an id, a
@@ -720,8 +716,9 @@ One directory per layer under `src/`; includes name their layer
   - `ui_combat.cpp` — the fight: the enemy panel (its ship, to target),
     shots and shields over both grids, and the fight's status.
   - `ui_panels.cpp` — the build palette (left) and the craft panel
-    (right): the open deliveries, hand-crafting; the Shop window; and the
-    inspector window.
+    (right): the war effort's deliveries, hand-crafting; the Shop window;
+    and the inspector window.
+  - `ui_war.cpp` — the War log window.
   - `ui_fleet.cpp` — the fleet's tabs and its section of the right panel,
     the Send cargo and Build a new ship windows, and the star map.
   - `ui_blueprints.cpp` — the Blueprints window.

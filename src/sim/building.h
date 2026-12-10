@@ -565,8 +565,8 @@ using ProviderRoom = std::array<int, kItemKindCount>;
 
 // The provider: it holds nothing, passing each item a belt feeds it
 // straight on, the same tick, to a requester in its sector on any ship of
-// the fleet (its own included), or failing that to an open delivery taken
-// there (see Fleet::link). It takes one item every kLinkTicks, and only one
+// the fleet (its own included), or failing that, at home, to an open
+// delivery (see Fleet::link). It takes one item every kLinkTicks, and only one
 // something there asks for: a requester ready for it, or a delivery that
 // still wants it (the fleet works out what each tick,
 // Fleet::limit_providers). So what nothing asks for backs up on the belts,

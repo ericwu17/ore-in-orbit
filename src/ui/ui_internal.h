@@ -14,6 +14,8 @@
 //                      with the deliveries; and the inspector window
 //   ui_fleet.cpp       the fleet's tabs and windows, and the star map
 //   ui_blueprints.cpp  the Blueprints window (the library)
+//   ui_war.cpp         the War log window: the war effort's briefings and
+//                      reports
 //   ui_encyclopedia.cpp the encyclopedia window (E): every item, tech, ship
 //                      and enemy, and their supply chains
 //   ui_menus.cpp       the main menu, the save list, the settings page and
@@ -34,6 +36,7 @@
 #include "sim/build_history.h"
 #include "sim/building.h"
 #include "sim/combat.h"
+#include "sim/deliveries.h"
 #include "sim/fleet.h"
 #include "sim/ship.h"
 #include "sim/world.h"
@@ -104,6 +107,7 @@ enum class Action {
     Undo,
     Blueprints,
     Encyclopedia,
+    WarLog,
     KeysList,
     Pan,  // held down
 };
@@ -589,6 +593,25 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail);
 // deliveries want it), every icon and name a link to its own entry. `shown`
 // is the ship on screen (whose bridge and sector it counts from).
 void DrawEncyclopediaWindow(const World& world, const FleetShip& shown);
+
+// ui_war.cpp
+
+// The War log window (see sim/war.h): whether it's up, the game it
+// follows, and how many of its dispatches the player has seen.
+struct WarUiState {
+    bool shown = false;
+    const Progress* progress = nullptr;
+    std::size_t read = 0;
+    std::size_t read_when_opened = 0;  // marks the rest "New" while it's up
+};
+extern WarUiState g_war;
+// Shows or hides the War log, with a sound.
+void ToggleWarLog();
+// How many dispatches have come in since the War log was last open.
+std::size_t WarLogUnread(const Progress& progress);
+// The War log window, while it's open: the dispatches received so far,
+// the latest first.
+void DrawWarLogWindow(const World& world);
 
 // ui_grid.cpp
 

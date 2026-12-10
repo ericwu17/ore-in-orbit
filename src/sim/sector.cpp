@@ -47,22 +47,6 @@ void StarMap::visit(int i) {
     sectors[static_cast<std::size_t>(i)].visited = true;
 }
 
-int StarMap::chain_sector(int chain) const {
-    return chain >= 0 && static_cast<std::size_t>(chain) < chain_sectors.size()
-               ? chain_sectors[static_cast<std::size_t>(chain)]
-               : -1;
-}
-
-std::vector<std::size_t> StarMap::deliveries_at(int i, const Progress& progress) const {
-    std::vector<std::size_t> here;
-    for (std::size_t d = 0; d < progress.delivery_count(); ++d)
-        if (delivery_sector(progress.delivery(d)) == i)
-            here.push_back(d);
-    return here;
-}
-
-static_assert(kSafeSectors >= kDeliveryChains, "a safe sector for each chain of deliveries");
-
 namespace {
 
 // The map's layout: sectors scattered over a disc this wide around home, no
@@ -238,12 +222,6 @@ StarMap StarMap::generate(std::uint64_t seed) {
         s.reserves = kSectorReserves;  // all of everything: none runs short of a kind
     }
 
-    // Where each delivery chain is taken: each in its own safe sector, the
-    // first nearest home (sharing the furthest, were there too few).
-    map.chain_sectors.assign(kDeliveryChains, 0);
-    if (!safe.empty())
-        for (std::size_t c = 0; c < map.chain_sectors.size(); ++c)
-            map.chain_sectors[c] = safe[std::min(c, safe.size() - 1)];
     map.visit(0);
     return map;
 }

@@ -29,6 +29,15 @@ void DrawFleetStrip(World& world) {
         ToggleEncyclopedia();
     ImGui::SetItemTooltip("Look up any item, building, tech, ship or enemy, and its supply chain (%s)",
                           KeyName(Action::Encyclopedia));
+    ImGui::SameLine();
+    {
+        // The War log, marked while it has dispatches not yet read.
+        const std::size_t unread = WarLogUnread(fleet.get_progress());
+        const std::string label = unread > 0 ? "War log (" + std::to_string(unread) + " new)###warlog" : "War log###warlog";
+        if (theme::SegmentedButton(label.c_str(), g_war.shown))
+            ToggleWarLog();
+        ImGui::SetItemTooltip("The War Office's briefings and after-action reports (%s)", KeyName(Action::WarLog));
+    }
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 3.0f);
     const float fh = ImGui::GetFrameHeight();
     std::optional<int> show;
@@ -352,45 +361,30 @@ void ThreatPips(int threat) {
     }
 }
 
-// The delivery requests sector `index` takes now (one per delivery chain
-// taken there): what each wants, how much is in, and what it pays; or the
-// tech the next one waits on; or that every one is made.
-void DrawSectorRequest(const Progress& progress, const StarMap& map, int index) {
-    std::vector<int> chains_seen;
-    bool any = false;
-    for (const std::size_t d : map.deliveries_at(index, progress)) {
-        any = true;
+// The deliveries sector `index` takes now: at home, every one (see
+// sim/war.h): the act under way, each open delivery, what it wants and how
+// much is in, and how many wait on a tech. Elsewhere, none.
+void DrawSectorRequest(const Progress& progress, int index) {
+    if (index != kHomeSector)
+        return;
+    if (const int act = progress.act(); act < war_act_count())
+        ImGui::TextColored(theme::kAccent, "War effort, act %d of %d: %s", act + 1, war_act_count(),
+                           war_acts()[static_cast<std::size_t>(act)].name);
+    else
+        ImGui::TextColored(theme::kAccent, "War effort: the quotas go on");
+    // The act's requisitions first, then the quotas.
+    std::vector<std::size_t> open = progress.open_deliveries();
+    std::stable_partition(open.begin(), open.end(), [&](std::size_t d) { return !progress.delivery(d).quota(); });
+    for (const std::size_t d : open) {
         const Delivery& delivery = progress.delivery(d);
-        if (progress.done(d) ||
-            std::find(chains_seen.begin(), chains_seen.end(), delivery.chain) != chains_seen.end())
-            continue;
-        chains_seen.push_back(delivery.chain);
-        if (progress.open(d)) {
-            ImGui::TextColored(theme::kGood, "%s %s: %s", chain_role(delivery.chain),
-                               delivery.standing ? "standing order" : "request", delivery.name.c_str());
-            for (const ItemStack& want : delivery.wants)
-                AmountLine(ItemIcon(want.kind),
-                           std::to_string(progress.delivered(d, want.kind)) + " / " + std::to_string(want.count),
-                           theme::kText, true);
-            ImGui::TextColored(theme::kAccent, "Pays %d %s", delivery.points, kPointsName);
-            if (delivery.standing)
-                ImGui::TextColored(theme::kTextDim, "Another after it, bigger the more %s you've earned",
-                                   kPointsName);
-            continue;
-        }
-        // Waiting on a tech for something it asks for.
-        ImGui::TextColored(theme::kTextDim, "Next request: %s", delivery.name.c_str());
+        ImGui::TextColored(theme::kGood, "%s (+%d %s)", delivery.name.c_str(), delivery.points, kPointsShort);
         for (const ItemStack& want : delivery.wants)
-            if (!progress.unlocked(want.kind)) {
-                if (const std::optional<std::size_t> t = tech_unlocking(want.kind))
-                    ImGui::TextColored(theme::kWarnText, "Needs %s: buy the tech %s in the Shop",
-                                       item_name(want.kind), all_techs()[*t].name);
-                else
-                    ImGui::TextColored(theme::kWarnText, "Needs %s", item_name(want.kind));
-            }
+            AmountLine(ItemIcon(want.kind),
+                       std::to_string(progress.delivered(d, want.kind)) + " / " + std::to_string(want.count),
+                       theme::kText, true);
     }
-    if (any && chains_seen.empty())
-        ImGui::TextColored(theme::kTextDim, "Every delivery request here is met");
+    if (const std::size_t waiting = progress.waiting_deliveries().size(); waiting > 0)
+        ImGui::TextColored(theme::kWarnText, "%zu more waiting on a tech (Shop)", waiting);
 }
 
 // The picked sector's details, over the map's top-left corner: what's
@@ -409,14 +403,11 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
     ImGui::PopFont();
     if (index == 0)
         ImGui::TextColored(theme::kTextDim, "Home");
-    // The delivery taken here now, and how many are made.
+    // The deliveries taken here now (at home), and how many are made.
     const Progress& progress = world.get_fleet().get_progress();
-    int made = 0;
-    for (const std::size_t d : map.deliveries_at(index, progress))
-        made += progress.done(d) ? 1 : 0;
-    DrawSectorRequest(progress, map, index);
-    if (made > 0)
-        ImGui::TextColored(theme::kTextDim, "%d deliver%s made here", made, made == 1 ? "y" : "ies");
+    DrawSectorRequest(progress, index);
+    if (const std::size_t made = progress.done_count(); index == kHomeSector && made > 0)
+        ImGui::TextColored(theme::kTextDim, "%zu deliver%s made here", made, made == 1 ? "y" : "ies");
     {
         // Once cleared, the threat is gone with its enemy: not shown.
         if (!s.cleared()) {
@@ -570,23 +561,13 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         }
 
     // Sectors: filled by threat; a ring when visited, an amber one when
-    // picked; a green diamond over those taking an open delivery, a hollow
-    // one over those whose next request waits on a tech.
+    // picked; a green diamond over home while it has an open delivery, a
+    // hollow one while every one there waits on a tech.
     const ImU32 ink = theme::U32(theme::kText);
     const ImU32 halo = theme::U32(theme::kInset);
     const Progress& progress = world.get_fleet().get_progress();
-    const auto takes_delivery = [&](int i) {
-        const std::vector<std::size_t> here = map.deliveries_at(i, progress);
-        return std::any_of(here.begin(), here.end(), [&](std::size_t d) { return progress.open(d); });
-    };
-    // A request here not made, nor open: the next in its chain, waiting on
-    // a tech.
-    const auto awaits_tech = [&](int i) {
-        const std::vector<std::size_t> here = map.deliveries_at(i, progress);
-        return std::any_of(here.begin(), here.end(), [&](std::size_t d) {
-            return !progress.done(d) && !progress.open(d) && progress.chain_current(progress.delivery(d).chain) == d;
-        });
-    };
+    const auto takes_delivery = [&](int i) { return i == kHomeSector && !progress.open_deliveries().empty(); };
+    const auto awaits_tech = [&](int i) { return i == kHomeSector && !progress.waiting_deliveries().empty(); };
     for (int i = 0; i < map.size(); ++i) {
         if (!world.shown(i))
             continue;
@@ -631,7 +612,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         // The sector's name, and the delivery it asks for now, if any.
         ImGui::BeginTooltip();
         ImGui::TextUnformatted(map.at(*hovered).name.c_str());
-        DrawSectorRequest(progress, map, *hovered);
+        DrawSectorRequest(progress, *hovered);
         ImGui::EndTooltip();
     }
     draw->PopClipRect();
