@@ -35,6 +35,19 @@
 //
 // The deliveries are the fleet's: every bridge shares one Progress, so what
 // any ship delivers counts, and a recipe unlocked is unlocked on every ship.
+//
+// Travel takes time (see World::jump): a ship that jumps is in transit
+// until it arrives. In transit it trades with no other ship (its own
+// providers and requesters still link), makes no deliveries and gathers
+// nothing, though its machines run on what it carries.
+//
+// Freight routes: a ship can be given a route, stops in sectors round which
+// it runs on its own once started (see World::run_routes), like a train: at
+// each stop it waits until its condition is met (a time, or holding at
+// least or at most so many of an item, in its bridge and cargo holds), then
+// heads for the next, jump by jump, as soon as its thrusters are charged.
+// What it carries is loaded and unloaded by the buildings on board
+// (requesters and providers, unloaders, belts), as for any ship.
 #pragma once
 
 #include "sim/building.h"
@@ -52,6 +65,43 @@
 #include <utility>
 #include <vector>
 
+// A jump under way: where from and to, and when it set out and arrives.
+struct Transit {
+    int from = 0;
+    int to = 0;
+    Tick departed = 0;
+    Tick arrives = 0;
+};
+
+// When a ship on a route leaves a stop.
+enum class Depart {
+    Wait,      // after `seconds` there
+    Holds,     // holding at least `count` of `item`
+    Emptied,   // holding at most `count` of `item`
+};
+
+struct RouteStop {
+    int sector = 0;
+    Depart depart = Depart::Wait;
+    std::optional<ItemKind> item = std::nullopt;  // Holds and Emptied: what to count
+    int count = 0;
+    int seconds = 30;  // Wait
+
+    bool operator==(const RouteStop&) const = default;
+};
+
+// The most stops a route has.
+constexpr int kMaxRouteStops = 8;
+
+struct Route {
+    std::vector<RouteStop> stops;
+    bool running = false;
+    // The stop it's at or heading for (an index into `stops`).
+    int next = 0;
+    // Since when it's been at stop `next` (none: not there yet).
+    std::optional<Tick> arrived;
+};
+
 struct FleetShip {
     int id = 0;  // stable for the whole game: what the UI and transfers name it by
     std::string name;
@@ -63,6 +113,14 @@ struct FleetShip {
     // Sends what its bridge holds beyond its own requests to ships in the
     // same sector that request it (see the top of this file).
     bool provides = false;
+    // A jump under way: until it arrives, `sector` is still where it left.
+    std::optional<Transit> transit = std::nullopt;
+    Route route{};
+
+    // Where it trades: its sector, or (in transit) a place of its own, so
+    // it trades only with itself.
+    int place() const { return transit ? -id : sector; }
+    bool in_transit() const { return transit.has_value(); }
 };
 
 // A cargo pod carries up to this many items, of any kinds.
@@ -101,6 +159,7 @@ enum class FleetResult {
     NothingToSend,
     NotEnoughItems,
     NotEnoughPods,
+    InTransit,      // a ship is between sectors
 };
 
 // A short player-facing explanation ("Not enough cargo pods", ...).

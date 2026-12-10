@@ -184,10 +184,10 @@ float Hash01(std::uint32_t i, std::uint32_t salt) {
 }
 
 // Starts the jump transition when the ship shown (`shown`) has just
-// jumped, and closes the star map so the player sees it.
+// come out of a jump, and closes the star map so the player sees it.
 void StartJumpTransition(const std::vector<Event>& events, int shown) {
     for (const Event& e : events) {
-        if (e.kind != EventKind::Jumped || e.ship != shown)
+        if (e.kind != EventKind::Arrived || e.ship != shown)
             continue;
         g_jump = {e.ship, e.sector, ImGui::GetTime()};
         if (g_map.shown)
@@ -256,11 +256,28 @@ void DrawJumpBanner(const World& world, int shown, ImVec2 grid_min, ImVec2 grid_
                offset > 0.0f ? offset + ImGui::GetFrameHeight() * 0.3f : 0.0f);
 }
 
+// While the ship shown is in transit, a banner at the top of the grid:
+// where it's bound and how long till it arrives, `offset` under any other
+// banner there. Returns its height (0 when it's not in transit).
+float DrawTransitBanner(const World& world, const FleetShip& ship, ImVec2 grid_min, ImVec2 grid_size, float offset) {
+    if (!ship.transit)
+        return 0.0f;
+    const Sector& to = world.get_map().at(ship.transit->to);
+    const Tick now = world.get_tick();
+    const Tick left = ship.transit->arrives > now ? ship.transit->arrives - now : 0;
+    const std::string title = "IN TRANSIT: " + to.name;
+    const std::string subtitle =
+        "Arrives in " + std::to_string((left + kTicksPerSecond - 1) / kTicksPerSecond) +
+        " s. Nothing to gather and no trade on the way; the machines run on what's aboard.";
+    return DrawBanner(title.c_str(), subtitle.c_str(), theme::kTeal, theme::kTeal, false, grid_min, grid_size, false,
+                      offset > 0.0f ? offset + ImGui::GetFrameHeight() * 0.3f : 0.0f);
+}
+
 // The fight, along the bottom of the grid: the enemy the ship shown is
 // fighting, and what its weapons go after. Returns its height (0 when
 // there's none).
 float DrawBattleBanner(const World& world, const FleetShip& ship, ImVec2 grid_min, ImVec2 grid_size) {
-    const Engagement* fight = world.engagement_in(ship.sector);
+    const Engagement* fight = world.fight_of(ship);
     if (!fight)
         return 0.0f;
     const EnemyDesign& design = fight->design();
@@ -626,6 +643,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_build.selected.reset();
         else if (g_fleet.show_send)
             g_fleet.show_send = false;
+        else if (g_fleet.show_route)
+            g_fleet.show_route = false;
         else if (g_fleet.show_build)
             g_fleet.show_build = false;
         else if (g_fleet.show_shop)
@@ -720,7 +739,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     const float gap = ImGui::GetStyle().WindowPadding.x * 2.0f;
     const float palette_w = fh * 11.0f;
     // In a fight the right-hand column widens to hold the enemy's ship.
-    const bool in_fight = world.engagement_in(current.sector) != nullptr;
+    const bool in_fight = world.fight_of(current) != nullptr;
     const float craft_w = fh * (in_fight ? 20.0f : 12.0f);
     DrawBuildPalette(ship, palette_w);
     ImGui::SameLine(0.0f, gap);
@@ -739,7 +758,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // In a fight (the shown ship's), the enemy's panel in the right-hand
     // column. Only when the column was laid out for one, so a frame where
     // the strip switches ships doesn't squeeze it into the narrow width.
-    const Engagement* fight = in_fight ? world.engagement_in(shown.sector) : nullptr;
+    const Engagement* fight = in_fight ? world.fight_of(shown) : nullptr;
     if (g_map.shown) {
         g_build.hover_cell.reset();
         DrawStarMap(world, shown, grid_avail);
@@ -752,6 +771,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     DrawToast(grid_min, grid_avail, battle_h);
     // The jump over all of that, then where the ship came out.
     if (!g_map.shown) {
+        delivery_h += DrawTransitBanner(world, shown, grid_min, grid_avail, delivery_h);
         DrawJumpTransition(shown.id, grid_min, grid_avail);
         DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
     }
@@ -782,6 +802,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     if (!paused) {
         DrawBlueprintLibrary(blueprints_dir);
         DrawSendCargoWindow(world, shown);
+        DrawRouteWindow(world, shown);
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
         DrawEncyclopediaWindow(world, shown);

@@ -21,6 +21,7 @@ const char* describe(FleetResult result) {
     case FleetResult::NothingToSend:  return "Nothing to send";
     case FleetResult::NotEnoughItems: return "Not that many in the bridge inventory";
     case FleetResult::NotEnoughPods:  return "Not enough cargo pods in the bridge inventory";
+    case FleetResult::InTransit:      return "Not while in transit between sectors";
     }
     return "?";
 }
@@ -40,7 +41,7 @@ Fleet Fleet::new_game() {
 
 FleetShip& Fleet::add(std::string name, Ship ship, int sector) {
     ship.get_bridge().share_progress(progress);
-    auto added = std::make_unique<FleetShip>(FleetShip{next_id++, std::move(name), std::move(ship), sector, {}});
+    auto added = std::make_unique<FleetShip>(FleetShip{next_id++, std::move(name), std::move(ship), sector, {}, false, std::nullopt, Route{}});
     ships.push_back(std::move(added));
     return *ships.back();
 }
@@ -71,6 +72,8 @@ FleetResult Fleet::can_launch(int from, const ShipLayout& layout) const {
     const FleetShip* source = find(from);
     if (!source)
         return FleetResult::NoSuchShip;
+    if (source->in_transit())
+        return FleetResult::InTransit;
     if (!layout_unlocked(layout, *progress))
         return FleetResult::LayoutLocked;
     const Inventory& inv = source->ship.inventory();
@@ -118,6 +121,8 @@ FleetResult Fleet::can_send(int from, int to, const std::vector<ItemStack>& item
         return FleetResult::NoSuchShip;
     if (from == to)
         return FleetResult::SameShip;
+    if (source->in_transit() || target->in_transit())
+        return FleetResult::InTransit;
     if (source->sector != target->sector)
         return FleetResult::OtherSector;
     int n = 0;
@@ -291,7 +296,7 @@ void Fleet::dispatch(Tick now) {
                 int best_spare = 0;
                 for (std::size_t p = 0; p < ships.size(); ++p) {
                     const FleetShip& provider = *ships[p];
-                    if (p == r || !provider.provides || provider.sector != requester.sector)
+                    if (p == r || !provider.provides || provider.place() != requester.place())
                         continue;
                     const int had = surplus(provider, request.kind, promised[p]);
                     int spare = had;
@@ -396,7 +401,7 @@ void Fleet::link(Tick now, EventLog& events, const StarMap* map) {
     for (const std::unique_ptr<FleetShip>& s : ships)
         for (const GridPos p : s->ship.placement_order())
             if (auto* requester = dynamic_cast<Requester*>(s->ship.building_anchored_at(p)))
-                requesters.push_back({s->sector, requester});
+                requesters.push_back({s->place(), requester});
     // Longest waiting first; stable, so ties keep fleet order. One that
     // takes an item doesn't want another till its wait is up.
     std::stable_sort(requesters.begin(), requesters.end(), [](const auto& a, const auto& b) {
@@ -411,14 +416,14 @@ void Fleet::link(Tick now, EventLog& events, const StarMap* map) {
             if (!kind)
                 continue;
             const auto requester = std::find_if(requesters.begin(), requesters.end(), [&](const auto& r) {
-                return r.first == s->sector && r.second->get_filter() == kind && r.second->wants();
+                return r.first == s->place() && r.second->get_filter() == kind && r.second->wants();
             });
             if (requester != requesters.end()) {
                 requester->second->received(*kind, now);
                 continue;
             }
             const auto delivery = [&]() -> std::optional<std::size_t> {
-                if (map && s->sector == kHomeSector)
+                if (map && s->place() == kHomeSector)
                     for (const std::size_t d : progress->open_deliveries())
                         if (progress->wanted(d, *kind) > 0)
                             return d;
@@ -446,9 +451,9 @@ void Fleet::limit_providers(const StarMap* map) {
         for (const GridPos p : s->ship.placement_order()) {
             Building* b = s->ship.building_anchored_at(p);
             if (auto* provider = dynamic_cast<Provider*>(b))
-                sectors[s->sector].first.push_back(provider);
+                sectors[s->place()].first.push_back(provider);
             else if (const auto* requester = dynamic_cast<const Requester*>(b))
-                requesters.push_back({s->sector, requester});
+                requesters.push_back({s->place(), requester});
         }
     for (auto& [sector, here] : sectors) {
         auto& [providers, room] = here;
@@ -479,8 +484,18 @@ void Fleet::tick(Tick now, EventLog& events, StarMap* map) {
     if (map)
         progress->set_supply(map->total_left());
     limit_providers(map);
-    for (const std::unique_ptr<FleetShip>& s : ships)
-        s->ship.tick(map ? &map->at(s->sector).reserves : nullptr);
+    for (const std::unique_ptr<FleetShip>& s : ships) {
+        if (!map) {
+            s->ship.tick(nullptr);
+        } else if (s->in_transit()) {
+            // Nothing to gather between sectors.
+            Reserves none{};
+            s->ship.tick(&none);
+        } else {
+            Sector& here = map->at(s->sector);
+            s->ship.tick(&here.reserves, here.field);
+        }
+    }
     link(now, events, map);
     std::erase_if(transfers, [&](const Transfer& t) {
         if (t.arrives > now)

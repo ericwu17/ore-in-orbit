@@ -23,12 +23,13 @@ std::optional<int> raw_resource_index(ItemKind kind);
 // kRawResources index. 0: run out (or never there).
 using Reserves = std::array<int, kRawResourceCount>;
 
-// What home starts with: enough of each to reach the "Escape velocity"
-// delivery (weapons) with a factory of a fair size, a jump and a first
-// fight's ammunition, and a margin over (see the readme's
-// "Running out" section for the sums); and some of everything, iridium
-// included, so no recipe is out of reach at home.
-constexpr Reserves kHomeReserves = {7000, 1200, 1100, 1700, 1000};
-// What a sector other than home starts with of each resource it has (none
-// of the others): more than home.
+// What home starts with: a starter stock, enough for the first acts'
+// requisitions, a small factory and the fuel for the first jumps, and no
+// iridium. Home is the fleet's harbor, where every delivery is taken, not
+// its mine: past the first acts, ore comes from the sectors around it (see
+// sector.h), each with its own field.
+constexpr Reserves kHomeReserves = {2500, 600, 500, 1000, 0};
+// What a sector other than home holds of an ore it has as its minor one.
+// Its field (its main ore) holds kFieldReserveFactor times as much.
 constexpr Reserves kSectorReserves = {10'500, 1800, 1650, 2550, 1500};
+constexpr int kFieldReserveFactor = 2;

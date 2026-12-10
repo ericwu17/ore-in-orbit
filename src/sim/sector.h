@@ -3,13 +3,23 @@
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
 // Sectors are linked to their neighbors; a ship jumps from one to a
-// neighbor (see World::jump). Sector 0 is home, where a game starts: safe,
-// with every raw resource. Around home lie kSafeSectors more safe sectors
-// (home's neighbors, then the nearest of theirs): no threat, no enemy, and
-// every raw resource too. Further out a sector may lack one resource or
-// another, and the threat grows, and with it the enemy ships lying in wait
-// (see enemies.h): a sector may hold one, or none, and one beaten is gone
-// for good.
+// neighbor (see World::jump), and the jump takes time, more the further
+// apart they are (travel_ticks). Sector 0 is home, where a game starts:
+// safe, with a starter stock of the common ores and no iridium. Around home
+// lie kSafeSectors more safe sectors (home's neighbors, then the nearest of
+// theirs): no threat, no enemy. Further out the threat grows, and with it
+// the enemy ships lying in wait (see enemies.h): a sector may hold one, or
+// none, and one beaten is gone for good.
+//
+// Ore geography: every sector but home has one field, a rich deposit of
+// one raw resource (kFieldReserveFactor times the usual reserves, gathered
+// kFieldBonus% faster), and sometimes a minor one of another at the usual
+// reserves; nothing else. Iron and copper never share a sector, so the
+// simplest component, a circuit, takes ore from two places. The safe
+// sectors have a field each of iron, copper, silica and carbon between
+// them; iridium fields lie out among the threatened ones. So a factory has
+// to bring ore together from several places: haulers on freight routes
+// (see fleet.h) are how.
 //
 // The deliveries (see deliveries.h, war.h) are all taken at home.
 //
@@ -46,6 +56,9 @@ struct Sector {
     // What's left to gather of each, from kHomeReserves (home) or
     // kSectorReserves (of what it has) down to 0.
     Reserves reserves{};
+    // Its field: the raw resource it's rich in (none at home, and in saves
+    // from before fields).
+    std::optional<ItemKind> field;
     int threat = 0;  // 0 (safe) to kMaxThreat
     // The enemy ship waiting there, until it's beaten (never at threat 0).
     std::optional<EnemyClass> enemy;
@@ -88,12 +101,24 @@ public:
     // What every sector together has left of each raw resource.
     Reserves total_left() const;
 
+    // The neighbor of `from` on a shortest path (fewest jumps) to `to`;
+    // nullopt if `from` is `to`, or either isn't on the map.
+    std::optional<int> next_hop(int from, int to) const;
+    // How long a jump from `a` to `b` (neighbors) takes: kTicksPerSecond for
+    // every unit of map distance between them, at least kMinTravelTicks.
+    Tick travel_ticks(int a, int b) const;
+
     // A ship arrived in `i`: visited from now on.
     void visit(int i);
 };
 
 // How many sectors StarMap::generate() makes.
 constexpr int kStarMapSize = 24;
+// The shortest jump.
+constexpr Tick kMinTravelTicks = 10 * kTicksPerSecond;
+// How much faster collectors gather a sector's field (percent).
+constexpr int kFieldBonus = 50;
+
 // How many safe sectors (threat 0, never an enemy) it makes around home,
 // home not counted.
 constexpr int kSafeSectors = 6;

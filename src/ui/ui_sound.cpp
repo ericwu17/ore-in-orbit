@@ -86,6 +86,7 @@ std::optional<Cue> CueFor(const Event& e) {
     case EventKind::CargoLanded:       return Cue{Sound::GameCargoLand, 1.0f, Heard::OnShownShip};
     case EventKind::ThrustersCharged:  return Cue{Sound::GameThrustersCharged, 1.0f, Heard::OnShownShip};
     case EventKind::Jumped:            return Cue{Sound::GameJump, 1.0f, Heard::OnShownShip};
+    case EventKind::Arrived:           return std::nullopt;
     case EventKind::ResourceRunOut:    return Cue{Sound::UiError, 0.8f, Heard::Anywhere};
     }
     return std::nullopt;
@@ -133,7 +134,7 @@ void PlayEventSounds(const World& world, const std::vector<Event>& events) {
         const std::optional<Cue> cue = CueFor(e);
         if (!cue)
             continue;
-        if (cue->heard == Heard::InShownSector && (!shown || shown->sector != e.sector))
+        if (cue->heard == Heard::InShownSector && (!shown || shown->in_transit() || shown->sector != e.sector))
             continue;
         if (cue->heard == Heard::OnShownShip && (!shown || shown->id != e.ship))
             continue;
@@ -153,7 +154,7 @@ void PlayFrameSounds(Screen screen, const World& world) {
     const FleetShip* shown = screen == Screen::Playing ? world.get_fleet().find(g_fleet.current) : nullptr;
     if (screen == Screen::Playing && world.fleet_lost())
         audio::StopMusic();
-    else if (shown && world.engagement_in(shown->sector))
+    else if (shown && world.fight_of(*shown))
         audio::PlayMusic(audio::MusicMood::Combat);
     else
         audio::PlayMusic(audio::MusicMood::Calm);

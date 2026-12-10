@@ -778,6 +778,31 @@ struct SaveAccess {
             // Only for a provider.
             if (s->provides)
                 ship["provides"] = true;
+            // Only while in transit.
+            if (s->transit)
+                ship["transit"] = {{"from", s->transit->from},
+                                   {"to", s->transit->to},
+                                   {"departed", s->transit->departed},
+                                   {"arrives", s->transit->arrives}};
+            // Only with a route.
+            if (!s->route.stops.empty()) {
+                Json stops = Json::array();
+                for (const RouteStop& stop : s->route.stops) {
+                    Json js = {{"sector", stop.sector}};
+                    switch (stop.depart) {
+                    case Depart::Wait:    js["wait"] = stop.seconds; break;
+                    case Depart::Holds:   js["holds"] = stop.count; break;
+                    case Depart::Emptied: js["emptied"] = stop.count; break;
+                    }
+                    if (stop.item)
+                        js["item"] = item_id(*stop.item);
+                    stops.push_back(std::move(js));
+                }
+                Json route = {{"stops", std::move(stops)}, {"running", s->route.running}, {"next", s->route.next}};
+                if (s->route.arrived)
+                    route["arrived"] = *s->route.arrived;
+                ship["route"] = std::move(route);
+            }
             ships.push_back(std::move(ship));
         }
         Json transfers = Json::array();
@@ -822,12 +847,56 @@ struct SaveAccess {
             if (!map.at(sector).visited)
                 throw LoadError("a ship in a sector never visited");
             fleet.ships.push_back(std::make_unique<FleetShip>(FleetShip{
-                id, std::move(name), load_ship(s.at("ship"), fleet.progress), sector, std::nullopt}));
+                id, std::move(name), load_ship(s.at("ship"), fleet.progress), sector, std::nullopt, false, std::nullopt, Route{}}));
             if (const auto target = s.find("target"); target != s.end())
                 fleet.ships.back()->target = GridPos{load_coord(target->at("x")), load_coord(target->at("y"))};
             // Not a provider in saves from before there were providers.
             if (const auto provides = s.find("provides"); provides != s.end())
                 fleet.ships.back()->provides = provides->get<bool>();
+            // Docked, with no route, in saves from before travel took time.
+            if (const auto transit = s.find("transit"); transit != s.end()) {
+                Transit t;
+                t.from = static_cast<int>(load_int(transit->at("from"), 0, map.size() - 1));
+                t.to = static_cast<int>(load_int(transit->at("to"), 0, map.size() - 1));
+                if (t.from != sector || !map.linked(t.from, t.to))
+                    throw LoadError("a ship in transit between sectors not linked");
+                t.departed = load_tick(transit->at("departed"), now);
+                t.arrives = load_tick(transit->at("arrives"), now + map.travel_ticks(t.from, t.to));
+                if (t.arrives <= now)
+                    throw LoadError("a ship that should have arrived already");
+                fleet.ships.back()->transit = t;
+            }
+            if (const auto route = s.find("route"); route != s.end()) {
+                Route r;
+                for (const Json& js : load_array(route->at("stops"), "route stops")) {
+                    RouteStop stop;
+                    stop.sector = static_cast<int>(load_int(js.at("sector"), 0, map.size() - 1));
+                    if (const auto wait = js.find("wait"); wait != js.end()) {
+                        stop.depart = Depart::Wait;
+                        stop.seconds = static_cast<int>(load_int(*wait, 0, 1'000'000));
+                    } else if (const auto holds = js.find("holds"); holds != js.end()) {
+                        stop.depart = Depart::Holds;
+                        stop.count = static_cast<int>(load_int(*holds, 0, 100'000'000));
+                    } else {
+                        stop.depart = Depart::Emptied;
+                        stop.count = static_cast<int>(load_int(js.at("emptied"), 0, 100'000'000));
+                    }
+                    if (const auto item = js.find("item"); item != js.end())
+                        stop.item = load_item(*item);
+                    // A stop counting an item the game no longer knows
+                    // waits a while instead.
+                    if (stop.depart != Depart::Wait && !stop.item)
+                        stop.depart = Depart::Wait;
+                    r.stops.push_back(stop);
+                }
+                if (r.stops.size() > static_cast<std::size_t>(kMaxRouteStops))
+                    throw LoadError("a route with too many stops");
+                r.running = route->at("running").get<bool>() && r.stops.size() >= 2;
+                r.next = static_cast<int>(load_int(route->at("next"), 0, std::max<std::int64_t>(0, static_cast<std::int64_t>(r.stops.size()) - 1)));
+                if (const auto arrived = route->find("arrived"); arrived != route->end())
+                    r.arrived = load_tick(*arrived, now);
+                fleet.ships.back()->route = std::move(r);
+            }
         }
         if (fleet.ships.empty())
             throw LoadError("the fleet has no ships");
@@ -875,6 +944,9 @@ struct SaveAccess {
                 {"beaten", s.beaten},
                 {"visited", s.visited},
             });
+            // Only where there's one.
+            if (s.field)
+                sectors.back()["field"] = item_id(*s.field);
         }
         return {{"sectors", std::move(sectors)}};
     }
@@ -909,6 +981,12 @@ struct SaveAccess {
             }
             s.beaten = js.at("beaten").get<bool>();
             s.visited = js.at("visited").get<bool>();
+            // None in saves from before fields.
+            if (const auto field = js.find("field"); field != js.end()) {
+                s.field = load_item(*field);
+                if (s.field && !raw_resource_index(*s.field))
+                    throw LoadError("a field of something that isn't a raw resource");
+            }
             map.sectors.push_back(std::move(s));
         }
         std::vector<bool> reached(map.sectors.size(), false);

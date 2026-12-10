@@ -162,7 +162,7 @@ void DrawCombatOverlay(ImDrawList* draw, const Ship& ship, const Engagement& fig
 }
 
 void DrawEnemyPanel(World& world, FleetShip& shown, ImVec2 avail) {
-    const Engagement* fight = world.engagement_in(shown.sector);
+    const Engagement* fight = world.fight_of(shown);
     if (!fight)
         return;
     const Ship& enemy = fight->ship;

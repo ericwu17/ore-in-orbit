@@ -140,11 +140,11 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
         ImGui::SetItemTooltip("Puts that enemy ship in %s, in place of any there",
                               world.get_map().at(current.sector).name.c_str());
         ImGui::SameLine();
-        ImGui::BeginDisabled(!world.engagement_in(current.sector));
+        ImGui::BeginDisabled(!world.fight_of(current));
         if (ImGui::Button("Beat enemy"))
             world.defeat_enemy(current.id);
         ImGui::EndDisabled();
-        if (const Engagement* fight = world.engagement_in(current.sector))
+        if (const Engagement* fight = world.fight_of(current))
             ImGui::Text("Fighting a %s: its bridge %d, %zu shots flying", fight->design().name,
                         fight->ship.get_bridge().get_hp(), fight->shots.size());
         else

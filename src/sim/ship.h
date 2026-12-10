@@ -265,6 +265,7 @@ public:
     // (if any) recharges. Collectors gather from `reserves`, what's left of
     // each raw resource where the ship is, taking what they catch out of
     // it (see Collector::gather); null, as for a ship on its own, gives
-    // them no end of it.
-    void tick(Reserves* reserves = nullptr);
+    // them no end of it. Those aimed at `field`, the sector's field, gather
+    // kFieldBonus% faster.
+    void tick(Reserves* reserves = nullptr, std::optional<ItemKind> field = std::nullopt);
 };

@@ -43,6 +43,32 @@ Reserves StarMap::total_left() const {
     return left;
 }
 
+std::optional<int> StarMap::next_hop(int from, int to) const {
+    if (from == to || from < 0 || to < 0 || from >= size() || to >= size())
+        return std::nullopt;
+    // Back from `to`: the first step on a shortest path from `from` is the
+    // neighbor of `from` nearest `to`.
+    std::vector<int> hops(sectors.size(), -1);
+    hops[static_cast<std::size_t>(to)] = 0;
+    for (std::deque<int> queue{to}; !queue.empty(); queue.pop_front())
+        for (const int j : at(queue.front()).neighbors)
+            if (hops[static_cast<std::size_t>(j)] < 0) {
+                hops[static_cast<std::size_t>(j)] = hops[static_cast<std::size_t>(queue.front())] + 1;
+                queue.push_back(j);
+            }
+    std::optional<int> best;
+    for (const int j : at(from).neighbors)
+        if (hops[static_cast<std::size_t>(j)] >= 0 &&
+            (!best || hops[static_cast<std::size_t>(j)] < hops[static_cast<std::size_t>(*best)]))
+            best = j;
+    return best;
+}
+
+Tick StarMap::travel_ticks(int a, int b) const {
+    const float d = std::hypot(at(a).x - at(b).x, at(a).y - at(b).y);
+    return std::max(kMinTravelTicks, static_cast<Tick>(d * static_cast<float>(kTicksPerSecond)));
+}
+
 void StarMap::visit(int i) {
     sectors[static_cast<std::size_t>(i)].visited = true;
 }
@@ -163,21 +189,6 @@ StarMap StarMap::generate(std::uint64_t seed) {
                                   [&](const Sector& other) { return other.name == s.name; });
         }
         // Each resource, likely; iridium less so near home. Two at least.
-        int present = 0;
-        for (int r = 0; r < kRawResourceCount; ++r) {
-            const bool iridium = kRawResources[r] == ItemKind::IridiumOre;
-            if (!rng.chance(iridium ? 0.45f - far * 0.3f : 0.25f)) {
-                s.reserves[static_cast<std::size_t>(r)] = kSectorReserves[static_cast<std::size_t>(r)];
-                ++present;
-            }
-        }
-        while (present < 2) {
-            const auto r = static_cast<std::size_t>(rng.range(0, kRawResourceCount - 1));
-            if (s.reserves[r] == 0) {
-                s.reserves[r] = kSectorReserves[r];
-                ++present;
-            }
-        }
         s.threat = std::clamp(static_cast<int>(far * 5.0f + rng.unit() * 1.2f - 0.3f), 0, kMaxThreat);
         // An enemy, more likely the higher the threat.
         if (s.threat > 0 && rng.chance(0.5f + 0.1f * static_cast<float>(s.threat))) {
@@ -188,18 +199,6 @@ StarMap StarMap::generate(std::uint64_t seed) {
     // Everything home lacks, or will run out of, is a jump away: each raw
     // resource in at least one of home's neighbors (the nearest of them,
     // if none has it).
-    for (int r = 0; r < kRawResourceCount; ++r) {
-        const std::vector<int>& next_door = sectors[0].neighbors;
-        const auto i = static_cast<std::size_t>(r);
-        const auto has = [&](int s) { return sectors[static_cast<std::size_t>(s)].reserves[i] > 0; };
-        if (!next_door.empty() && std::none_of(next_door.begin(), next_door.end(), has)) {
-            const int nearest = *std::min_element(next_door.begin(), next_door.end());  // the index grows outward
-            sectors[static_cast<std::size_t>(nearest)].reserves[i] = kSectorReserves[i];
-        }
-    }
-
-    // The safe sectors: home's neighbors, then theirs, and so on, the
-    // nearest first, kSafeSectors of them.
     std::vector<int> hops(static_cast<std::size_t>(n), -1);
     hops[0] = 0;
     for (std::deque<int> queue{0}; !queue.empty(); queue.pop_front())
@@ -219,7 +218,68 @@ StarMap StarMap::generate(std::uint64_t seed) {
         Sector& s = sectors[static_cast<std::size_t>(i)];
         s.threat = 0;
         s.enemy.reset();
-        s.reserves = kSectorReserves;  // all of everything: none runs short of a kind
+    }
+
+    // Fields. The safe sectors share out iron, copper, silica and carbon
+    // (the nearest four one each, in an order of the seed's), then iron
+    // and carbon again, the ores needed most; the rest, by chance, with
+    // iridium likelier the further out.
+    using enum ItemKind;
+    std::vector<ItemKind> safe_fields = {IronOre, CopperOre, Silica, Carbon};
+    std::vector<ItemKind> more_fields = {IronOre, Carbon};
+    const auto shuffle = [&](std::vector<ItemKind>& v) {
+        for (std::size_t k = v.size(); k > 1; --k)
+            std::swap(v[k - 1], v[static_cast<std::size_t>(rng.range(0, static_cast<int>(k) - 1))]);
+    };
+    shuffle(safe_fields);
+    shuffle(more_fields);
+    safe_fields.insert(safe_fields.end(), more_fields.begin(), more_fields.end());
+    for (int i = 1; i < n; ++i) {
+        Sector& s = sectors[static_cast<std::size_t>(i)];
+        const auto place = std::find(safe.begin(), safe.end(), i);
+        ItemKind field = IronOre;
+        if (place != safe.end() && static_cast<std::size_t>(place - safe.begin()) < safe_fields.size()) {
+            field = safe_fields[static_cast<std::size_t>(place - safe.begin())];
+        } else {
+            const float far = distance(s, home) / kMapRadius;  // 0 to 1
+            if (rng.chance(0.15f + far * 0.35f))
+                field = IridiumOre;
+            else
+                field = kRawResources[static_cast<std::size_t>(rng.range(0, 3))];
+        }
+        s.field = field;
+        const auto f = static_cast<std::size_t>(*raw_resource_index(field));
+        s.reserves[f] = kFieldReserveFactor * kSectorReserves[f];
+        // A minor one, now and then: never iridium in a safe sector, and
+        // never iron with copper (or copper with iron).
+        if (rng.chance(0.4f)) {
+            std::vector<int> minor;
+            for (int r = 0; r < kRawResourceCount; ++r) {
+                const ItemKind kind = kRawResources[r];
+                const bool metals = (kind == IronOre || kind == CopperOre) && (field == IronOre || field == CopperOre);
+                if (kind != field && !metals && !(kind == IridiumOre && place != safe.end()))
+                    minor.push_back(r);
+            }
+            const auto r = static_cast<std::size_t>(minor[static_cast<std::size_t>(
+                rng.range(0, static_cast<int>(minor.size()) - 1))]);
+            s.reserves[r] = kSectorReserves[r];
+        }
+    }
+    // At least two iridium fields on every map: the nearest threatened
+    // sectors without one, if chance made too few.
+    const auto iridium = [](const Sector& sector) { return sector.field == IridiumOre; };
+    while (std::count_if(sectors.begin(), sectors.end(), iridium) < 2) {
+        int j = 1;
+        while (j < n && (std::find(safe.begin(), safe.end(), j) != safe.end() ||
+                         iridium(sectors[static_cast<std::size_t>(j)])))
+            ++j;
+        if (j >= n)
+            break;
+        Sector& s = sectors[static_cast<std::size_t>(j)];
+        s.reserves = Reserves{};
+        s.field = IridiumOre;
+        const auto f = static_cast<std::size_t>(*raw_resource_index(IridiumOre));
+        s.reserves[f] = kFieldReserveFactor * kSectorReserves[f];
     }
 
     map.visit(0);
