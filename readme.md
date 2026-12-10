@@ -306,7 +306,7 @@ on the map, with their resources.
 
 #### Ore geography
 
-Home is the fleet's harbor, not its mine: it holds a starter stock (2,000
+Home is the fleet's harbor, not its mine: it holds a starter stock (2,500
 iron ore, 850 copper ore, 650 silica, 1,000 carbon, no iridium), enough for
 the first acts and the first jumps, and no more. Every other sector has one
 field: a rich deposit of one raw resource, holding four times a sector's
