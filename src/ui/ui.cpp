@@ -11,6 +11,8 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <string>
+#include <string_view>
 
 namespace ui {
 
@@ -325,6 +327,22 @@ std::string BuildKeys() {
     return std::string(KeyName(Action::Build1)) + "-" + KeyName(Action::Build9);
 }
 
+// "WASD": the pan keys, up, left, down, right; with "/" between them if
+// any was rebound to more than one character ("Up/Left/Down/Right").
+std::string PanKeys() {
+    const Action order[] = {Action::PanUp, Action::PanLeft, Action::PanDown, Action::PanRight};
+    bool short_names = true;
+    for (const Action a : order)
+        short_names &= std::string_view(KeyName(a)).size() == 1;
+    std::string keys;
+    for (const Action a : order) {
+        if (!keys.empty() && !short_names)
+            keys += "/";
+        keys += KeyName(a);
+    }
+    return keys;
+}
+
 // One hint in the bar under the grid: a key cap, then what it does.
 void Hint(const char* key, const char* does) {
     theme::KeyCap(key);
@@ -349,6 +367,7 @@ void DrawHintBar(ImVec2 min, float width) {
     if (g_map.shown) {
         Hint("LMB", "sector details");
         Hint("Drag", "pan");
+        Hint(PanKeys().c_str(), "pan");
         Hint("Wheel", "zoom");
         Hint(KeyName(Action::StarMap), "back to the ship");
     } else if (bp.tool == Tool::Copy) {
@@ -381,6 +400,7 @@ void DrawHintBar(ImVec2 min, float width) {
         Hint("RMB", "remove");
         Hint(KeyName(Action::Pick), "pick the building under the mouse");
         Hint(BuildKeys().c_str(), "build");
+        Hint(("Drag, " + PanKeys()).c_str(), "pan");
         Hint("Shift", "settings");
     }
     ImGui::PopClipRect();
@@ -404,7 +424,7 @@ void DrawKeysWindow() {
     }
     const std::string build = BuildKeys();
     const std::string turn = TurnKeys();
-    const std::string pan = std::string("MMB drag, ") + KeyName(Action::Pan);
+    const std::string pan = PanKeys() + ", MMB drag";
     const std::string ships = std::string(KeyName(Action::PreviousShip)) + " / " + KeyName(Action::NextShip);
     const struct {
         const char* key;
@@ -416,7 +436,8 @@ void DrawKeysWindow() {
         {"Shift+RMB", "Copy a building's settings"},
         {"Shift+LMB / drag", "Paste them onto buildings that can take them"},
         {"Wheel", "Zoom"},
-        {pan.c_str(), "Pan"},
+        {pan.c_str(), "Pan (on the ship and the star map)"},
+        {"LMB drag", "Pan, with nothing selected to build (on the star map: always)"},
         {build.c_str(), "Pick the item to build (again: build nothing)"},
         {"RMB a palette icon", "Hand-craft one (Shift: 5)"},
         {turn.c_str(), "Turn what you're building, or the blueprint"},

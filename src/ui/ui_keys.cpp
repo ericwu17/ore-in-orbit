@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <string>
@@ -46,7 +47,10 @@ constexpr std::array<ActionInfo, kActionCount> kActions = {{
     {"blueprints", "Blueprint library", ImGuiKey_B},
     {"encyclopedia", "Encyclopedia", ImGuiKey_E},
     {"keys_list", "List of keys", ImGuiKey_Slash},
-    {"pan", "Pan (hold)", ImGuiKey_Space},
+    {"pan_up", "Pan up (hold)", ImGuiKey_W},
+    {"pan_left", "Pan left (hold)", ImGuiKey_A},
+    {"pan_down", "Pan down (hold)", ImGuiKey_S},
+    {"pan_right", "Pan right (hold)", ImGuiKey_D},
 }};
 
 // The modifiers a key can have: Shift is taken (turning back, x5, the
@@ -221,9 +225,20 @@ bool ActionPressed(Action action) {
 
 bool ActionDown(Action action) {
     const ImGuiKeyChord chord = g_keys.keys[Index(action)];
-    const ImGuiKeyChord mods = chord & kBindableMods;
     return !ImGui::GetIO().WantTextInput && ImGui::IsKeyDown(KeyOf(chord)) &&
-           (ImGui::GetIO().KeyMods & mods) == mods;
+           (ImGui::GetIO().KeyMods & kBindableMods) == (chord & kBindableMods);
+}
+
+ImVec2 KeyPanDelta() {
+    if (CapturingKey() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+        return ImVec2(0.0f, 0.0f);
+    const float x = (ActionDown(Action::PanLeft) ? 1.0f : 0.0f) - (ActionDown(Action::PanRight) ? 1.0f : 0.0f);
+    const float y = (ActionDown(Action::PanUp) ? 1.0f : 0.0f) - (ActionDown(Action::PanDown) ? 1.0f : 0.0f);
+    if (x == 0.0f && y == 0.0f)
+        return ImVec2(0.0f, 0.0f);
+    // A steady speed on screen, whatever the zoom; no faster on a diagonal.
+    const float step = ImGui::GetFrameHeight() * 24.0f * ImGui::GetIO().DeltaTime / std::hypot(x, y);
+    return ImVec2(x * step, y * step);
 }
 
 const char* KeyName(Action action) {
