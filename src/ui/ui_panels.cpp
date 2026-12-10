@@ -393,11 +393,11 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
     if (dynamic_cast<const Provider*>(&b)) {
         ImGui::TextColored(theme::kTextDim,
                            "Belt items into it: it passes them straight on to requesters on any ship in "
-                           "this sector, this one included, or to a delivery taken here, up to %d a second",
+                           "this sector, this one included, or, at Home, to the deliveries, up to %d a second",
                            static_cast<int>(kTicksPerSecond / kLinkTicks));
         ImGui::TextColored(theme::kTextDim,
-                           "It holds nothing, so it only takes what a requester here is ready for or a "
-                           "delivery here still wants; the rest waits on the belts");
+                           "It holds nothing, so it only takes what a requester here is ready for or (at "
+                           "Home) a delivery still wants; the rest waits on the belts");
     }
     if (const auto* requester = dynamic_cast<const Requester*>(&b)) {
         const std::optional<ItemKind> filter = requester->get_filter();

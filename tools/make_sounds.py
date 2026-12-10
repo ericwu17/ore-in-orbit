@@ -275,19 +275,6 @@ def beep(freq, dur, duty=0.25, bits=6):
     return crush(square(freq, dur, duty) * adsr(dur, 0.002, 0.02, 0.7, 0.02), bits)
 
 
-def zap(f0, f1, dur, duty=0.5, res=0.6, cutoff=6000, curve=5):
-    """A chip-style laser: a pulse diving in pitch, through a resonant filter
-    that dives with it."""
-    tone = square(ramp(f0, f1, dur), dur, duty)
-    cut = ramp(cutoff, cutoff * 0.15, dur)
-    return lowpass(tone, cut, res) * env(dur, 0.001, curve=curve)
-
-
-def burst(dur, cutoff=3000, hz=8000, curve=5, attack=0.001):
-    """A short blast of chip noise, low-passed."""
-    return lowpass(stepped_noise(dur, hz), cutoff) * env(dur, attack, curve=curve)
-
-
 # ---------------------------------------------------------------------------
 # The effects. Each is (description, function); the name is the file name.
 

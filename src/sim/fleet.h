@@ -150,7 +150,7 @@ enum class FleetResult {
     NoSuchShip,
     SameShip,       // sending to itself
     OtherSector,    // the ships aren't in the same sector
-    LayoutLocked,   // its delivery isn't complete yet
+    LayoutLocked,   // its tech isn't researched yet
     NoStarterPack,  // launching takes one from the bridge inventory
     NotEnoughForLayout,  // the layout's cost isn't all in the bridge inventory
     NothingToSend,
@@ -245,9 +245,6 @@ public:
 
     // Renames ship `id`; false if there's none.
     bool rename(int id, std::string name);
-    // Ship `id` is lost (its bridge destroyed): gone from the fleet, and
-    // the cargo on its way to it with it (see Transfer).
-    void remove(int id);
 
     // One simulation step at tick `now`: providers are set to take what
     // their sector asks for (limit_providers), every ship ticks (its belts

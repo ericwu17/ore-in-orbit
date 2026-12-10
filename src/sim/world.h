@@ -2,7 +2,7 @@
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
 // Travel: a ship jumps from its sector to a linked one when every ion
-// thruster its layout has is online and charged with fuel cells; the jump
+// thruster its layout has is charged with fuel cells; the jump
 // burns all their fuel, and takes the map's travel time between them
 // (StarMap::travel_ticks), in transit (see fleet.h) until it arrives.
 // Every sector is safe.

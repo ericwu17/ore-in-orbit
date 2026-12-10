@@ -57,7 +57,7 @@ mingw32-make && ./ore-in-orbit.exe
 
 ## How it plays
 
-So far there is a main menu (Play, Credits); Play opens the list of saved
+So far there is a main menu (Play, Settings, Credits); Play opens the list of saved
 games, to start a new one or carry on with one.
 
 ### The ship
@@ -201,9 +201,10 @@ is for and the deliveries waiting on it.
   (structural frames), after Steelworks; Logistics (express belts, cargo
   pods), after Steelworks and Sorting.
 - Tier 3: Microelectronics (advanced circuits), after Refining.
-- Tier 4: Shipwright (ship starter packs, the Hauler), Fabrication
-  (Fabricator Mk2), Tractor beams (tractor arrays) and Requesters (also
-  after Logistics), each after Structures and Microelectronics.
+- Tier 4: Fabrication (Fabricator Mk2) and Tractor beams (tractor arrays),
+  each after Structures and Microelectronics; Shipwright (ship starter
+  packs, the Hauler), after Structures, Microelectronics and Logistics;
+  Requesters, after Logistics and Microelectronics.
 - Tier 5: Iridium refining (iridium plates, from the ore only tractor arrays
   gather), after Tractor beams; Frigate hull, after Shipwright.
 - Tier 6: Processors, after Microelectronics and Iridium refining.
@@ -327,10 +328,10 @@ the miners that move, not the factory.
 (`tools/home_reserves_model.py` modelled home's old amounts, from when home
 had every ore; it hasn't been redone for the starter stock.)
 
+#### Jumps
+
 Travel itself costs little: a skiff's jump takes 20 fuel cells, 80 carbon.
 Fuel cells take nothing but carbon.
-
-#### Jumps
 
 Ships jump to a linked sector when every ion thruster their layout has is
 charged (10 fuel cells each). Thrusters draw their fuel cells straight from
@@ -370,9 +371,10 @@ the recipe book.
   the game it first puts away the copy / paste tool, then closes what's
   open, one at a time (Send cargo, Build a new ship, the Shop, the
   encyclopedia, the inspector, the keys
-  overlay, the star map, the Blueprints window), and then opens the pause
-  menu, whose Main menu saves the game. The pause menu also sets the
-  effects and music volumes.
+  overlay, the star map, the Freight route window, the War log, the
+  Blueprints window), and then opens the pause menu, whose Main menu saves
+  the game. The pause menu's settings set the effects and music volumes and
+  rebind the keys.
 - **Left click / drag**: build the selected item on the grid. A quick drag
   leaves no gaps, and belts drawn by dragging face the way the drag goes,
   turning at corners. Belt tunnels go down one per click, showing what they
@@ -665,7 +667,7 @@ One directory per layer under `src/`; includes name their layer
     directions and recipes by name, and checked reading.
   - `files.h/.cpp` — atomic writes, numbered file names and deleting, for
     both folders.
-  - `settings_file.h/.cpp` — the player's settings (the volumes), kept in
+  - `settings_file.h/.cpp` — the player's settings (the volumes and key bindings), kept in
     `settings.json`.
 - `src/ui/` — the only code that knows Dear ImGui exists.
   - `ui.h` — the `Screen` enum and the per-screen draw functions
@@ -703,7 +705,7 @@ One directory per layer under `src/`; includes name their layer
     and headless: the tests check each has its file).
   - `playlist.h` — the music's shuffle (header-only, tested headless).
   - `audio.h/.cpp` — a small mixer: decoding the embedded WAVs, the music
-    (songs fading in and out, crossfading on a change of mood) under any
+    (songs fading in and out) under any
     number of effects, the volumes.
   - `embedded_sounds.h/.cpp` — the embedded WAV files, by path (in their
     own file: they're large).

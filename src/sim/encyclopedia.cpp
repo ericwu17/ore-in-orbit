@@ -90,7 +90,7 @@ const char* item_description(ItemKind kind) {
     case ItemKind::CopperPlate:
         return "Smelted from copper ore: half of every circuit.";
     case ItemKind::Glass:
-        return "Smelted from silica. For refineries and solar furnaces, and wanted by many deliveries.";
+        return "Smelted from silica. For refineries, and wanted by many deliveries.";
     case ItemKind::Steel:
         return "Iron plates hardened with carbon in a furnace. Strong and slow to make: for frames, express "
                "belts and most bigger buildings.";
