@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <deque>
 #include <set>
 #include <string>
 
@@ -77,13 +78,6 @@ void test_generate() {
                 assert(n != i && map.linked(n, i));
                 assert(std::count(s.neighbors.begin(), s.neighbors.end(), n) == 1);
             }
-            assert(s.threat >= 0 && s.threat <= kMaxThreat);
-            // An enemy only where there's a threat, and one of those found at it.
-            if (s.enemy) {
-                const std::vector<EnemyClass> fits = enemies_for_threat(s.threat);
-                assert(std::find(fits.begin(), fits.end(), *s.enemy) != fits.end());
-            }
-            assert(!s.beaten);
             // Home: its starter stock, no field. Elsewhere: one field,
             // with kFieldReserveFactor times a sector's reserves, and at
             // most one minor ore, at a sector's; never iron with copper.
@@ -106,28 +100,38 @@ void test_generate() {
             // Only home is visited.
             assert(s.visited == (i == 0));
         }
-        // Home: safe, with a starter stock of the common ores, no iridium.
+        // Home, with a starter stock of the common ores, no iridium.
         const Sector& home = map.at(0);
-        assert(home.name == "Home" && home.threat == 0);
+        assert(home.name == "Home");
         assert(home.left(ItemKind::IridiumOre) == 0);
         for (int r = 0; r < 4; ++r)
             assert(home.reserves[static_cast<std::size_t>(r)] > 0);
-        for (const int n : home.neighbors)
-            assert(map.at(n).threat == 0 && !map.at(n).enemy);
-        // The safe sectors: fields of iron, copper, silica and carbon among
-        // them, no iridium anywhere in them.
-        int safe = 0;
-        std::set<ItemKind> safe_fields;
+        // The well-stocked sectors (the kSafeSectors nearest home, by
+        // jumps): fields of iron, copper, silica and carbon among them, no
+        // iridium anywhere in them.
+        std::vector<int> hops(static_cast<std::size_t>(map.size()), -1);
+        hops[0] = 0;
+        for (std::deque<int> queue{0}; !queue.empty(); queue.pop_front())
+            for (const int j : map.at(queue.front()).neighbors)
+                if (hops[static_cast<std::size_t>(j)] < 0) {
+                    hops[static_cast<std::size_t>(j)] = hops[static_cast<std::size_t>(queue.front())] + 1;
+                    queue.push_back(j);
+                }
+        std::vector<int> stocked;
         for (int i = 1; i < map.size(); ++i)
-            if (map.at(i).threat == 0 && !map.at(i).enemy) {
-                ++safe;
-                safe_fields.insert(*map.at(i).field);
-                assert(map.at(i).left(ItemKind::IridiumOre) == 0);
-            }
-        assert(safe >= kSafeSectors);
+            stocked.push_back(i);
+        std::stable_sort(stocked.begin(), stocked.end(), [&](int a, int b) {
+            return hops[static_cast<std::size_t>(a)] < hops[static_cast<std::size_t>(b)];
+        });
+        stocked.resize(static_cast<std::size_t>(kSafeSectors));
+        std::set<ItemKind> stocked_fields;
+        for (const int i : stocked) {
+            stocked_fields.insert(*map.at(i).field);
+            assert(map.at(i).left(ItemKind::IridiumOre) == 0);
+        }
         for (const ItemKind kind : {ItemKind::IronOre, ItemKind::CopperOre, ItemKind::Silica, ItemKind::Carbon})
-            assert(safe_fields.count(kind) == 1);
-        // Iridium fields out among the threatened sectors: two at least.
+            assert(stocked_fields.count(kind) == 1);
+        // Iridium fields further out: two at least.
         int iridium = 0;
         for (const Sector& sector : map.all())
             iridium += sector.field == ItemKind::IridiumOre ? 1 : 0;
@@ -146,18 +150,6 @@ void test_generate() {
         differs = differs || a.at(i).name != c.at(i).name;
     }
     assert(differs);
-    // Somewhere out there is dangerous.
-    bool hostile = false;
-    int enemies = 0;
-    int quiet = 0;
-    for (const Sector& s : a.all()) {
-        hostile = hostile || s.threat >= 3;
-        enemies += s.enemy ? 1 : 0;
-        quiet += s.threat > 0 && !s.enemy ? 1 : 0;
-    }
-    assert(hostile);
-    // Enemy ships to find, and threatening sectors without one.
-    assert(enemies >= 5 && quiet >= 1);
 }
 
 // Known: visited, or next to a visited sector.
@@ -264,13 +256,6 @@ void test_jump() {
     ship.burn_thrusters();
     assert(world.jump(id, next_door) == JumpResult::NotCharged);
     charge(ship);
-    assert(world.can_jump(id, next_door) == JumpResult::Ok);
-
-    // One knocked offline grounds the ship till it mends.
-    Building& engine = *ship.building_anchored_at(kThrusterB);
-    assert(engine.take_damage(engine.max_hp()));
-    assert(world.jump(id, next_door) == JumpResult::EngineOffline);
-    engine.repair(1);
     assert(world.can_jump(id, next_door) == JumpResult::Ok);
 
     assert(world.jump(id, next_door) == JumpResult::Ok);

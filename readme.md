@@ -1,7 +1,8 @@
 # Ore in Orbit
 
 A new game, in early development: a factory built on the hull of a ship,
-then a fleet of them, out across a hostile star map.
+then a fleet of them, out across a star map, supplying a war fought far
+away.
 
 C++20, SDL2, Dear ImGui (OpenGL3), ImPlot, and nlohmann::json (vendored in
 `third_party/nlohmann/`, for save files): a fixed-timestep simulation driven
@@ -100,7 +101,7 @@ three sides in turn.
 
 Unloaders are how items leave storage: an unloader faces a way, like a belt,
 and takes items out of the bridge or the cargo hold behind it into whatever
-is in front of it (a belt, a machine, a weapon, another hold), one every
+is in front of it (a belt, a machine, another hold), one every
 1/6 of a second, as fast as a transport belt carries them. It takes only the
 item picked for it, or with none every item the storage holds, in turn,
 skipping those the front won't take. One with no bridge or hold behind it is
@@ -118,9 +119,10 @@ goes wait for the next.
 
 ### The war effort: deliveries, currency and the shop
 
-Home is at war. The pirate clans are pushing in from the outer sectors, and
-Home's War Office turns to the factory-ship for everything its guard needs.
-Every delivery is taken at Home, and every one goes to the front; Home is
+Home is at war, at a front far beyond the star map, and its War Office
+turns to the factory-ship for everything the Navy needs out there. No
+fighting ever reaches the map. Every delivery is taken at Home, and every
+one is shipped on to the front; Home is
 marked on the star map with a green diamond while it has a delivery open (a
 hollow one while every one there waits on a tech). Hover it on the map to
 see what it asks for, how much is in, and what it pays. Mining elsewhere
@@ -129,22 +131,23 @@ means hauling the goods home.
 There are two kinds of delivery, both listed in the War effort section of
 the right panel:
 
-- Requisitions, told in six acts, written out by hand: First pickets,
-  Raider season, Holding the line, The drydocks, Iridium and The flagship.
-  Each act opens with a briefing from the War Office and posts its two or
-  three requisitions at once (picket hull plating, armor plate, gun
-  platforms, fire control, iridium armor, the flagship's keel...), to make
+- Requisitions, told in six acts, written out by hand: The call-up,
+  Convoys, Forward depots, The drydocks, Iridium and The flagship. The war
+  itself is fought at a distant front, never seen: home's part is to keep
+  the Navy supplied. Each act opens with a briefing from the War Office and
+  posts its two or three requisitions at once (transport plating, convoy
+  hulls, lane beacons, drydock frames, iridium plating, the flagship's
+  keel...), to make
   in any order. Each act asks for more, and for parts needing later techs,
   than the one before (about 5, 10, 16, 24, 35 and 50 currency a
   requisition); one asking for something locked waits for its tech. Once
-  every requisition of an act is made, its after-action report comes in and
+  every requisition of an act is made, its report comes in and
   the next act opens, announced in a banner over the grid.
 - Standing quotas, from the start and for good: each line of goods asks for
   one quota at a time, the next posted as soon as the last is made. Fleet
   yards takes iron and what's made from it (plates, gears, steel, frames)
-  and iridium plates; Munitions copper, glass, focus crystals, silicon,
-  plastic and the ammunition of weapons the fleet has found; Signals corps
-  (from when Raider season is done) circuits, advanced circuits and
+  and iridium plates; Stores copper plates, glass, silicon and plastic;
+  Signals corps (from when Convoys is done) circuits, advanced circuits and
   processors. Never fuel cells, the fleet's jump fuel. Each quota aims to
   pay 6 currency plus twice the square root of all the currency deliveries
   have paid so far, up to 60 (1,500 raw resources). The quotas keep
@@ -168,7 +171,7 @@ the right panel:
     up again, if nothing was delivered toward it yet; otherwise it says so.
 
 The War log (L, or the button above the grid) keeps the War Office's
-briefings and after-action reports, the latest first, and marks what's new.
+briefings and reports, the latest first, and marks what's new.
 
 Bring a ship home, belt the goods into a provider on it, and the provider
 hands them straight over, 12 a second, and they're used up. A provider
@@ -193,24 +196,21 @@ a choice at every step; the Shop lists them tier by tier, with what each
 is for and the deliveries waiting on it.
 
 - Tier 1, open from the start: Steelworks (steel), Sorting (filter and
-  reverse sorters, routers), Unloading (unloaders, belt tunnels) and Optics
-  (focus crystals, the burst laser's ammunition).
+  reverse sorters, routers) and Unloading (unloaders, belt tunnels).
 - Tier 2: Refining (the refinery, plastic, silicon) and Structures
   (structural frames), after Steelworks; Logistics (express belts, cargo
   pods), after Steelworks and Sorting.
 - Tier 3: Microelectronics (advanced circuits), after Refining.
 - Tier 4: Shipwright (ship starter packs, the Hauler), Fabrication
-  (Fabricator Mk2), Tractor beams (tractor arrays), Shielding (shield
-  projectors) and Requesters (also after Logistics), each after Structures
-  and Microelectronics.
+  (Fabricator Mk2), Tractor beams (tractor arrays) and Requesters (also
+  after Logistics), each after Structures and Microelectronics.
 - Tier 5: Iridium refining (iridium plates, from the ore only tractor arrays
-  gather), after Tractor beams; Frigate hull, after Shipwright and
-  Shielding.
+  gather), after Tractor beams; Frigate hull, after Shipwright.
 - Tier 6: Processors, after Microelectronics and Iridium refining.
 - Tier 7, the capstones: Starforge (Fabricator Mk3), after Fabrication and
   Processors; Carrier hull, after Frigate hull and Processors.
 
-Every tech costs 375 currency in all. The acts' requisitions pay 360 in
+Every tech costs 342 currency in all. The acts' requisitions pay 341 in
 all; the quotas the rest, and keep paying after, up to 60 a quota, until
 the map's ore is gone. A player who makes every delivery they can, and buys
 the cheapest tech they can afford, has made every act and bought the whole
@@ -224,7 +224,6 @@ the last (from 40 currency, up to level 30), each opened by a tech:
   gather faster.
 - Assembly (after Fabrication): furnaces, fabricators and refineries
   craft faster.
-- Gunnery (after Shielding): the fleet's weapons do more damage.
 
 A player who buys the cheapest research they can has about ten levels of
 each by the time the map runs dry.
@@ -278,7 +277,7 @@ until it holds at most so many. What it holds is counted in its bridge and
 cargo holds. Started, it runs round them on its own, like a train: it waits
 out each stop, then heads for the next, jump by jump through the sectors
 between (the fewest jumps), each as soon as its thrusters are charged, on
-the fuel cells in its bridge. It doesn't jump out of a fight. Its tab shows
+the fuel cells in its bridge. Its tab shows
 "(R)", the map draws its route in teal with the stops numbered, and the
 Route window and Fleet section say where it's at ("at Tauos Expanse, 120
 Iron ore aboard, till 500 Iron ore aboard"). Jumping it by hand stops it.
@@ -292,10 +291,9 @@ requesters. More haulers on the same route move more: copy the ship.
 ### The star map
 
 Beyond home lies a star map of sectors (M, or the Map button above the grid),
-a new one for each game, each with a threat, growing with the distance from
-home. Home and the six sectors nearest it (its neighbors, then theirs) are
-safe: no threat and no enemy ships. A sector a ship has been to is visited;
-it and its neighbors show on the map, with their resources and threat.
+a new one for each game. Every sector is safe: there are no enemies
+anywhere. A sector a ship has been to is visited; it and its neighbors show
+on the map, with their resources.
 
 #### Ore geography
 
@@ -308,9 +306,9 @@ reserves (21,000 iron ore, 3,600 copper ore, 3,300 silica, 5,100 carbon or
 it has a minor ore beside it, at the usual reserves (10,500, 1,800, 1,650,
 2,550 or 1,500). Nothing else: a collector aimed at what a sector lacks
 stalls there. Iron and copper never share a sector, so a circuit takes ore
-from two places. The safe sectors have a field each of iron, copper, silica
+from two places. The six sectors nearest home (its neighbors, then theirs) have a field each of iron, copper, silica
 and carbon between them (and a second iron and carbon); iridium fields lie
-out among the threatened sectors, two at least on every map. The map card
+further out, two at least on every map. The map card
 and the sector's tooltip name its field.
 
 So a factory has to bring ore together from several places, and the way to
@@ -347,64 +345,20 @@ button says how long). A ship in transit shows where it's bound and how long
 till it gets there, on its tab, on the map (moving along the link) and in a
 banner over its grid. In transit it gathers nothing, trades with no other
 ship and makes no deliveries, but its machines and belts run on what it
-carries. It fights nothing on the way; it meets what waits where it arrives.
-
-### Combat
-
-Fights are ship to ship. A sector may hold an enemy ship (the higher its
-threat, the likelier and the tougher: scouts, raiders, gunships, corsairs,
-dreadnoughts). While any of your ships is in its sector, the two fight; leave
-and it's left as it was, to fight afresh another time. The enemy panel beside
-your grid shows its ship, its bridge, shields and evasion: click one of its
-buildings to have your weapons fire at it (right click to clear), or they
-pick its shields, then its weapons, then its bridge.
-
-Weapons are the only buildings that need power: each charges while it holds
-fuel cells and ammunition (delivered by belt), then fires a volley, burning
-one of each. Ammunition is dear, each round a volley's worth of refined
-parts, so a ship's guns need a factory behind them. Weapons can't be made:
-they are found, salvaged from beaten enemy ships, and finding one unlocks
-its ammunition's recipe. A new game starts with a burst laser, which fires
-focus crystals (from "Optics"); the others are the heavy laser
-(focus crystals too), the missile launcher (through shields), the ion
-blaster (knocks shields down and stuns what it hits), the flak cannon (a
-spread of pellets) and the beam emitter (sweeps a line, weakened by every
-shield layer up). Shield projectors (from the "Shielding" tech) each put up a layer
-that stops one laser shot or flak pellet, then recharges: a ship puts its
-layers back one at a time, a second each, so a volley can still break
-through; ion thrusters dodge 5% of shots each, up to 30%. Each ship layout
-has ports, marked tiles on its hull: a weapon goes only over a free weapon
-port (red, a crosshair), a shield projector only over a free shield port
-(teal, a ring), and nothing else over either. The skiff has 2 weapon ports
-and 1 shield port, the hauler 2 and 2, the frigate 3 and 2 and the carrier
-4 and 3.
-
-Enemy weapons shoot at your buildings by their design's priorities (its
-weapons, its shields, its engines, its bridge...), now and then at anything.
-A building shot to pieces is gone, with nothing refunded, except an engine,
-which is knocked offline (taking no fuel, and keeping the ship from jumping)
-until it mends. A ship whose bridge falls is lost, and with every ship, the
-game: the last save stays as it was, to try again from. Shoot the enemy's
-bridge down and its sector is cleared, for good, and your ship gets its
-salvage: materials and fuel, ammunition, some of its weapons, and maybe a
-weapon from its hold, one the fleet hasn't found. Jumping discharges every
-weapon. Buildings mend slowly while no enemy is near.
+carries.
 
 ### The encyclopedia
 
 The encyclopedia (E, or the button beside the Shop) looks up anything in
-the game: every item and building, every tech, the ship layouts and the
-enemy ships, by tab or by searching all of them at once (Enter opens the
+the game: every item and building, every tech and the ship layouts, by tab or by searching all of them at once (Enter opens the
 first match). Each entry says what it is and where it sits in the supply
 chain: what makes it (its recipes, with their times and the machines that
-run them, or the collectors that gather it, or the enemies that carry it,
-for a weapon), the deliveries that want it, what it goes into (recipes,
-the weapons it's ammunition for, the ships that cost it) and the tech
-that unlocks it. A building's entry adds its numbers (size, health,
-crafting speed, gathering pace, belt speed or volley); a tech's, what it
+run them, or the collectors that gather it), the deliveries that want it,
+what it goes into (recipes, the ships that cost it) and the tech that
+unlocks it. A building's entry adds its numbers (size, crafting speed,
+gathering pace or belt speed); a tech's, what it
 unlocks, what it comes after and leads to, and the deliveries waiting on
-it; a ship's, its hull, ports and cost; an enemy's, its arms, targets and
-salvage. Every icon and name in an entry links to its own, with back and
+it; a ship's, its hull and cost. Every icon and name in an entry links to its own, with back and
 forward (or the mouse's back button) between them. E over a building on
 the grid opens its entry; so do the inspector's Look up button, the
 Shop's ? beside each tech, and clicking an item under a delivery or in
@@ -462,11 +416,10 @@ the recipe book.
   Undo).
 - **B**: the Blueprints window (saved blueprints, import and export).
 - **E**: the encyclopedia; over a building on the grid, its entry.
-- **L**: the War log: the War Office's briefings and after-action reports.
+- **L**: the War log: the War Office's briefings and reports.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
   simulation, give the bridge items, reveal the map, charge the thrusters,
-  nearly run the sector out (20 of each left), spawn or beat an enemy ship,
-  give every weapon, complete any open delivery, give currency, grant any
+  nearly run the sector out (20 of each left), complete any open delivery, give currency, grant any
   tech for sale, and the Dear ImGui demo
   window (widget reference).
 - **F2**: the ImPlot demo window.
@@ -529,8 +482,8 @@ or double-click it), renames it (the pencil), copies it, or deletes it
 (after asking). Saves are JSON, so you can read them; one the game can't
 read stays in the list, greyed out, with the reason in its tooltip. That
 goes for saves from an older save format too (`kSaveVersion`): format 13
-came with the war effort, and saves from before it (with deliveries taken
-around the map) no longer load. Items and recipes the game no longer knows don't
+came with the war effort, and format 14 took enemies, weapons and combat
+out of the game: saves from before it no longer load. Items and recipes the game no longer knows don't
 make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).
@@ -588,20 +541,13 @@ or delete one and run `make` again).
 - `sfx/<name>.wav` (44.1 kHz) — one per event that wants audio feedback,
   named by group: `ui_*` (clicks, toggles, panels, errors), `build_*`
   (placing, removing, rotating, can't-place, blueprints), `game_*` (crafting,
-  deliveries, cargo pods, new ships, jumps, the star map, the enemy
-  klaxon, game over) and `combat_*` (each weapon firing, hits on hull and
-  shields, shields breaking and recharging, misses, buildings and ships
-  destroyed, targeting, salvage, weapons found).
-- `music/<name>.wav` (32 kHz) — eight tracks, each a seamless loop, in two
-  sets. Calm: `cold_orbit` (A minor, 96 bpm, cold and steady), `ice_drift`
+  deliveries, cargo pods, new ships, jumps, the star map).
+- `music/<name>.wav` (32 kHz) — four calm tracks, each a seamless loop:
+  `cold_orbit` (A minor, 96 bpm, cold and steady), `ice_drift`
   (E minor, 84 bpm, chiming bells, the quietest), `deep_core` (D Dorian,
   104 bpm, plucked and busy) and `far_beacon` (C minor, 88 bpm, a lonely
-  beacon pinging into echo). Combat: `red_alert` (D minor, 132 bpm),
-  `broadside` (E Phrygian, 140 bpm, chord stabs), `hard_burn` (G minor,
-  126 bpm, a galloping bass) and `hull_breach` (B minor, 150 bpm, the most
-  frantic). `src/audio/sounds.h` gives each its set and how many times its
-  loop plays as one song (twice for the calm ones, three times for the
-  combat ones: about a minute and a half either way).
+  beacon pinging into echo). `src/audio/sounds.h` gives each how many
+  times its loop plays as one song (twice: about a minute and a half).
 
 All of them are synthesized from scratch by `tools/make_sounds.py` (Python 3
 and NumPy), in the sprites' cold, hard, retro style: pulse and saw
@@ -613,30 +559,22 @@ regenerates just the ones named. Its output is the same on every run.
 
 What plays when:
 
-- The calm tracks play on every screen, shuffled (each plays once before
+- The music plays on every screen, shuffled (each plays once before
   any repeats, never the same twice in a row): each song fades in over
   three seconds and fades out over its last six, and the next follows
-  straight away. While the ship on screen is in a fight, the
-  combat tracks take over the same way, except that the change doesn't
-  wait: the calm song crossfades straight into a combat one over two
-  seconds, and back again when the fight ends. Over a lost fleet the music
-  fades out, leaving the game-over sound alone.
+  straight away.
 - The player's own actions have their sounds: placing (belts more lightly),
   removing and turning buildings, a click that can't build, pasting a
   blueprint, opening the star map, switching ships, sending cargo, building
-  a ship, queueing a hand-craft, picking a target, taking salvage, the
+  a ship, queueing a hand-craft, the
   pause menu, and any message saying something failed. Any other button or
   widget pressed just clicks, and typing in a text field ticks.
-- What happens in the game is heard as it happens: a fight in the sector
-  of the ship on screen (each weapon firing, shots hitting, blocked by a
-  shield or dodged, shields falling and coming back, buildings destroyed,
-  engines knocked out); that ship's own business (cargo
-  landing, its engines charged, its jumps); and, wherever they happen, the
-  fleet's big moments (a delivery complete, an enemy met or beaten, a ship
-  lost, the game over).
+- What happens in the game is heard as it happens: the business of the
+  ship on screen (cargo landing, its engines charged, its jumps) and,
+  wherever it happens, a delivery complete.
 
-A sound started again within 45 ms is dropped, so a flak volley or a belt
-dragged across the grid sounds once rather than as a roar. The effects and
+A sound started again within 45 ms is dropped, so a belt dragged across the
+grid sounds once rather than as a roar. The effects and
 music volumes (in the pause menu) are kept in `settings.json`, next to
 `saves/`. Without an audio device the game runs silent.
 
@@ -674,7 +612,7 @@ One directory per layer under `src/`; includes name their layer
   - `ship_layout.h/.cpp` — the `ShipLayout`s a ship is built in: each one's
     hull, bridge and engines, its cost, and the tech that unlocks it.
   - `sector.h/.cpp` — the `StarMap` of `Sector`s (links, what's left to
-    gather, threat, what the player knows of each), generating it
+    gather, what the player knows of each), generating it
     from a seed (with the safe sectors around home), and how much of each resource home and the other sectors
     start with.
   - `rng.h` — `Rng`: a small random number generator whose whole state is
@@ -704,16 +642,10 @@ One directory per layer under `src/`; includes name their layer
     (`Transfer`), supplier ships topping up requests (`dispatch`, the
     code's `provides`), what providers take (`limit_providers`), and
     their passing it straight on to requesters and deliveries (`link`).
-  - `enemies.h/.cpp` — the enemy ships' designs (`EnemyClass`,
-    `EnemyDesign`: layout, weapons, shields, targeting priorities, threats,
-    weapons they may carry).
-  - `combat.h/.cpp` — ship-to-ship fights (`Engagement`, `combat_tick`):
-    shots in flight, shields, evasion, targeting, and a beaten enemy's
-    `Salvage`.
-  - `world.h/.cpp` — `World`: owns all state (the star map, the fleet and
-    the fights' random numbers), `advance_tick()` steps it; jumping between
-    sectors, what the map shows, losing ships, and buildings mending.
-  - `events.h` — what just happened (`Event`: a weapon fired, cargo landed,
+  - `world.h/.cpp` — `World`: owns all state (the star map and the
+    fleet), `advance_tick()` steps it; jumping between sectors and what the
+    map shows.
+  - `events.h` — what just happened (`Event`: cargo landed,
     a delivery complete...), which `World` records in an `EventLog` each tick for
     the UI to take (`take_events()`) and play sounds for.
 - `src/persistence/` — save files, also headless (the tests link it). The
@@ -721,7 +653,7 @@ One directory per layer under `src/`; includes name their layer
   in each class with private state to save.
   - `save_file.h/.cpp` — the save format, a JSON document: a header (name,
     when, play time) and the whole `World` (the star map, every ship of the
-    fleet and its fight, the shared delivery progress and the cargo in
+    fleet, the shared delivery progress and the cargo in
     flight), with items, directions and recipes written by name, and loading
     that checks everything (a bad save is refused with a reason, never
     trusted).
@@ -742,12 +674,10 @@ One directory per layer under `src/`; includes name their layer
     screen's UI-only state (what's selected, the camera, the clipboard,
     the ship shown, the star map view) and the common helpers and widgets.
   - `ui.cpp` — the game screen (`DrawPlaying`): its panels laid out, the
-    hint bar, banners and message toasts, the Keys window, the pause menu
-    and the fleet-lost screen.
+    hint bar, banners and message toasts, the Keys window and the pause
+    menu.
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
     ship): building, removing, copying and pasting with the mouse.
-  - `ui_combat.cpp` — the fight: the enemy panel (its ship, to target),
-    shots and shields over both grids, and the fight's status.
   - `ui_panels.cpp` — the build palette (left) and the craft panel
     (right): the war effort's deliveries, hand-crafting; the Shop window;
     and the inspector window.

@@ -1,25 +1,23 @@
 // sector.h — the star map: the sectors of space the fleet can travel
-// between, what each one has to gather, and how hostile it is.
+// between, and what each one has to gather.
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
 // Sectors are linked to their neighbors; a ship jumps from one to a
 // neighbor (see World::jump), and the jump takes time, more the further
-// apart they are (travel_ticks). Sector 0 is home, where a game starts:
-// safe, with a starter stock of the common ores and no iridium. Around home
-// lie kSafeSectors more safe sectors (home's neighbors, then the nearest of
-// theirs): no threat, no enemy. Further out the threat grows, and with it
-// the enemy ships lying in wait (see enemies.h): a sector may hold one, or
-// none, and one beaten is gone for good.
+// apart they are (travel_ticks). Every sector is safe. Sector 0 is home,
+// where a game starts, with a starter stock of the common ores and no
+// iridium. Around home lie kSafeSectors more sectors (home's neighbors,
+// then the nearest of theirs), the well-stocked ones.
 //
 // Ore geography: every sector but home has one field, a rich deposit of
 // one raw resource (kFieldReserveFactor times the usual reserves, gathered
 // kFieldBonus% faster), and sometimes a minor one of another at the usual
 // reserves; nothing else. Iron and copper never share a sector, so the
-// simplest component, a circuit, takes ore from two places. The safe
-// sectors have a field each of iron, copper, silica and carbon between
-// them; iridium fields lie out among the threatened ones. So a factory has
-// to bring ore together from several places: haulers on freight routes
-// (see fleet.h) are how.
+// simplest component, a circuit, takes ore from two places. The
+// well-stocked sectors have a field each of iron, copper, silica and carbon
+// between them; iridium fields lie further out. So a factory has to bring
+// ore together from several places: haulers on freight routes (see
+// fleet.h) are how.
 //
 // The deliveries (see deliveries.h, war.h) are all taken at home.
 //
@@ -31,12 +29,10 @@
 // home does.
 //
 // What the player knows: a sector a ship has been to is visited. It and
-// its neighbors are known: shown on the map, with their resources, threat
-// and enemy.
+// its neighbors are known: shown on the map, with their resources.
 #pragma once
 
 #include "sim/reserves.h"
-#include "sim/enemies.h"
 #include "sim/game_types.h"
 
 #include <array>
@@ -44,9 +40,6 @@
 #include <optional>
 #include <string>
 #include <vector>
-
-// The highest threat a sector has.
-constexpr int kMaxThreat = 5;
 
 struct Sector {
     std::string name;
@@ -59,19 +52,11 @@ struct Sector {
     // Its field: the raw resource it's rich in (none at home, and in saves
     // from before fields).
     std::optional<ItemKind> field;
-    int threat = 0;  // 0 (safe) to kMaxThreat
-    // The enemy ship waiting there, until it's beaten (never at threat 0).
-    std::optional<EnemyClass> enemy;
-    bool beaten = false;  // an enemy was destroyed here
     bool visited = false;
 
     // How many of `kind` are left to gather: 0 for a kind that isn't
     // gathered, or none of which is left there.
     int left(ItemKind kind) const;
-    // An enemy ship waits there: ships that come in have a fight.
-    bool hostile() const { return enemy.has_value(); }
-    // Its enemy was beaten.
-    bool cleared() const { return beaten; }
 };
 
 class StarMap {
@@ -86,7 +71,7 @@ public:
     // About kStarMapSize sectors scattered around home (sector 0, visited),
     // each linked to its nearest neighbors and all of them reachable, laid
     // out, named and stocked from `seed`: the same seed, the same map, with
-    // the safe sectors around home.
+    // the well-stocked sectors around home.
     static StarMap generate(std::uint64_t seed);
 
     int size() const { return static_cast<int>(sectors.size()); }
@@ -119,6 +104,6 @@ constexpr Tick kMinTravelTicks = 10 * kTicksPerSecond;
 // How much faster collectors gather a sector's field (percent).
 constexpr int kFieldBonus = 50;
 
-// How many safe sectors (threat 0, never an enemy) it makes around home,
-// home not counted.
+// How many well-stocked sectors there are around home, home not counted:
+// between them, a field of each common ore.
 constexpr int kSafeSectors = 6;

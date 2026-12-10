@@ -1,6 +1,6 @@
 // ui_grid.cpp — the ship build grid: its camera, the hull and buildings,
-// the fight it's in, and building, removing, copying and pasting with the mouse
-// (see ui_internal.h).
+// and building, removing, copying and pasting with the mouse (see
+// ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -18,24 +18,6 @@ void DrawHull(ImDrawList* draw, ImVec2 min, ImVec2 max, float cell, ImU32 hull) 
         DrawSprite(draw, *sprite, min, max, Direction::North, 1.0f);
     else
         draw->AddRectFilled(min, max, hull);
-}
-
-// A port's tile from `min`, `cell` across: tinted its kind's color, with a
-// crosshair (a weapon port) or a ring (a shield port).
-void DrawPort(ImDrawList* draw, ImVec2 min, float cell, Port port) {
-    const ImVec4 color = port == Port::Weapon ? theme::kTileWeaponPort : theme::kTileShieldPort;
-    const ImVec2 max(min.x + cell, min.y + cell);
-    draw->AddRectFilled(min, max, theme::U32(color, 0.45f));
-    draw->AddRect(min, max, theme::U32(color), 0.0f, 0, std::max(1.0f, cell * 0.08f));
-    const ImVec2 c(min.x + cell * 0.5f, min.y + cell * 0.5f);
-    const float r = cell * 0.28f;
-    const float t = std::max(1.0f, cell * 0.08f);
-    const ImU32 glyph = theme::U32(theme::kTileGlyph);
-    if (port == Port::Weapon) {
-        draw->AddLine(ImVec2(c.x - r, c.y), ImVec2(c.x + r, c.y), glyph, t);
-        draw->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y + r), glyph, t);
-    }
-    draw->AddCircle(c, r * 0.75f, glyph, 0, t);
 }
 
 // Amber brackets round the corners of `min`..`max`, marking the building
@@ -329,26 +311,7 @@ constexpr double kTooltipDelay = 0.35;
 
 }  // namespace
 
-void DrawBuildingDamage(ImDrawList* draw, const Building& b, ImVec2 min, ImVec2 max, float cell, Tick now) {
-    constexpr Tick kFlashTicks = 8;
-    if (b.hit_at > 0 && now - b.hit_at < kFlashTicks) {
-        const float fade = 1.0f - static_cast<float>(now - b.hit_at) / static_cast<float>(kFlashTicks);
-        draw->AddRectFilled(min, max, theme::U32(theme::kBad, 0.45f * fade));
-    }
-    if (!b.damaged())
-        return;
-    const float fraction = static_cast<float>(b.get_hp()) / static_cast<float>(b.max_hp());
-    const float h = std::max(2.0f, cell * 0.12f);
-    const float inset = std::max(1.0f, cell * 0.08f);
-    const ImVec2 bar_min(min.x + inset, min.y + inset);
-    const ImVec2 bar_max(max.x - inset, min.y + inset + h);
-    draw->AddRectFilled(bar_min, bar_max, theme::U32(theme::kBevelDark, 0.75f));
-    const ImVec4 color = fraction > 0.6f ? theme::kGood : fraction > 0.3f ? theme::kWarn : theme::kBad;
-    draw->AddRectFilled(bar_min, ImVec2(bar_min.x + (bar_max.x - bar_min.x) * fraction, bar_max.y),
-                        theme::U32(color));
-}
-
-void DrawShipGrid(Ship& ship, int ship_id, const Engagement* fight, Tick now, ImVec2 avail) {
+void DrawShipGrid(Ship& ship, int ship_id, ImVec2 avail) {
     const int n = ship.size();
     const ImVec2 canvas_min = ImGui::GetCursorScreenPos();
     const ImVec2 canvas_size(std::max(avail.x, 1.0f), std::max(avail.y, 1.0f));
@@ -480,12 +443,6 @@ void DrawShipGrid(Ship& ship, int ship_id, const Engagement* fight, Tick now, Im
             }
         }
     }
-    // The ports, over the hull (buildings over them hide them): a tile of
-    // their color with a crosshair.
-    if (const ShipLayout* layout = ship.get_layout())
-        for (const Port port : {Port::Weapon, Port::Shield})
-            for (const GridPos q : layout_ports(*layout, port))
-                DrawPort(draw, CellMin(origin, cell, layout_to_grid(*layout, q)), cell, port);
     // Buildings after all the hull, since larger ones overlap later cells.
     // Ones anchored up to kMaxFootprint - 1 cells above / left of the view
     // still reach into it.
@@ -494,15 +451,13 @@ void DrawShipGrid(Ship& ship, int ship_id, const Engagement* fight, Tick now, Im
         for (int x = std::max(0, lo.x - (kMaxFootprint - 1)); x <= hi.x; ++x)
             if (const Building* b = ship.building_anchored_at({x, y})) {
                 const ImVec2 min = CellMin(origin, cell, {x, y});
-                // An engine knocked offline, dimmed till it mends.
-                const auto* thruster = dynamic_cast<const Thruster*>(b);
                 const auto* tunnel = dynamic_cast<const Tunnel*>(b);
                 // A machine or collector on standby (the bridge has what it
-                // requests), dimmed less.
+                // requests), dimmed.
                 const auto* collector = dynamic_cast<const Collector*>(b);
                 const auto* machine = dynamic_cast<const Machine*>(b);
                 const bool standby = (collector && collector->on_standby()) || (machine && machine->on_standby());
-                const float alpha = thruster && thruster->offline() ? 0.4f : standby ? 0.55f : 1.0f;
+                const float alpha = standby ? 0.55f : 1.0f;
                 DrawBuilding(draw, min, cell, b->footprint(), b->item_kind(), b->facing(), alpha,
                              tunnel && tunnel->is_exit(),
                              b->item_kind() && sprites::HasShapes(*b->item_kind()) ? BeltShapeAt(ship, {x, y}, b->facing())
@@ -528,8 +483,6 @@ void DrawShipGrid(Ship& ship, int ship_id, const Engagement* fight, Tick now, Im
                     DrawFilterIcon(draw, unloader->get_filter(), min, cell);
                 if (requester)
                     DrawFilterIcon(draw, requester->get_filter(), min, cell);
-                DrawCombatStatus(draw, *b, min, max, cell);
-                DrawBuildingDamage(draw, *b, min, max, cell, now);
                 if (b == InspectedBuilding(ship))
                     DrawCornerBrackets(draw, min, max, theme::U32(theme::kAccent), cell);
             }
@@ -548,9 +501,6 @@ void DrawShipGrid(Ship& ship, int ship_id, const Engagement* fight, Tick now, Im
         }
 
     DrawTunnelLinks(draw, ship, InspectedBuilding(ship), g_build.selected == ItemKind::BeltTunnel, origin, cell);
-
-    if (fight)
-        DrawCombatOverlay(draw, ship, *fight, false, ship_id, origin, cell, canvas_min, canvas_max, now);
 
     // Copying: the box being dragged, or the cell it would start from.
     if (bp.tool == Tool::Copy) {

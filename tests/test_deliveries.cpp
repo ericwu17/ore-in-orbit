@@ -24,17 +24,15 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <deque>
 #include <set>
 #include <string>
 
 namespace {
 
-// Whether `kind` is something to deliver: no building, weapon or fuel cell
-// (the fleet's jump fuel), and made by a recipe.
+// Whether `kind` is something to deliver: no building or fuel cell (the
+// fleet's jump fuel), and made by a recipe.
 bool deliverable(ItemKind kind) {
-    return item_category(kind) != ItemCategory::Placeable && !is_weapon(kind) && kind != ItemKind::FuelCell &&
-           recipe_for(kind);
+    return item_category(kind) != ItemCategory::Placeable && kind != ItemKind::FuelCell && recipe_for(kind);
 }
 
 // The war's tables: every act titled, briefed and reported, with two or
@@ -64,7 +62,7 @@ void test_tables() {
         for (const ItemKind kind : line.goods)
             assert(deliverable(kind));
         assert(std::any_of(line.goods.begin(), line.goods.end(),
-                           [](ItemKind k) { return !tech_unlocking(k) && !weapon_unlocking(k); }));
+                           [](ItemKind k) { return !tech_unlocking(k); }));
     }
     assert(quota_line_count() >= 2 && quota_lines()[0].opens_after == -1 && quota_lines()[1].opens_after == -1);
 
@@ -86,7 +84,7 @@ void test_tables() {
         assert(tech_index(tech.name) == t);
         // Each item is unlocked once, and only items with a recipe.
         for (const ItemKind kind : tech.unlocks) {
-            assert(recipe_for(kind) && !weapon_unlocking(kind));
+            assert(recipe_for(kind));
             assert(++unlocked_by[static_cast<std::size_t>(kind)] == 1);
             assert(tech_unlocking(kind) == t);
         }
@@ -205,8 +203,7 @@ void test_no_dead_ends() {
             }
     for (const QuotaLine& line : quota_lines())
         for (const ItemKind kind : line.goods)
-            if (!weapon_unlocking(kind))
-                assert(reachable(kind, techs_for({{kind, 1}})));
+            assert(reachable(kind, techs_for({{kind, 1}})));
     for (std::size_t t = 0; t < all_techs().size(); ++t) {
         std::set<std::size_t> bought;
         with_prerequisites(t, bought);
@@ -221,8 +218,8 @@ void test_no_dead_ends() {
         all.insert(t);
     for (int i = 0; i < kItemKindCount; ++i) {
         const ItemKind kind = static_cast<ItemKind>(i);
-        if (is_layout_part(kind) || is_weapon(kind) || weapon_unlocking(kind))
-            continue;  // comes with a ship's layout, or is found (or comes with what is), never made
+        if (is_layout_part(kind))
+            continue;  // comes with a ship's layout, never made
         if (!reachable(kind, all))
             std::printf("unreachable: %s\n", item_name(kind));
         assert(reachable(kind, all));
@@ -374,8 +371,8 @@ void test_acts() {
 // Quota lines: one quota at a time per line, the next posted, numbered, as
 // soon as the last is made. Left to pick its own, a quota asks for the
 // line's most advanced good the player can make, with the one before it
-// beside it: so it moves on as techs come (next_goods telling ahead), and
-// to a found weapon's ammunition. Each aims to pay quota_target_points
+// beside it: so it moves on as techs come (next_goods telling ahead). Each
+// aims to pay quota_target_points
 // of what's been earned, growing ever slower up to a most, and none takes
 // more than a share of a fresh sector's reserves of anything.
 void test_quotas() {
@@ -387,7 +384,7 @@ void test_quotas() {
 
     Progress progress;
     constexpr int kYards = 0;
-    constexpr int kMunitions = 1;
+    constexpr int kStores = 1;
     const Delivery first = progress.delivery(*progress.quota_current(kYards));
     assert(first.quota() && first.number == 1 && first.name == "Fleet yards quota #1");
     assert(first.wants.front().kind == ItemKind::Gear && first.wants.size() == 2 && first.wants[1].kind == ItemKind::IronPlate);
@@ -405,10 +402,10 @@ void test_quotas() {
     assert(progress.next_goods(kYards) == (std::vector<ItemKind>{ItemKind::Steel, ItemKind::Gear}));
     assert(progress.complete(*progress.quota_current(kYards)));
     assert(progress.delivery(*progress.quota_current(kYards)).wants.front().kind == ItemKind::Steel);
-    // A weapon found: munitions moves on to its ammunition.
-    assert(progress.add_found(ItemKind::MissileLauncher));
-    assert(progress.complete(*progress.quota_current(kMunitions)));
-    assert(progress.delivery(*progress.quota_current(kMunitions)).wants.front().kind == ItemKind::Missile);
+    // Refining: stores move on to plastic.
+    progress.grant(tech_index("Refining"));
+    assert(progress.complete(*progress.quota_current(kStores)));
+    assert(progress.delivery(*progress.quota_current(kStores)).wants.front().kind == ItemKind::Plastic);
 
     // Every tech, and many quotas: within bounds, never fuel cells, and the
     // yards never on copper or silica.
@@ -509,7 +506,7 @@ void test_supply() {
         progress.set_supply(left);
         assert(progress.complete(d));
     }
-    // Munitions' quota, untouched, its copper gone: made up again, without.
+    // Stores' quota, untouched, its copper gone: made up again, without.
     left[1] = 0;
     const std::size_t d = *progress.quota_current(1);
     progress.set_supply(left);
@@ -634,11 +631,9 @@ void test_progress() {
     for (std::size_t t = 0; t < all_techs().size(); ++t)
         progress.grant(t);
     assert(progress.bought_count() == all_techs().size());
-    // Everything but weapons and what only finding one unlocks (see
-    // test_combat).
-    const auto found_only = [](ItemKind kind) { return is_weapon(kind) || weapon_unlocking(kind).has_value(); };
+    // Everything.
     for (int i = 0; i < kItemKindCount; ++i)
-        assert(progress.unlocked(static_cast<ItemKind>(i)) == !found_only(static_cast<ItemKind>(i)));
+        assert(progress.unlocked(static_cast<ItemKind>(i)));
     for (const ShipLayout& layout : all_layouts())
         assert(layout_unlocked(layout, progress));
 }
@@ -779,46 +774,16 @@ void test_provider_delivers() {
     }
 }
 
-// Hops from home to each sector.
-std::vector<int> hops_from_home(const StarMap& map) {
-    std::vector<int> hops(static_cast<std::size_t>(map.size()), -1);
-    hops[0] = 0;
-    for (std::deque<int> queue{0}; !queue.empty(); queue.pop_front())
-        for (const int j : map.at(queue.front()).neighbors)
-            if (hops[static_cast<std::size_t>(j)] < 0) {
-                hops[static_cast<std::size_t>(j)] = hops[static_cast<std::size_t>(queue.front())] + 1;
-                queue.push_back(j);
-            }
-    return hops;
-}
-
-bool safe(const Sector& s) {
-    return s.threat == 0 && !s.enemy;
-}
-
-// On every map: kSafeSectors safe sectors around home, home's neighbors
-// among them, each joined to home through safe sectors only.
+// On every map: home's neighbors each have a field of a common ore (one
+// of the well-stocked sectors), never iridium; every common ore's field is
+// somewhere (see test_sectors for where).
 void test_map_placement() {
     for (std::uint64_t seed = 1; seed <= 40; ++seed) {
         const StarMap map = StarMap::generate(seed);
-        const std::vector<int> hops = hops_from_home(map);
-        std::vector<int> safe_ones;
-        for (int i = 1; i < map.size(); ++i)
-            if (safe(map.at(i)))
-                safe_ones.push_back(i);
-        assert(safe_ones.size() >= static_cast<std::size_t>(kSafeSectors));
         for (const int n : map.at(0).neighbors)
-            assert(safe(map.at(n)));
-        for (const int s : safe_ones)
-            for (int at = s; at != 0;) {
-                const std::vector<int>& n = map.at(at).neighbors;
-                const auto nearer = std::find_if(n.begin(), n.end(), [&](int j) {
-                    return hops[static_cast<std::size_t>(j)] == hops[static_cast<std::size_t>(at)] - 1 &&
-                           (j == 0 || safe(map.at(j)));
-                });
-                assert(nearer != n.end());
-                at = *nearer;
-            }
+            assert(map.at(n).field && *map.at(n).field != ItemKind::IridiumOre);
+        for (const ItemKind kind : {ItemKind::IronOre, ItemKind::CopperOre, ItemKind::Silica, ItemKind::Carbon})
+            assert(std::any_of(map.all().begin(), map.all().end(), [&](const Sector& s) { return s.field == kind; }));
     }
 }
 

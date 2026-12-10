@@ -21,8 +21,8 @@ struct DebugGiveState {
 DebugGiveState g_debug_give;
 
 // The debug menu, while a game is on: pause and single-step the simulation,
-// give the bridge any items, reveal the map, charge the thrusters, spawn
-// or beat an enemy ship, give every weapon, and complete deliveries. It is
+// give the bridge any items, reveal the map, charge the thrusters, and
+// complete deliveries. It is
 // a developer tool, so it is drawn in stock Dear ImGui (dark colors,
 // default sizes), not the game's theme.
 void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
@@ -92,12 +92,6 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
         ImGui::SetNextItemWidth(fh * 6.0f);
         if (ImGui::InputInt("Count", &give.count, 1, 100))
             give.count = std::max(give.count, 1);
-        if (world.fleet_lost()) {
-            ImGui::TextDisabled("The fleet is lost");
-            ImGui::End();
-            style = themed;
-            return;
-        }
         FleetShip& current = CurrentShip(world.get_fleet());
         Inventory& inventory = current.ship.inventory();
         if (ImGui::Button("Give"))
@@ -124,39 +118,6 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
         if (ImGui::Button("Nearly run out"))
             world.drain_sector(current.sector, 20);
         ImGui::SetItemTooltip("Leaves 20 of each raw resource in %s", world.get_map().at(current.sector).name.c_str());
-
-        ImGui::SeparatorText("Combat");
-        static int enemy_class = 0;
-        ImGui::SetNextItemWidth(fh * 8.0f);
-        if (ImGui::BeginCombo("##enemy_class", enemy_design(static_cast<EnemyClass>(enemy_class)).name)) {
-            for (int i = 0; i < kEnemyClassCount; ++i)
-                if (ImGui::Selectable(enemy_design(static_cast<EnemyClass>(i)).name, i == enemy_class))
-                    enemy_class = i;
-            ImGui::EndCombo();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Spawn enemy"))
-            world.spawn_enemy(current.id, static_cast<EnemyClass>(enemy_class));
-        ImGui::SetItemTooltip("Puts that enemy ship in %s, in place of any there",
-                              world.get_map().at(current.sector).name.c_str());
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!world.fight_of(current));
-        if (ImGui::Button("Beat enemy"))
-            world.defeat_enemy(current.id);
-        ImGui::EndDisabled();
-        if (const Engagement* fight = world.fight_of(current))
-            ImGui::Text("Fighting a %s: its bridge %d, %zu shots flying", fight->design().name,
-                        fight->ship.get_bridge().get_hp(), fight->shots.size());
-        else
-            ImGui::TextDisabled("No fight in %s", world.get_map().at(current.sector).name.c_str());
-        if (ImGui::Button("Give every weapon"))
-            for (int i = 0; i < kItemKindCount; ++i)
-                if (const ItemKind kind = static_cast<ItemKind>(i); is_weapon(kind)) {
-                    world.get_fleet().get_progress().add_found(kind);
-                    current.ship.inventory().add(kind, 1);
-                }
-        ImGui::SetItemTooltip("One of each weapon into %s's bridge, every one found (their ammunition unlocked)",
-                              current.name.c_str());
 
         ImGui::SeparatorText("Deliveries");
         Progress& progress = world.get_fleet().get_progress();

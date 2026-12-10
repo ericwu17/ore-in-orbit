@@ -12,72 +12,76 @@ const std::vector<WarAct>& war_acts() {
     // requisition or two needing a tech the act before didn't, so the Shop
     // is where an act starts; the standing quotas pay for it meanwhile.
     static const std::vector<WarAct> acts = {
-        {"First pickets",
-         "War Office, Home, to the factory-ship. Pirate pickets have been sighted at the edge of the charted "
-         "sectors, and the outer colonies have gone quiet. Home is raising a guard. We have yards and crews, but "
-         "no ore and no factories to spare. You do. Bring what we ask for to Home: every crate goes to the front.",
-         "The first picket boats are out, plated with your iron and wired with your copper. Two pirate scouts "
-         "turned back at the sight of them. The War Office is drawing up plans for a real fleet. Keep the holds "
-         "full.",
+        {"The call-up",
+         "War Office, Home, to the factory-ship. Home is at war. The fighting is far off, past the edge of the "
+         "charted sectors, and the Navy holds the front out there. Holding it takes ships, stations and stores, "
+         "and the Navy's yards have crews to spare but no ore and no factories. You do. Bring what we ask for to "
+         "Home: every crate is shipped out to the front.",
+         "The first supply transports are out, plated with your iron and wired with your copper. The Navy says "
+         "they reached the front with every crate intact. The War Office is drawing up plans for a proper supply "
+         "fleet. Keep the holds full.",
          {
-             {"Picket hull plating", "Plate and gears for the first picket boats", {{IronPlate, 80}, {Gear, 30}}},
-             {"Relay wiring", "A ring of relay buoys, to see raiders coming", {{Circuit, 40}, {CopperPlate, 40}}},
+             {"Transport plating", "Plate and gears for the first supply transports", {{IronPlate, 80}, {Gear, 30}}},
+             {"Relay wiring", "A ring of relay buoys, to keep Home in touch with the front",
+              {{Circuit, 40}, {CopperPlate, 40}}},
          }},
-        {"Raider season",
-         "Raiders hit the convoy lanes last night: pirates behind shields, who shoot out a ship's engines and "
-         "strip it where it sits. Picket plate won't stop them. The guard needs steel for armor, and focus "
-         "crystals for its lasers.",
-         "Armored patrols now ride with every convoy, and their lasers cut through raider shields. The lanes are "
-         "open again. The War Office is standing up a signals corps: from now on it takes circuits, boards and "
-         "processors as fast as you can make them.",
+        {"Convoys",
+         "A single transport at a time won't keep a front supplied. From now on the stores go out in convoys, "
+         "and a convoy needs heavier hulls than iron, and lights and beacons to keep it together on the long run "
+         "out.",
+         "The convoys are running, steel-hulled and lit end to end. The War Office is standing up a signals "
+         "corps: from now on it takes circuits, boards and processors as fast as you can make them.",
          {
-             {"Armor plate", "Steel plate for the convoy escorts", {{Steel, 50}, {IronPlate, 60}}},
-             {"Gunnery crystals", "Focus crystals for the escorts' lasers", {{FocusCrystal, 15}, {Glass, 30}}},
-             {"Patrol beacons", "Beacons to light the convoy lanes", {{Circuit, 60}, {Glass, 40}}},
+             {"Convoy hulls", "Steel plate for the convoy transports", {{Steel, 50}, {IronPlate, 60}}},
+             {"Running lights", "Lamps and wiring for the transports", {{Glass, 80}, {CopperPlate, 80}}},
+             {"Lane beacons", "Beacons to light the convoy lanes", {{Circuit, 60}, {Glass, 40}}},
          }},
-        {"Holding the line",
-         "The clans have stopped raiding and started fighting. Gunships, with heavy lasers and missiles, are "
-         "pushing into the inner sectors. The guard will build a line of gun platforms across the approaches to "
-         "Home: frames and steel to build them, sensors to aim them, and sealant to keep the air in.",
-         "The platform line is lit. A gunship squadron ran into it and lost two ships before it turned. For the "
-         "first time since the war began, the front hasn't moved.",
+        {"Forward depots",
+         "The convoys spend half their time in transit. The Navy wants depots on the way out: stations along "
+         "the lanes where the stores can wait for the ships that need them. Frames and steel to build them, "
+         "sensors to watch the lanes, and sealant to keep the air in.",
+         "The depot line is lit, end to end. A convoy that used to take weeks to reach the front now takes days, "
+         "and the Navy has stopped rationing. For the first time since the war began, the front isn't short.",
          {
-             {"Gun platforms", "Frames and steel for the platform line", {{StructuralFrame, 25}, {Steel, 30}}},
-             {"Targeting sensors", "Sensors to aim the platforms' guns", {{Silicon, 100}, {Glass, 60}, {Circuit, 40}}},
-             {"Pressure seals", "Sealant and wiring for the platforms' crews", {{Plastic, 120}, {CopperPlate, 100}}},
+             {"Depot frames", "Frames and steel for the depot stations", {{StructuralFrame, 25}, {Steel, 30}}},
+             {"Lane sensors", "Sensors to watch the lanes from the depots",
+              {{Silicon, 100}, {Glass, 60}, {Circuit, 40}}},
+             {"Pressure seals", "Sealant and wiring for the depots' crews", {{Plastic, 120}, {CopperPlate, 100}}},
          }},
         {"The drydocks",
-         "Platforms hold ground; they don't take it back. Home is laying down warships of its own. The drydocks "
-         "need frames and gears, and every warship needs a fire-control computer.",
-         "Three frigates are off the slips, with fire control that lands a shot through a corsair's flak. The "
-         "clans are pulling back to the outer sectors. Scouts say they're gathering around something big.",
+         "Depots hold stores; they don't carry them. Home is laying down ships of its own, bigger than any "
+         "transport. The drydocks need frames and gears, and every ship needs a navigation computer for the long "
+         "jumps out to the front.",
+         "Three tenders are off the slips: ships that carry a depot's worth of stores and can find the front on "
+         "their own. The Navy is asking for more, and for something bigger.",
          {
              {"Drydock frames", "Frames and gears for the slipways", {{StructuralFrame, 40}, {Gear, 60}}},
-             {"Fire control", "A fire-control computer for each frigate", {{AdvancedCircuit, 60}, {Plastic, 60}}},
+             {"Navigation", "A navigation computer for each tender", {{AdvancedCircuit, 60}, {Plastic, 60}}},
          }},
         {"Iridium",
-         "The something big has a name: a Dreadnought, a capital ship behind four shields, with a beam that cuts "
-         "a bridge in two. The clans have rallied to it. Nothing Home has can take one hit from it. Iridium "
-         "armor might.",
-         "The frigates are re-armored in iridium, with new shield lenses. In the first clash one took a full "
-         "beam and limped home. The crews are calling it a miracle; the engineers are calling it your plate.",
+         "The something bigger has a name: a flagship, to command the whole supply fleet from the front. The "
+         "jumps out there wear down steel hulls in a season. Iridium plate might last the war, and the tenders "
+         "should have it first.",
+         "The tenders are re-plated in iridium, with new life support. One made the run to the front and back "
+         "twice without a refit. The crews are calling it a miracle; the engineers are calling it your plate.",
          {
-             {"Iridium armor", "Iridium plate to re-armor the frigates", {{IridiumPlate, 250}, {Steel, 100}}},
-             {"Shield lenses", "Lenses and boards for the frigates' shields",
-              {{FocusCrystal, 40}, {AdvancedCircuit, 30}}},
+             {"Iridium plating", "Iridium plate to re-plate the tenders", {{IridiumPlate, 250}, {Steel, 100}}},
+             {"Life support", "Boards and glass for the tenders' life support",
+              {{AdvancedCircuit, 40}, {Glass, 160}, {CopperPlate, 120}}},
          }},
         {"The flagship",
-         "The War Office has made its choice. Home will build a flagship to face the Dreadnought: an iridium "
-         "keel, a battle computer, and a main battery with the biggest lenses ever ground. It's the largest thing "
-         "the colony has ever built, and all of it has to come from you.",
-         "The flagship has sailed, the frigates in line behind it. The clans' fleet broke before it, and their "
-         "Dreadnoughts scattered to the dark sectors, where the fight goes on. The war isn't won, but Home is "
-         "safe. The War Office keeps posting its quotas for as long as the fleet fights: every crate still goes "
-         "to the front.",
+         "The War Office has made its choice. Home will build the flagship: an iridium keel, a command computer, "
+         "and an observation deck to run the whole supply fleet from. It's the largest thing the colony has ever "
+         "built, and all of it has to come from you.",
+         "The flagship has sailed for the front, the tenders in line behind it. With it, the supply fleet runs "
+         "itself, and the front hasn't gone short since. The war isn't over, but it's a long way off, and Home "
+         "is safe. The War Office keeps posting its quotas for as long as the war goes on: every crate still "
+         "goes to the front.",
          {
              {"Flagship keel", "The flagship's iridium keel", {{IridiumPlate, 300}, {StructuralFrame, 60}}},
-             {"Battle computer", "The flagship's battle computer", {{Processor, 50}, {AdvancedCircuit, 50}}},
-             {"Main battery", "Lenses for the flagship's main guns", {{FocusCrystal, 50}, {Glass, 200}}},
+             {"Command computer", "The flagship's command computer", {{Processor, 50}, {AdvancedCircuit, 50}}},
+             {"Observation deck", "Glass and wiring for the flagship's observation deck",
+              {{Glass, 300}, {CopperPlate, 150}, {Circuit, 80}}},
          }},
     };
     return acts;
@@ -90,17 +94,15 @@ int war_act_count() {
 const std::vector<QuotaLine>& quota_lines() {
     using enum ItemKind;
     // Two lines from the start, drawing mostly on different ores: the
-    // yards on iron (and iridium, and a little carbon in steel), munitions
-    // on copper, silica and carbon. Never fuel cells, which the fleet
-    // jumps on: a provider fed from the bridge would hand over its jump
-    // fuel. Munitions moves on to the ammunition of weapons the fleet
-    // finds, as it finds them.
+    // yards on iron (and iridium, and a little carbon in steel), stores on
+    // copper, silica and carbon. Never fuel cells, which the fleet jumps
+    // on: a provider fed from the bridge would hand over its jump fuel.
     static const std::vector<QuotaLine> lines = {
-        {"Fleet yards", "Hull and armor for the guard's ships",
+        {"Fleet yards", "Hulls and plating for the Navy's ships",
          {IronPlate, Gear, Steel, StructuralFrame, IridiumPlate}, -1},
-        {"Munitions", "Lenses, crystals and ammunition for the guard's guns",
-         {CopperPlate, Glass, FocusCrystal, Silicon, Plastic, IonCell, FlakShell, Missile, IridiumLens}, -1},
-        {"Signals corps", "Circuits and computers for the guard's ships and stations",
+        {"Stores", "Wire, glass and plastic for the front's stations and crews",
+         {CopperPlate, Glass, Silicon, Plastic}, -1},
+        {"Signals corps", "Circuits and computers for the Navy's ships and stations",
          {Circuit, AdvancedCircuit, Processor}, 1},
     };
     return lines;

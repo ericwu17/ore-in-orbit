@@ -286,7 +286,7 @@ void test_multi_hop() {
     const std::vector<int> hops = hops_from(map, 0);
     int far = -1;
     for (int i = 1; i < map.size() && far < 0; ++i)
-        if (hops[static_cast<std::size_t>(i)] == 2 && !map.at(i).enemy)
+        if (hops[static_cast<std::size_t>(i)] == 2)
             far = i;
     assert(far > 0);
     const int id = world.get_fleet().flagship().id;

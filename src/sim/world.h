@@ -5,41 +5,28 @@
 // thruster its layout has is online and charged with fuel cells; the jump
 // burns all their fuel, and takes the map's travel time between them
 // (StarMap::travel_ticks), in transit (see fleet.h) until it arrives.
+// Every sector is safe.
 //
 // Freight routes (see fleet.h): every tick, each ship running a route
 // heads for its next stop, jumping as soon as it can, or waits at it until
 // its condition is met (run_routes).
 //
-// Combat (see combat.h): the player's ships in a sector with an enemy ship
-// fight it; a ship whose bridge is destroyed is lost, and with the last one,
-// the game (fleet_lost). Beating it, its salvage goes to one of them, its
-// weapons found by the fleet, and the sector is cleared. Where no
-// enemy is, buildings mend, kRepairPercent of their health a second.
-//
 // Collectors gather from their sector's reserves (see sector.h), and what
 // runs out there is gone for good.
 //
-// What happens along the way (fights, cargo landing, deliveries, jumps...)
+// What happens along the way (cargo landing, deliveries, jumps...)
 // is recorded as events (see events.h), for the UI to take each frame.
 #pragma once
 
-#include "sim/combat.h"
-#include "sim/enemies.h"
 #include "sim/events.h"
 #include "sim/fleet.h"
 #include "sim/game_types.h"
-#include "sim/rng.h"
 #include "sim/sector.h"
 #include "sim/ship.h"
 
 #include <cstdint>
-#include <optional>
 #include <utility>
 #include <vector>
-
-// How much of its health a damaged building mends a second, while no enemy
-// is on its ship's grid.
-constexpr int kRepairPercent = 1;
 
 // Why a jump did (or didn't) happen.
 enum class JumpResult {
@@ -48,7 +35,6 @@ enum class JumpResult {
     NoSuchSector,
     NotLinked,        // not a neighbor of the ship's sector
     NoThrusters,
-    EngineOffline,    // some thruster is shot down, not mended yet
     NotCharged,       // some thruster isn't full of fuel
     InTransit,        // already on its way somewhere
 };
@@ -84,12 +70,6 @@ private:
     Tick current_tick = 0;
     StarMap map;
     Fleet fleet = Fleet::new_game();
-    Rng rng;  // the fights' (enemy ships, where shots land)
-    // The fights going on: one per sector with an enemy and any of the
-    // fleet's ships.
-    std::vector<Engagement> engagements;
-    // What beaten enemies left, for the UI to announce (not saved).
-    std::vector<Salvage> salvaged;
     // What happened since the UI last looked (not saved).
     EventLog events;
     // Whether each ship's engines were ready to jump at the end of the last
@@ -99,20 +79,8 @@ private:
     // The whole map is shown (the debug menu; not saved).
     bool revealed = false;
 
-    // The fleet's ships in sector `sector`.
-    std::vector<FleetShip*> ships_in(int sector);
-    // Starts a fight wherever a ship of the fleet meets an enemy, ends
-    // those it has left, and steps the rest; ships whose bridge falls are
-    // lost.
-    void fight();
-    // A beaten enemy's salvage: into its ship's bridge, the weapons in it
-    // found by the fleet, the sector cleared.
-    void collect(Salvage salvage);
     // Reports the ships whose engines just became ready to jump.
     void report_engines();
-    // A ship's fight is over (it jumped, or the enemy was beaten or
-    // replaced): its weapons lose their charge and it has no target.
-    void stand_down(FleetShip& s);
     // Ships whose jump is over arrive.
     void arrive();
     // Ships running a route head for their next stop, or wait at it (see
@@ -126,10 +94,7 @@ public:
     explicit World(std::uint64_t map_seed);
 
     // One fixed simulation step (kTicksPerSecond of them per real second).
-    // Nothing happens once the fleet is lost.
     void advance_tick();
-    // Every ship has been lost: the game is over.
-    bool fleet_lost() const { return fleet.get_ships().empty(); }
 
     Tick get_tick() const { return current_tick; }
 
@@ -148,38 +113,15 @@ public:
     // Leaves `left` of each raw resource in sector `sector`, of those it
     // has, at most (the debug menu); one already run out stays so.
     void drain_sector(int sector, int left);
-    // The fight in sector `sector`, or null if there's none.
-    const Engagement* engagement_in(int sector) const;
-    // The fight ship `s` is in, or null (none, or it's in transit).
-    const Engagement* fight_of(const FleetShip& s) const {
-        return s.in_transit() ? nullptr : engagement_in(s.sector);
-    }
-    // Every fight going on.
-    const std::vector<Engagement>& get_engagements() const { return engagements; }
-    // Sets what ship `ship`'s weapons fire at: the building covering `cell`
-    // on the enemy in its sector (nullopt: none, they pick). False if
-    // there's no such ship, no fight there or no building on that cell.
-    bool set_target(int ship, std::optional<GridPos> cell);
-    // What beaten enemies left since the last call, oldest first (for the
-    // UI to announce).
-    std::vector<Salvage> take_salvage();
     // What happened since the last call, oldest first (see events.h).
     std::vector<Event> take_events() { return events.take(); }
     // The same, without taking them (the tests).
     const std::vector<Event>& peek_events() const { return events.peek(); }
-    // Puts an enemy of class `enemy` in ship `ship`'s sector, in place of
-    // any there (the debug menu); false if there's no such ship.
-    bool spawn_enemy(int ship, EnemyClass enemy);
-    // Beats the enemy in ship `ship`'s sector at once, as if its bridge
-    // were shot down (the debug menu); false if there's no fight there.
-    bool defeat_enemy(int ship);
 
     // Whether jump(ship, sector) would succeed.
     JumpResult can_jump(int ship, int sector) const;
     // Moves ship `ship` (an id) to `sector`, burning all its thrusters'
-    // fuel, and its weapons lose their charge; the sector is visited from
-    // now on. A fight it leaves goes on without it (or ends, with no ship
-    // of the fleet left there); one in the new sector starts.
+    // fuel; the sector is visited from now on.
     JumpResult jump(int ship, int sector);
 
     // Gives ship `ship` the route `stops` (its stops shown on the map). A

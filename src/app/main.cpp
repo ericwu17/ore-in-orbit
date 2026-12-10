@@ -90,8 +90,6 @@ struct Session
 
 static void save_session(Session& session)
 {
-    if (session.world.fleet_lost())
-        return;
     std::string error;
     if (!write_save_file(session.save_path, session.name, session.world, error))
         printf("Error: saving \"%s\": %s\n", session.name.c_str(), error.c_str());
@@ -300,7 +298,7 @@ int main(int, char**)
         case Screen::Settings: DrawSettings(screen); break;
         }
         DrawDevWindows(screen, session.world, debug);
-        PlayFrameSounds(screen, session.world);
+        PlayFrameSounds();
         // The volumes changed (in the pause menu): saved once the slider is
         // let go, not on every step of the drag. A key rebound (in the
         // Settings menu): saved right away.

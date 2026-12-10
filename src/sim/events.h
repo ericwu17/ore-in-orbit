@@ -14,36 +14,20 @@
 #include <vector>
 
 enum class EventKind {
-    // In a fight. `sector` is where; `enemy` says whether it happened on (or
-    // was done by) the enemy ship rather than the player's ship `ship`.
-    WeaponFired,        // `item`: the weapon; one per volley
-    ShotHit,            // a shot hit (a building, or bare hull); `item`: what fired it
-    ShotBlocked,        // stopped by a shield layer (or a beam weakened to nothing)
-    ShotMissed,         // dodged
-    ShieldsDown,        // the last shield layer up was knocked down
-    ShieldUp,           // a shield layer came back up
-    BuildingDestroyed,  // shot to pieces (not the bridge, see below)
-    EngineOffline,      // an engine knocked offline
-    EnemyEngaged,       // a fight began: one of the fleet's ships met an enemy
-    EnemyBeaten,        // its bridge shot down; `ship` got the salvage
-    ShipLost,           // the player's ship `ship` lost, with others left
-    FleetLost,          // the last of them: the game is over
-
     // The fleet.
     DeliveryComplete,   // delivery `delivery` complete, in sector `sector`
     CargoLanded,        // cargo pods landed at ship `ship`
-    ThrustersCharged,   // every engine of ship `ship` charged and online: it can jump
+    ThrustersCharged,   // every engine of ship `ship` charged: it can jump
     Jumped,             // ship `ship` jumped, setting out for sector `sector`
     Arrived,            // ship `ship` arrived in sector `sector`, at the end of a jump
     ResourceRunOut,     // the last of raw resource `item` in sector `sector` was gathered
 };
 
 struct Event {
-    EventKind kind = EventKind::WeaponFired;
+    EventKind kind = EventKind::DeliveryComplete;
     int ship = 0;        // the player's ship it concerns (an id), 0 for none
     int sector = -1;     // where it happened, -1 for nowhere in particular
-    bool enemy = false;  // in a fight: on (or by) the enemy ship
-    ItemKind item = ItemKind::BurstLaser;  // the weapon, for WeaponFired and shots; what ran out
+    ItemKind item = ItemKind::IronOre;  // ResourceRunOut: what ran out
     int delivery = -1;   // DeliveryComplete: which (an index into the fleet's Progress::deliveries())
 };
 

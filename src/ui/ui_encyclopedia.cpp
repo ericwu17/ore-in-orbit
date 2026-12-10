@@ -1,5 +1,5 @@
 // ui_encyclopedia.cpp — the encyclopedia window (E, or the button beside
-// the Shop): every item, building, tech, ship layout and enemy ship, to
+// the Shop): every item, building, tech and ship layout, to
 // search and browse, each with what it is and where it sits in the supply
 // chain: what makes it, what it goes into, what unlocks it, and which
 // deliveries want it. Every icon and name in an entry links to its own entry
@@ -24,7 +24,6 @@ using EntryType = EncyclopediaEntry::Type;
 Entry ItemEntry(ItemKind kind) { return {EntryType::Item, static_cast<int>(kind)}; }
 Entry TechEntry(std::size_t t) { return {EntryType::Tech, static_cast<int>(t)}; }
 Entry ShipEntry(std::size_t l) { return {EntryType::Ship, static_cast<int>(l)}; }
-Entry EnemyEntry(EnemyClass c) { return {EntryType::Enemy, static_cast<int>(c)}; }
 
 ItemKind EntryItem(const Entry& e) { return static_cast<ItemKind>(e.index); }
 std::size_t EntryIndex(const Entry& e) { return static_cast<std::size_t>(e.index); }
@@ -40,7 +39,6 @@ const char* EntryName(const Entry& e) {
     case EntryType::Item:  return item_name(EntryItem(e));
     case EntryType::Tech:  return all_techs()[EntryIndex(e)].name;
     case EntryType::Ship:  return all_layouts()[EntryIndex(e)].name;
-    case EntryType::Enemy: return enemy_design(static_cast<EnemyClass>(e.index)).name;
     }
     return "?";
 }
@@ -51,7 +49,6 @@ EncyclopediaUiState::Tab TabOf(const Entry& e) {
     case EntryType::Item:  return EncyclopediaUiState::Tab::Items;
     case EntryType::Tech:  return EncyclopediaUiState::Tab::Techs;
     case EntryType::Ship:  return EncyclopediaUiState::Tab::Ships;
-    case EntryType::Enemy: return EncyclopediaUiState::Tab::Enemies;
     }
     return EncyclopediaUiState::Tab::Items;
 }
@@ -141,18 +138,10 @@ std::string Seconds(Tick ticks) {
 void LockedLine(const Progress& progress, ItemKind kind) {
     if (Available(progress, kind))
         return;
-    if (is_weapon(kind)) {
-        ImGui::TextColored(theme::kWarnText, "Not found yet");
-        return;
-    }
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(theme::kWarnText, "Locked: needs");
     ImGui::SameLine();
-    if (const std::optional<ItemKind> w = weapon_unlocking(kind)) {
-        TextLinkTo(ItemEntry(*w));
-        ImGui::SameLine();
-        ImGui::TextColored(theme::kWarnText, "found");
-    } else if (const std::optional<std::size_t> t = tech_unlocking(kind)) {
+    if (const std::optional<std::size_t> t = tech_unlocking(kind)) {
         TextLinkTo(TechEntry(*t));
     }
 }
@@ -226,40 +215,12 @@ const char* KindName(ItemCategory category) {
     return "?";
 }
 
-const char* PortName(Port port) {
-    return port == Port::Weapon ? "a weapon port" : "a shield port";
-}
-
-const char* WeaponFamilyName(WeaponFamily family) {
-    switch (family) {
-    case WeaponFamily::Laser:   return "Laser";
-    case WeaponFamily::Missile: return "Missile";
-    case WeaponFamily::Ion:     return "Ion";
-    case WeaponFamily::Flak:    return "Flak";
-    case WeaponFamily::Beam:    return "Beam";
-    }
-    return "?";
-}
-
-const char* TargetGroupName(TargetGroup group) {
-    switch (group) {
-    case TargetGroup::Weapons:  return "weapons";
-    case TargetGroup::Shields:  return "shields";
-    case TargetGroup::Engines:  return "engines";
-    case TargetGroup::Bridge:   return "bridge";
-    case TargetGroup::Industry: return "industry";
-    }
-    return "?";
-}
-
-// What a building does in numbers: its size and health, and what its kind
-// adds (a machine's speed, a collector's pace, a belt's, a weapon's volley).
+// What a building does in numbers: its size, and what its kind adds (a
+// machine's speed, a collector's pace, a belt's).
 void BuildingStats(ItemKind kind) {
     const GridSize size = footprint_of(kind);
     const std::string turns = std::string(", turns (") + KeyName(Action::Rotate) + ")";
-    ImGui::Text("Size %dx%d, health %d%s", size.w, size.h, max_hp_of(kind), is_rotatable(kind) ? turns.c_str() : "");
-    if (const std::optional<Port> port = port_of(kind))
-        ImGui::Text("Goes only over %s", PortName(*port));
+    ImGui::Text("Size %dx%d%s", size.w, size.h, is_rotatable(kind) ? turns.c_str() : "");
     if (machine_crafting_speed(kind) > 0) {
         std::string crafts;
         for (int c = 0; c < kCraftCategoryCount; ++c)
@@ -282,16 +243,6 @@ void BuildingStats(ItemKind kind) {
     if (const int speed = belt_speed(kind); speed > 0)
         ImGui::Text("Moves items %g cells a second", static_cast<double>(speed * static_cast<int>(kTicksPerSecond)) /
                                                          static_cast<double>(kBeltLength));
-    if (is_weapon(kind)) {
-        const WeaponSpec& spec = weapon_spec(kind);
-        ImGui::Text("%s: %d shot%s of %d damage, every %s of charge", WeaponFamilyName(spec.family), spec.shots,
-                    spec.shots == 1 ? "" : "s", spec.damage, Seconds(spec.charge).c_str());
-        ImGui::TextColored(theme::kTextDim, "%s", spec.blurb);
-        Label("Each volley burns");
-        ItemLink(ItemKind::FuelCell, ImGui::GetFrameHeight());
-        ImGui::SameLine();
-        ItemLink(spec.ammo, ImGui::GetFrameHeight());
-    }
 }
 
 // The deliveries asking for `kind`: how many, where, and how far along.
@@ -326,14 +277,14 @@ void DrawItemEntry(const World& world, const FleetShip& shown, ItemKind kind) {
     const float fh = ImGui::GetFrameHeight();
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
 
-    std::string subtitle = is_weapon(kind) ? "Weapon" : KindName(item_category(kind));
+    std::string subtitle = KindName(item_category(kind));
     const int held = shown.ship.get_bridge().get_inventory().count(kind);
     if (!is_layout_part(kind))
         subtitle += ", " + Thousands(held) + " in the bridge";
     const Icon icon = ItemIcon(kind);
     EntryHeader(&icon, item_name(kind), subtitle);
     if (Available(progress, kind))
-        ImGui::TextColored(theme::kGood, is_weapon(kind) ? "Found" : "Unlocked");
+        ImGui::TextColored(theme::kGood, "Unlocked");
     else
         LockedLine(progress, kind);
     EndEntryHeader();
@@ -362,14 +313,6 @@ void DrawItemEntry(const World& world, const FleetShip& shown, ItemKind kind) {
     }
     for (const Recipe* r : recipes_making(kind))
         RecipeRow(*r, progress, r->outputs.front().kind != kind);
-    if (is_weapon(kind)) {
-        ImGui::TextColored(theme::kTextDim, "Weapons can't be made: they are salvaged from beaten enemy ships.");
-        std::vector<Entry> enemies;
-        for (const EnemyClass c : enemies_carrying(kind))
-            enemies.push_back(EnemyEntry(c));
-        Label("Carried by");
-        TextLinks(enemies);
-    }
     if (is_layout_part(kind)) {
         Label("Comes with every ship's layout:");
         std::vector<Entry> ships;
@@ -387,20 +330,11 @@ void DrawItemEntry(const World& world, const FleetShip& shown, ItemKind kind) {
         RecipeRow(*r, progress);
         used = true;
     }
-    if (const std::vector<ItemKind> weapons = weapons_firing(kind); !weapons.empty()) {
-        Label("Ammunition for");
-        for (const ItemKind w : weapons) {
-            ItemLink(w, fh);
-            ImGui::SameLine(0.0f, gap);
-        }
-        ImGui::NewLine();
-        used = true;
-    }
     if (kind == ItemKind::FuelCell) {
         Label("Fuel for");
         ItemLink(ItemKind::IonThruster, fh);
         ImGui::SameLine();
-        ImGui::TextColored(theme::kTextDim, "(10 each, to jump) and every weapon (one a volley)");
+        ImGui::TextColored(theme::kTextDim, "(10 each, to jump)");
         used = true;
     }
     if (const std::vector<std::size_t> layouts = layouts_costing(kind); !layouts.empty()) {
@@ -509,10 +443,6 @@ void DrawLayoutPicture(const ShipLayout& layout) {
     box(layout.bridge, {kBridgeSize, kBridgeSize}, theme::kTileBridge);
     for (const GridPos& e : layout.engines)
         box(e, footprint_of(ItemKind::IonThruster), theme::kTileSystem);
-    for (const GridPos& p : layout.weapon_ports)
-        box(p, {1, 1}, theme::kBad);
-    for (const GridPos& p : layout.shield_ports)
-        box(p, {1, 1}, theme::kTeal);
 }
 
 void DrawShipEntry(const World& world, std::size_t l) {
@@ -536,9 +466,8 @@ void DrawShipEntry(const World& world, std::size_t l) {
     const GridSize bounds = layout_bounds(layout);
     ImGui::Text("%d cells of hull, %dx%d; %zu engines", layout_hull_count(layout), bounds.w, bounds.h,
                 layout.engines.size());
-    ImGui::Text("%zu weapon ports, %zu shield ports", layout.weapon_ports.size(), layout.shield_ports.size());
     DrawLayoutPicture(layout);
-    ImGui::TextColored(theme::kTextDim, "Bridge amber, engines red-brown, weapon ports red, shield ports teal");
+    ImGui::TextColored(theme::kTextDim, "Bridge amber, engines red-brown");
 
     ImGui::SeparatorText("Cost");
     if (&layout == &starter_layout())
@@ -550,49 +479,6 @@ void DrawShipEntry(const World& world, std::size_t l) {
         ItemLink(s.kind, fh * 1.5f, ShortCount(s.count).c_str());
     }
     ImGui::TextColored(theme::kTextDim, "Built from the bridge: Fleet, Build a new ship.");
-}
-
-void DrawEnemyEntry(const World& world, EnemyClass c) {
-    (void)world;
-    const EnemyDesign& design = enemy_design(c);
-    const float fh = ImGui::GetFrameHeight();
-    const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
-    const std::string subtitle = "Enemy ship, threat " + std::to_string(design.min_threat) +
-                                 (design.max_threat > design.min_threat ? " to " + std::to_string(design.max_threat)
-                                                                        : std::string());
-    const Icon icon{Icon::Type::Bridge};
-    EntryHeader(&icon, design.name, subtitle);
-    ImGui::TextColored(theme::kBad, "Bridge %d, %d shield layer%s", design.hull, design.shields,
-                       design.shields == 1 ? "" : "s");
-    EndEntryHeader();
-    ImGui::Spacing();
-    ImGui::TextUnformatted(design.description);
-
-    ImGui::SeparatorText("Armed with");
-    for (const ItemKind w : design.weapons) {
-        ItemLink(w, fh * 1.5f);
-        ImGui::SameLine(0.0f, gap);
-    }
-    ImGui::NewLine();
-    std::string order;
-    for (const TargetGroup g : design.priorities)
-        order += (order.empty() ? "" : ", then ") + std::string(TargetGroupName(g));
-    ImGui::TextColored(theme::kTextDim, "Shoots at your %s", order.c_str());
-
-    ImGui::SeparatorText("Salvage");
-    ImGui::TextColored(theme::kTextDim,
-                       "Beaten, it leaves materials, fuel and ammunition, and some of its weapons; "
-                       "%d%% of the time, also one from its hold the fleet hasn't found:",
-                       static_cast<int>(std::lround(design.loot_chance * 100.0f)));
-    for (const ItemKind w : design.loot) {
-        ItemLink(w, fh * 1.5f);
-        ImGui::SameLine(0.0f, gap);
-    }
-    ImGui::NewLine();
-    if (const ShipLayout* layout = find_layout(design.layout)) {
-        ImGui::SeparatorText("Hull");
-        DrawLayoutPicture(*layout);
-    }
 }
 
 // The left column's list: under the tabs, every entry of one kind; with a
@@ -678,9 +564,6 @@ std::optional<Entry> DrawEntryList(const Progress& progress) {
     rows(Tab::Ships, "Ships", all_layouts().size(), [](std::size_t i) { return ShipEntry(i); },
          [&](std::size_t i) { return layout_unlocked(all_layouts()[i], progress) ? theme::kText : theme::kTextDim; },
          [](std::size_t) { return std::string(); });
-    rows(Tab::Enemies, "Enemies", static_cast<std::size_t>(kEnemyClassCount),
-         [](std::size_t i) { return EnemyEntry(static_cast<EnemyClass>(i)); },
-         [](std::size_t) { return theme::kBad; }, [](std::size_t) { return std::string(); });
     if (searching && !first)
         ImGui::TextColored(theme::kTextDim, "No matches");
     return first;
@@ -779,15 +662,15 @@ void DrawEncyclopediaWindow(const World& world, const FleetShip& shown) {
     ImGui::BeginChild("##list", ImVec2(list_w, 0.0f), ImGuiChildFlags_Borders);
     if (e.search[0] == '\0') {
         using Tab = EncyclopediaUiState::Tab;
-        const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+        const float third = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
         const struct {
             Tab tab;
             const char* label;
-        } tabs[] = {{Tab::Items, "Items"}, {Tab::Techs, "Techs"}, {Tab::Ships, "Ships"}, {Tab::Enemies, "Enemies"}};
-        for (int i = 0; i < 4; ++i) {
-            if (i % 2 == 1)
+        } tabs[] = {{Tab::Items, "Items"}, {Tab::Techs, "Techs"}, {Tab::Ships, "Ships"}};
+        for (int i = 0; i < 3; ++i) {
+            if (i > 0)
                 ImGui::SameLine();
-            if (theme::SegmentedButton(tabs[i].label, e.tab == tabs[i].tab, ImVec2(half, 0.0f)) &&
+            if (theme::SegmentedButton(tabs[i].label, e.tab == tabs[i].tab, ImVec2(third, 0.0f)) &&
                 e.tab != tabs[i].tab) {
                 e.tab = tabs[i].tab;
                 PlayUi(audio::Sound::UiTabSwitch);
@@ -810,7 +693,6 @@ void DrawEncyclopediaWindow(const World& world, const FleetShip& shown) {
     case EntryType::Item:  DrawItemEntry(world, shown, EntryItem(e.entry)); break;
     case EntryType::Tech:  DrawTechEntry(world, EntryIndex(e.entry)); break;
     case EntryType::Ship:  DrawShipEntry(world, EntryIndex(e.entry)); break;
-    case EntryType::Enemy: DrawEnemyEntry(world, static_cast<EnemyClass>(e.entry.index)); break;
     }
     ImGui::PopTextWrapPos();
     ImGui::EndChild();

@@ -33,15 +33,12 @@ int pods_needed(int items) {
 Fleet Fleet::new_game() {
     Fleet fleet;
     fleet.add("Flagship", Ship::new_game(), 0);
-    // The flagship's burst laser (see Ship::new_game) is the one weapon
-    // the fleet starts with; the rest it finds.
-    fleet.progress->add_found(ItemKind::BurstLaser);
     return fleet;
 }
 
 FleetShip& Fleet::add(std::string name, Ship ship, int sector) {
     ship.get_bridge().share_progress(progress);
-    auto added = std::make_unique<FleetShip>(FleetShip{next_id++, std::move(name), std::move(ship), sector, {}, false, std::nullopt, Route{}});
+    auto added = std::make_unique<FleetShip>(FleetShip{next_id++, std::move(name), std::move(ship), sector, false, std::nullopt, Route{}});
     ships.push_back(std::move(added));
     return *ships.back();
 }

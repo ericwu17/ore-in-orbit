@@ -197,10 +197,6 @@ UndoOutcome BuildHistory::undo(Ship& ship) {
                 }
             }
         }
-        if (ship.check_ports(c.before->kind, c.at, size) != BuildResult::Ok) {
-            outcome.result = UndoResult::Blocked;
-            return outcome;
-        }
     }
     // ...and be paid for, with what taking that away refunds.
     Inventory left = ship.inventory();

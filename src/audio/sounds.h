@@ -20,7 +20,7 @@
 namespace audio {
 
 // Every effect: X(enumerator, file name without .wav). Grouped as the files
-// are: interface, building, game events, combat.
+// are: interface, building, game events.
 #define ORE_SOUNDS(X)                                   \
     X(UiClick, "ui_click")                              \
     X(UiToggleOn, "ui_toggle_on")                       \
@@ -45,33 +45,13 @@ namespace audio {
     X(GameShipSwitch, "game_ship_switch")               \
     X(GameThrustersCharged, "game_thrusters_charged")   \
     X(GameJump, "game_jump")                            \
-    X(GameMapOpen, "game_map_open")                     \
-    X(GameEnemyDetected, "game_enemy_detected")         \
-    X(GameOver, "game_over")                            \
-    X(CombatBurstLaser, "combat_burst_laser")           \
-    X(CombatHeavyLaser, "combat_heavy_laser")           \
-    X(CombatMissileLaunch, "combat_missile_launch")     \
-    X(CombatIonBlaster, "combat_ion_blaster")           \
-    X(CombatFlakCannon, "combat_flak_cannon")           \
-    X(CombatBeamEmitter, "combat_beam_emitter")         \
-    X(CombatHitHull, "combat_hit_hull")                 \
-    X(CombatHitShield, "combat_hit_shield")             \
-    X(CombatShieldDown, "combat_shield_down")           \
-    X(CombatShieldRecharge, "combat_shield_recharge")   \
-    X(CombatMiss, "combat_miss")                        \
-    X(CombatBuildingDestroyed, "combat_building_destroyed") \
-    X(CombatEngineOffline, "combat_engine_offline")     \
-    X(CombatEnemyDestroyed, "combat_enemy_destroyed")   \
-    X(CombatShipLost, "combat_ship_lost")               \
-    X(CombatTargetSet, "combat_target_set")             \
-    X(CombatTargetClear, "combat_target_clear")         \
-    X(CombatSalvage, "combat_salvage")                  \
-    X(CombatWeaponFound, "combat_weapon_found")
+    X(GameMapOpen, "game_map_open")
 
-// When a track plays: while nothing is fighting, or while the ship on screen
-// is in a fight. Each mood's tracks are shuffled (audio/playlist.h).
-enum class MusicMood { Calm, Combat };
-inline constexpr int kMusicMoodCount = 2;
+// When a track plays. There's one mood for now, the calm one, but the
+// music is set up for more. Each mood's tracks are shuffled
+// (audio/playlist.h).
+enum class MusicMood { Calm };
+inline constexpr int kMusicMoodCount = 1;
 
 // Every music track: X(enumerator, file name without .wav, mood, plays). Each
 // file is a seamless loop, played `plays` times through as one song (about a
@@ -80,11 +60,7 @@ inline constexpr int kMusicMoodCount = 2;
     X(ColdOrbit, "cold_orbit", Calm, 2)       \
     X(IceDrift, "ice_drift", Calm, 2)         \
     X(DeepCore, "deep_core", Calm, 2)         \
-    X(FarBeacon, "far_beacon", Calm, 2)       \
-    X(RedAlert, "red_alert", Combat, 3)       \
-    X(Broadside, "broadside", Combat, 3)      \
-    X(HardBurn, "hard_burn", Combat, 3)       \
-    X(HullBreach, "hull_breach", Combat, 3)
+    X(FarBeacon, "far_beacon", Calm, 2)
 
 #define ORE_AUDIO_ENUMERATOR(id, file) id,
 #define ORE_AUDIO_FILE(id, file) file,

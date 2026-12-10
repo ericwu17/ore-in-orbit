@@ -179,26 +179,17 @@ StarMap StarMap::generate(std::uint64_t seed) {
         link(sectors, best_a, best_b);
     }
 
-    // Names, resources, and threat growing with the distance from home.
+    // Names.
     for (int i = 1; i < n; ++i) {
         Sector& s = sectors[static_cast<std::size_t>(i)];
-        const float far = distance(s, home) / kMapRadius;  // 0 to 1
         for (bool unique = false; !unique;) {
             s.name = make_name(rng);
             unique = std::none_of(sectors.begin(), sectors.begin() + i,
                                   [&](const Sector& other) { return other.name == s.name; });
         }
-        // Each resource, likely; iridium less so near home. Two at least.
-        s.threat = std::clamp(static_cast<int>(far * 5.0f + rng.unit() * 1.2f - 0.3f), 0, kMaxThreat);
-        // An enemy, more likely the higher the threat.
-        if (s.threat > 0 && rng.chance(0.5f + 0.1f * static_cast<float>(s.threat))) {
-            const std::vector<EnemyClass> classes = enemies_for_threat(s.threat);
-            s.enemy = classes[static_cast<std::size_t>(rng.range(0, static_cast<int>(classes.size()) - 1))];
-        }
     }
-    // Everything home lacks, or will run out of, is a jump away: each raw
-    // resource in at least one of home's neighbors (the nearest of them,
-    // if none has it).
+    // The well-stocked sectors: home's neighbors, then theirs, and so on,
+    // the nearest first, kSafeSectors of them.
     std::vector<int> hops(static_cast<std::size_t>(n), -1);
     hops[0] = 0;
     for (std::deque<int> queue{0}; !queue.empty(); queue.pop_front())
@@ -214,13 +205,8 @@ StarMap StarMap::generate(std::uint64_t seed) {
         return hops[static_cast<std::size_t>(a)] < hops[static_cast<std::size_t>(b)];
     });  // the index grows outward, so the nearest come first within a hop
     safe.resize(std::min(safe.size(), static_cast<std::size_t>(kSafeSectors)));
-    for (const int i : safe) {
-        Sector& s = sectors[static_cast<std::size_t>(i)];
-        s.threat = 0;
-        s.enemy.reset();
-    }
 
-    // Fields. The safe sectors share out iron, copper, silica and carbon
+    // Fields. The well-stocked sectors share out iron, copper, silica and carbon
     // (the nearest four one each, in an order of the seed's), then iron
     // and carbon again, the ores needed most; the rest, by chance, with
     // iridium likelier the further out.
@@ -250,7 +236,7 @@ StarMap StarMap::generate(std::uint64_t seed) {
         s.field = field;
         const auto f = static_cast<std::size_t>(*raw_resource_index(field));
         s.reserves[f] = kFieldReserveFactor * kSectorReserves[f];
-        // A minor one, now and then: never iridium in a safe sector, and
+        // A minor one, now and then: never iridium near home, and
         // never iron with copper (or copper with iron).
         if (rng.chance(0.4f)) {
             std::vector<int> minor;
@@ -265,8 +251,8 @@ StarMap StarMap::generate(std::uint64_t seed) {
             s.reserves[r] = kSectorReserves[r];
         }
     }
-    // At least two iridium fields on every map: the nearest threatened
-    // sectors without one, if chance made too few.
+    // At least two iridium fields on every map: the nearest sectors past
+    // the well-stocked ones without one, if chance made too few.
     const auto iridium = [](const Sector& sector) { return sector.field == IridiumOre; };
     while (std::count_if(sectors.begin(), sectors.end(), iridium) < 2) {
         int j = 1;

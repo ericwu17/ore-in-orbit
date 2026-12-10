@@ -1,14 +1,12 @@
 // encyclopedia.h — what the in-game encyclopedia says about each item, and
 // the lookups behind its supply chains: what makes an item, what it goes
-// into, what gathers it, fires it or carries it, and which deliveries and
-// ship layouts want it. The tables these read (recipes.h, deliveries.h,
-// building.h, ship_layout.h, enemies.h) stay the one source of truth: this
+// into, what gathers it, and which deliveries and ship layouts want it. The
+// tables these read (recipes.h, deliveries.h, building.h, ship_layout.h) stay the one source of truth: this
 // only searches them.
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 #pragma once
 
 #include "sim/deliveries.h"
-#include "sim/enemies.h"
 #include "sim/game_types.h"
 #include "sim/recipes.h"
 
@@ -27,10 +25,6 @@ std::vector<const Recipe*> recipes_using(ItemKind kind);
 std::vector<ItemKind> machines_for(CraftCategory category);
 // The collectors that can be aimed at `kind` (a raw resource).
 std::vector<ItemKind> collectors_gathering(ItemKind kind);
-// The weapons that fire `kind` (their ammunition).
-std::vector<ItemKind> weapons_firing(ItemKind kind);
-// The enemy classes that carry weapon `kind`, mounted or in their hold.
-std::vector<EnemyClass> enemies_carrying(ItemKind kind);
 // The deliveries of `progress` not yet made asking for `kind`, in order.
 std::vector<std::size_t> deliveries_wanting(const Progress& progress, ItemKind kind);
 // The ship layouts (indices into all_layouts()) whose cost takes `kind`;

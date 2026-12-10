@@ -145,21 +145,14 @@ void test_layout_parts_stay() {
     assert(recipe_for(ItemKind::IonThruster) == nullptr);
 }
 
-// Engines take fuel from the bridge only, never from belts, and none
-// while offline.
-void test_engine_offline() {
+// Engines take fuel from the bridge only, never from belts, up to a full
+// charge.
+void test_engine_fuel() {
     Thruster thruster;
-    assert(!thruster.offline());
     assert(!thruster.accepts(ItemKind::FuelCell));
     assert(thruster.room() == kThrusterCharge);
     thruster.refuel(3);
     assert(thruster.get_fuel() == 3 && thruster.room() == kThrusterCharge - 3);
-    assert(thruster.take_damage(thruster.max_hp()));
-    assert(thruster.offline() && thruster.room() == 0);
-    thruster.refuel(5);
-    assert(thruster.get_fuel() == 3);
-    thruster.repair(1);
-    assert(!thruster.offline());
     thruster.refuel(100);
     assert(thruster.charged() && thruster.get_fuel() == kThrusterCharge);
 }
@@ -259,7 +252,7 @@ int main() {
     test_empty_inventory();
     test_remove_refunds();
     test_layout_parts_stay();
-    test_engine_offline();
+    test_engine_fuel();
     test_belt_direction();
     test_footprints();
     test_hierarchy();

@@ -976,37 +976,34 @@ void test_unloader_filter() {
     assert(left.count(ItemKind::Steel) == 4);
 }
 
-// From the bridge: ammunition out to a weapon until it's full. A filter
-// for something the weapon doesn't take moves nothing; with none, the
-// kinds it won't take are passed over.
+// From the bridge: one ingredient out to a fabricator until its input is
+// full (missing the other, it never crafts). A filter for something the
+// fabricator doesn't take moves nothing; with none, the kinds it won't take
+// are passed over.
 void test_unloader_from_bridge() {
     const GridPos unloader{b1 + 1, c};
-    const GridPos turret_at{b1 + 2, c};
-    // The starter layout with a weapon port right there, by the bridge.
-    static const ShipLayout layout = [&] {
-        ShipLayout l = starter_layout();
-        const GridPos origin = layout_origin(l);
-        l.weapon_ports.push_back({turret_at.x - origin.x, turret_at.y - origin.y});
-        return l;
-    }();
+    const GridPos fabricator_at{b1 + 2, c};
     World world;
     Ship& ship = world.flagship();
-    ship = Ship::from_layout(layout);
+    ship = Ship::from_layout(starter_layout());
     ship.get_bridge().share_progress(std::make_shared<Progress>());
-    ship.inventory().add({{ItemKind::Unloader, 1}, {ItemKind::BurstLaser, 1}, {ItemKind::FocusCrystal, 20}});
+    ship.inventory().add(
+        {{ItemKind::Unloader, 1}, {ItemKind::FabricatorMk1, 1}, {ItemKind::CopperPlate, 20}, {ItemKind::Gear, 5}});
     assert(ship.place(ItemKind::Unloader, unloader, Direction::East) == BuildResult::Ok);
-    assert(ship.place(ItemKind::BurstLaser, turret_at) == BuildResult::Ok);
+    assert(ship.place(ItemKind::FabricatorMk1, fabricator_at) == BuildResult::Ok);
+    assert(ship.set_recipe(fabricator_at, recipe_for(ItemKind::Circuit)));
     assert(ship.unload_source(unloader) == &ship.get_bridge());
-    const auto& turret = dynamic_cast<const Weapon&>(*ship.building_at(turret_at));
+    const auto& fabricator = dynamic_cast<const Machine&>(*ship.building_at(fabricator_at));
 
-    assert(ship.set_filter(unloader, ItemKind::IronPlate));
+    assert(ship.set_filter(unloader, ItemKind::Gear));
     run(world, kTicksPerSecond);
-    assert(turret.get_ammo() == 0);
+    assert(fabricator.get_input().total() == 0);
 
     assert(ship.set_filter(unloader, std::nullopt));
     run(world, 5 * kTicksPerSecond);
-    assert(turret.get_ammo() == kWeaponAmmoCapacity);
-    assert(ship.inventory().count(ItemKind::FocusCrystal) == 20 - kWeaponAmmoCapacity);
+    assert(fabricator.get_input().count(ItemKind::CopperPlate) == kInputCrafts);
+    assert(ship.inventory().count(ItemKind::CopperPlate) == 20 - kInputCrafts);
+    assert(ship.inventory().count(ItemKind::Gear) == 5);
 }
 
 // Without storage behind it (nothing, or a belt), an unloader moves

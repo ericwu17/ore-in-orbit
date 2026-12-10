@@ -47,10 +47,6 @@ enum class BuildResult {
     NoneInInventory,
     NothingThere,      // no building to remove on that cell
     NotRemovable,      // the bridge or an engine: part of the layout
-    NoWeaponPort,      // a weapon needs a weapon port under it
-    NoShieldPort,      // a shield projector needs a shield port under it
-    OnWeaponPort,      // only a weapon goes over a weapon port
-    OnShieldPort,      // only a shield projector goes over a shield port
 };
 
 // A short player-facing explanation ("Needs hull under every tile", ...).
@@ -127,10 +123,6 @@ private:
     // bridge or engines (loading adds them from the save).
     void set_hull(const ShipLayout& ship_layout);
 
-    // One tick of recharging for the shield projector furthest along of
-    // those that can: one layer comes back at a time.
-    void recharge_shields();
-
 public:
     // An empty grid (no hull, no bridge). Games start from new_game().
     Ship();
@@ -139,7 +131,7 @@ public:
     // place, and nothing in the inventory.
     static Ship from_layout(const ShipLayout& ship_layout);
     // The starting ship: the starter layout, with the bridge inventory
-    // stocked (a burst laser among it).
+    // stocked.
     static Ship new_game();
 
     int size() const { return kShipGridSize; }
@@ -147,16 +139,6 @@ public:
     bool has_hull(GridPos p) const;
     // The layout it was built in (null only for an empty Ship()).
     const ShipLayout* get_layout() const { return layout; }
-    // How many of its layout's ports of kind `port` it has, and how many
-    // are taken (by the weapons, or shield projectors, built over them).
-    int ports(Port port) const;
-    int ports_taken(Port port) const;
-    // The kind of port on cell `p`, if any.
-    std::optional<Port> port_at(GridPos p) const;
-    // Whether a `kind` with footprint `size` at `p` would sit right with
-    // the ports: over one of its own kind if it takes one, and over none
-    // of another kind (Ok, or why not).
-    BuildResult check_ports(ItemKind kind, GridPos p, GridSize size) const;
     // The top-left cell of the building covering `p`, if any.
     std::optional<GridPos> anchor_of(GridPos p) const;
     // The building covering `p` (any cell of its footprint), or null.
@@ -164,7 +146,7 @@ public:
     // The building whose top-left cell is `p`, or null (also null on the
     // other cells of a larger building).
     const Building* building_anchored_at(GridPos p) const;
-    // The same, to change it (combat).
+    // The same, to change it.
     Building* building_anchored_at(GridPos p);
     // Every building's top-left cell, oldest first (the order they tick in).
     const std::vector<GridPos>& placement_order() const { return placed; }
@@ -200,15 +182,6 @@ public:
     BuildResult place(ItemKind kind, GridPos p, Direction facing = Direction::North);
     // Removes the building covering `p` (whole footprint), refunding it.
     BuildResult remove_building(GridPos p);
-
-    // Combat: the building at `anchor` (its top-left cell) is destroyed:
-    // off the grid, and nothing comes back, neither it nor what it held.
-    // Not the layout's parts (the bridge, whose loss is the ship's, see
-    // bridge_destroyed; and the engines, knocked offline instead).
-    void destroy_building(GridPos anchor);
-    bool bridge_destroyed() const { return bridge->get_hp() == 0; }
-    // Mends every building by `percent` of its max_hp (at least 1 each).
-    void repair_all(int percent);
 
     // Hands one item to the building covering `to`, coming from the next
     // cell over, `from`; false (and no change) if it won't take it. A belt
@@ -261,8 +234,7 @@ public:
     // moving), then junctions and routers pass on what's ready, then each
     // belt's front item goes to what it points at (a tunnel's, to its exit),
     // then each building puts one item of output out to a neighbor, and
-    // each ready unloader takes one out of storage. One shield layer down
-    // (if any) recharges. Collectors gather from `reserves`, what's left of
+    // each ready unloader takes one out of storage. Collectors gather from `reserves`, what's left of
     // each raw resource where the ship is, taking what they catch out of
     // it (see Collector::gather); null, as for a ship on its own, gives
     // them no end of it. Those aimed at `field`, the sector's field, gather

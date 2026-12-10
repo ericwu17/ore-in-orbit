@@ -34,13 +34,6 @@ const char* TileLabel(ItemKind kind) {
     case ItemKind::FabricatorMk2:     return "F2";
     case ItemKind::FabricatorMk3:     return "F3";
     case ItemKind::IonThruster:       return "IT";
-    case ItemKind::ShieldProjector:   return "SH";
-    case ItemKind::BurstLaser:        return "BL";
-    case ItemKind::HeavyLaser:        return "HL";
-    case ItemKind::MissileLauncher:   return "MS";
-    case ItemKind::IonBlaster:        return "ION";
-    case ItemKind::FlakCannon:        return "FK";
-    case ItemKind::BeamEmitter:       return "BM";
     default:                          return "?";
     }
 }
@@ -53,14 +46,7 @@ ImVec4 TileColor(ItemKind kind) {
     case ItemKind::CargoHold:
     case ItemKind::Provider:
     case ItemKind::Requester:         return theme::kTileStorage;
-    case ItemKind::IonThruster:
-    case ItemKind::ShieldProjector:   return theme::kTileSystem;
-    case ItemKind::BurstLaser:
-    case ItemKind::HeavyLaser:
-    case ItemKind::MissileLauncher:
-    case ItemKind::IonBlaster:
-    case ItemKind::FlakCannon:
-    case ItemKind::BeamEmitter:       return theme::kTileWeapon;
+    case ItemKind::IonThruster:       return theme::kTileSystem;
     default:                          return theme::kTileMachine;
     }
 }

@@ -56,7 +56,7 @@ void check_folder(const std::string& folder, const Names& names) {
 void check_playlist() {
     for (std::uint32_t seed = 0; seed < 50; ++seed) {
         audio::Playlist playlist(seed);
-        for (const audio::MusicMood mood : {audio::MusicMood::Calm, audio::MusicMood::Combat}) {
+        for (const audio::MusicMood mood : {audio::MusicMood::Calm}) {
             std::set<audio::Music> all;
             for (int i = 0; i < audio::kMusicCount; ++i)
                 if (audio::music_mood(static_cast<audio::Music>(i)) == mood)
@@ -87,7 +87,7 @@ int main() {
     check_folder("music", audio::kMusicNames);
     assert(std::string(audio::sound_name(audio::Sound::UiClick)) == "ui_click");
     assert(std::string(audio::music_name(audio::Music::ColdOrbit)) == "cold_orbit");
-    assert(audio::music_mood(audio::Music::RedAlert) == audio::MusicMood::Combat);
+    assert(audio::music_mood(audio::Music::FarBeacon) == audio::MusicMood::Calm);
     check_playlist();
     if (g_failures > 0)
         std::printf("test_sounds: %d sounds missing or unlisted (python3 tools/make_sounds.py makes them)\n",
