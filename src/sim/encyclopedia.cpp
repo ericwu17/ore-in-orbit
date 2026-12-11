@@ -18,7 +18,7 @@ const char* item_description(ItemKind kind) {
                "the belts beside them; there are no inserters.";
     case ItemKind::ExpressBelt:
         return "A transport belt at twice the speed. Worth it on the trunk lines that feed many machines, and "
-               "it keeps up with providers and requesters.";
+               "it keeps up with providers and docking ports.";
     case ItemKind::BeltTunnel:
         return "Carries a belt line underground, under anything, in pairs: a tunnel links with the nearest one "
                "ahead of it facing the same way, up to 5 cells off. The one behind is the entrance. Runs as fast "
@@ -41,13 +41,9 @@ const char* item_description(ItemKind kind) {
     case ItemKind::CargoHold:
         return "Extra storage on the hull. Belts fill it, and unloaders empty it.";
     case ItemKind::Provider:
-        return "Hands goods over. At home, where every delivery is taken, it passes what the deliveries "
-               "still want straight to them; anywhere, it passes items on to requesters for them, on any ship of the fleet "
-               "in the same sector. It holds nothing itself.";
-    case ItemKind::Requester:
-        return "The other end of a provider: set it to an item, and providers in its sector pass that item "
-               "straight to it, from any ship of the fleet. It puts what it gets out to its neighbors, as a "
-               "machine does.";
+        return "Hands goods over to the war effort. At home, where every delivery is taken, it passes what the "
+               "deliveries still want straight to them, and takes nothing else; away from home it takes "
+               "nothing. It holds nothing itself.";
     case ItemKind::AsteroidCollector:
         return "Gathers one raw resource from the sector the ship is in, into a small buffer, and puts it out "
                "onto neighboring belts. Stalls when its buffer is full, or when the sector runs out of what "
@@ -69,7 +65,11 @@ const char* item_description(ItemKind kind) {
         return "The fastest assembler there is: four times a Fabricator Mk1's pace.";
     case ItemKind::IonThruster:
         return "A ship's engine. Each comes with the ship's layout, and draws fuel cells from the bridge until "
-               "it's charged; a ship jumps once every thruster is.";
+               "it's charged; a ship jumps once every thruster is, and it isn't docked.";
+    case ItemKind::DockingPort:
+        return "How items go from ship to ship. Every ship has one on each side, four lanes high, that come "
+               "with its layout. Docked to another ship's port, each lane can be an express belt either way "
+               "across, or closed: belt items into the sending end, and they come out on the other ship.";
     case ItemKind::IronOre:
         return "The most common raw resource, and the one most of a factory runs on: smelted into iron plates, "
                "which become gears, belts, circuits and buildings.";
@@ -114,12 +114,6 @@ const char* item_description(ItemKind kind) {
     case ItemKind::Processor:
         return "The top of the production chain: advanced circuits on an iridium plate. For the Fabricator "
                "Mk3 and the last deliveries.";
-    case ItemKind::ShipStarterPack:
-        return "Everything a new ship's bridge needs to come alive. Building a ship from the fleet panel takes "
-               "one, on top of its layout's cost.";
-    case ItemKind::CargoPod:
-        return "Carries cargo between ships in the same sector: each pod holds 50 items, and is used up when "
-               "it lands.";
     case ItemKind::Count:
         break;
     }
@@ -181,7 +175,7 @@ std::vector<std::size_t> deliveries_wanting(const Progress& progress, ItemKind k
 std::vector<std::size_t> layouts_costing(ItemKind kind) {
     std::vector<std::size_t> found;
     for (std::size_t l = 0; l < all_layouts().size(); ++l)
-        if (kind == ItemKind::ShipStarterPack || stacks_have(all_layouts()[l].cost, kind))
+        if (stacks_have(all_layouts()[l].cost, kind))
             found.push_back(l);
     return found;
 }

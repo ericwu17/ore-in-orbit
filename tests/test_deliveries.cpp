@@ -622,10 +622,9 @@ void test_progress() {
     assert(progress.grant(refining) && progress.points() == left && progress.bought(refining));
 
     // Layouts come with techs.
+    assert(layout_unlocked(all_layouts()[0], progress));
     assert(!layout_unlocked(all_layouts()[1], progress));
-    assert(progress.grant(tech_index("Structures")) && progress.grant(tech_index("Microelectronics")));
-    assert(progress.grant(tech_index("Sorting")) && progress.grant(tech_index("Logistics")));
-    assert(progress.grant(tech_index("Shipwright")));
+    assert(progress.grant(tech_index("Hauler hull")));
     assert(layout_unlocked(all_layouts()[1], progress));
 
     for (std::size_t t = 0; t < all_techs().size(); ++t)
@@ -721,26 +720,11 @@ void test_provider_delivers() {
     world.advance_tick();
     assert(!provider.accepts(plate) && provider.accepts(gear));
 
-    // What a requester in its sector is ready for, it takes too.
-    ship.inventory().add(ItemKind::Requester, 1);
-    GridPos req{};
-    bool req_placed = false;
-    for (int y = 0; y < ship.size() && !req_placed; ++y)
-        for (int x = 0; x < ship.size() && !req_placed; ++x)
-            if (ship.can_place(ItemKind::Requester, {x, y}) == BuildResult::Ok) {
-                req = {x, y};
-                req_placed = ship.place(ItemKind::Requester, req) == BuildResult::Ok;
-            }
-    assert(req_placed);
-    assert(ship.set_filter(req, ItemKind::Steel));
-    world.advance_tick();
-    assert(provider.accepts(ItemKind::Steel) && !provider.accepts(plate));
-    // Away from home, only that.
+    // Away from home, nothing.
     flagship.sector = away;
     world.advance_tick();
-    assert(provider.accepts(ItemKind::Steel) && !provider.accepts(gear) && !provider.accepts(plate));
+    assert(!provider.accepts(gear) && !provider.accepts(plate));
     flagship.sector = kHomeSector;
-    assert(ship.remove_building(req) == BuildResult::Ok);
     world.advance_tick();
 
     // The quota's last gear in first (it's earlier in the list), then all

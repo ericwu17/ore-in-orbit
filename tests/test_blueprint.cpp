@@ -177,8 +177,9 @@ void test_paste() {
     assert(describe(result.plan).find(describe(BuildResult::Occupied)) == 0);
 
     // Hanging off the hull's edge, or the grid's: blocked too.
-    assert(plan_paste(ship, bp, {x_end - 5, c}).ok());
-    const PastePlan off_hull = plan_paste(ship, bp, {x_end - 4, c});
+    // (Below the docking port, on the hull's edge at the bridge's rows.)
+    assert(plan_paste(ship, bp, {x_end - 5, c + 10}).ok());
+    const PastePlan off_hull = plan_paste(ship, bp, {x_end - 4, c + 10});
     assert(!off_hull.ok() && describe(off_hull).find(describe(BuildResult::NoHull)) == 0);
     assert(!plan_paste(ship, bp, {kShipGridSize - 3, c}).ok());
 
@@ -284,27 +285,6 @@ void test_unloaders() {
     assert(paste(ship, rotated_cw(*copy), at).pasted);
     const auto* unloader = dynamic_cast<const Unloader*>(ship.building_at(at));
     assert(unloader && unloader->facing() == Direction::South && unloader->get_filter() == ItemKind::Gear);
-
-    std::string error;
-    assert(blueprint_from_string(blueprint_to_string(*copy), error) == *copy);
-}
-
-// A requester's filter comes with a copy, pastes onto new ones, and goes
-// through a string; a provider has none.
-void test_requesters() {
-    Ship ship = stocked_ship();
-    assert(ship.place(ItemKind::Requester, {x0, c}) == BuildResult::Ok);
-    assert(ship.place(ItemKind::Provider, {x0 + 1, c}) == BuildResult::Ok);
-    assert(ship.set_filter({x0, c}, ItemKind::Steel));
-    assert(!ship.set_filter({x0 + 1, c}, ItemKind::Steel));
-    const std::optional<Blueprint> copy = copy_region(ship, {x0, c}, {x0 + 1, c});
-    assert(copy && copy->buildings.size() == 2);
-
-    const GridPos at{x0, c + 3};
-    assert(paste(ship, *copy, at).pasted);
-    const auto* requester = dynamic_cast<const Requester*>(ship.building_at(at));
-    assert(requester && requester->get_filter() == ItemKind::Steel);
-    assert(dynamic_cast<const Provider*>(ship.building_at({x0 + 1, c + 3})));
 
     std::string error;
     assert(blueprint_from_string(blueprint_to_string(*copy), error) == *copy);
@@ -467,7 +447,6 @@ int main() {
     test_rotate();
     test_tunnels();
     test_unloaders();
-    test_requesters();
     test_strings();
     const fs::path dir = fs::temp_directory_path() / "ore-in-orbit-test-blueprints";
     fs::remove_all(dir);

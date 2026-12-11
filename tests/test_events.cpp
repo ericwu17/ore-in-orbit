@@ -66,21 +66,6 @@ void test_engines_and_jumps() {
     assert(count(events, EventKind::ThrustersCharged) == 1);
 }
 
-// Cargo pods report landing, at the ship they land at.
-void test_cargo() {
-    World world;
-    Fleet& fleet = world.get_fleet();
-    Inventory& inv = world.flagship().inventory();
-    inv.add(ItemKind::ShipStarterPack);
-    inv.add(starter_layout().cost);
-    int to = 0;
-    assert(fleet.launch(fleet.flagship().id, starter_layout(), &to) == FleetResult::Ok);
-    inv.add({{ItemKind::Gear, 10}, {ItemKind::CargoPod, 1}});
-    assert(fleet.send(fleet.flagship().id, to, {{ItemKind::Gear, 10}}, world.get_tick()) == FleetResult::Ok);
-    const std::vector<Event> events = run(world, kTransferTicks);
-    assert(count(events, EventKind::CargoLanded, [&](const Event& e) { return e.ship == to; }) == 1);
-}
-
 // The last item a delivery wants, handed over by a provider at home,
 // completes it: reported once, naming it and where.
 void test_delivery() {
@@ -126,7 +111,6 @@ void test_log_cap() {
 
 int main() {
     test_engines_and_jumps();
-    test_cargo();
     test_delivery();
     test_log_cap();
     std::puts("test_events: all passed");

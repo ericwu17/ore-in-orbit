@@ -132,10 +132,10 @@ int quota_target_points(long long earned) {
 const std::vector<Tech>& all_techs() {
     using enum ItemKind;
     // A wide tree of cheap techs, so there's a choice at every step: three
-    // to pick from at the start, each opening more. Travel needs none of
-    // them: fuel cells and providers are there from the start. Steel and
-    // refining lead on to most of the rest; the ships, fabricators and
-    // tractor beams branch off them, and join up again in the capstones.
+    // to pick from at the start, each opening more. Travel and the first
+    // ships need none of them: fuel cells, providers and the Skiff are there
+    // from the start. Steel and refining lead on to most of the rest; the
+    // bigger hulls, fabricators and tractor beams branch off them.
     static const std::vector<Tech> techs = {
         // Tier 1: from the start.
         {"Steelworks", 8, {}, {Steel}, "Steel, in a solar furnace: the way to bigger deliveries"},
@@ -145,28 +145,23 @@ const std::vector<Tech>& all_techs() {
         // Tier 2.
         {"Refining", 15, {"Steelworks"}, {Refinery, Plastic, Silicon}, "The refinery, for plastic and silicon"},
         {"Structures", 12, {"Steelworks"}, {StructuralFrame}, "Structural frames, from steel and gears"},
-        {"Logistics", 12, {"Steelworks", "Sorting"}, {ExpressBelt, CargoPod},
-         "Express belts, twice as fast; cargo pods, to send cargo between ships"},
+        {"Logistics", 12, {"Steelworks", "Sorting"}, {ExpressBelt}, "Express belts, twice as fast"},
+        {"Hauler hull", 20, {"Steelworks"}, {}, "The Hauler, a long ship for long production lines"},
         // Tier 3.
-        {"Microelectronics", 20, {"Refining"}, {AdvancedCircuit}, "Advanced circuits, for nearly all that follows"},
+        {"Microelectronics", 25, {"Refining"}, {AdvancedCircuit}, "Advanced circuits, for nearly all that follows"},
         // Tier 4.
-        {"Shipwright", 30, {"Structures", "Microelectronics", "Logistics"}, {ShipStarterPack},
-         "Ship starter packs, to build a second ship, and the Hauler"},
-        {"Fabrication", 25, {"Structures", "Microelectronics"}, {FabricatorMk2}, "The Fabricator Mk2: faster assembly"},
-        {"Tractor beams", 15, {"Structures", "Microelectronics"}, {TractorArray},
+        {"Fabrication", 30, {"Structures", "Microelectronics"}, {FabricatorMk2}, "The Fabricator Mk2: faster assembly"},
+        {"Tractor beams", 20, {"Structures", "Microelectronics"}, {TractorArray},
          "The tractor array: a faster collector, for every resource"},
-        {"Requesters", 20, {"Logistics", "Microelectronics"}, {Requester},
-         "Requesters, to pull items from providers on other ships"},
-        // Tier 5: iridium (which only tractor arrays gather), the Frigate,
-        // and what they lead to.
-        {"Iridium refining", 15, {"Tractor beams"}, {IridiumPlate}, "Iridium plates, from the ore tractor arrays gather"},
-        {"Frigate hull", 35, {"Shipwright"}, {}, "The Frigate, a bigger ship"},
+        {"Frigate hull", 40, {"Structures", "Microelectronics"}, {}, "The Frigate, a bigger ship"},
+        // Tier 5: iridium, which only tractor arrays gather.
+        {"Iridium refining", 20, {"Tractor beams"}, {IridiumPlate}, "Iridium plates, from the ore tractor arrays gather"},
         // Tier 6.
-        {"Processors", 25, {"Microelectronics", "Iridium refining"}, {Processor},
+        {"Processors", 30, {"Microelectronics", "Iridium refining"}, {Processor},
          "Processors, for the last deliveries"},
-        // Tier 7: the capstones.
+        {"Carrier hull", 50, {"Frigate hull", "Iridium refining"}, {}, "The Carrier, the biggest ship"},
+        // Tier 7: the capstone.
         {"Starforge", 50, {"Fabrication", "Processors"}, {FabricatorMk3}, "The Fabricator Mk3: the fastest assembly"},
-        {"Carrier hull", 50, {"Frigate hull", "Processors"}, {}, "The Carrier, the biggest ship"},
     };
     return techs;
 }

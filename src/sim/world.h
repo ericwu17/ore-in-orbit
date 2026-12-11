@@ -9,8 +9,11 @@
 // Every sector is safe.
 //
 // Freight routes (see fleet.h): every tick, each ship running a route
-// heads for its next stop, jumping as soon as it can, or waits at it until
-// its condition is met (run_routes).
+// heads for its next stop, jumping as soon as it can, or, there, docks with
+// the stop's ship (if it names one) and waits until its condition is met,
+// then undocks from every ship and leaves (run_routes). It docks by the
+// port the stop names, to the other ship's port on the far side; while that
+// isn't free, or the other ship isn't there, it waits.
 //
 // Collectors gather from their sector's reserves (see sector.h), and what
 // runs out there is gone for good.
@@ -38,6 +41,7 @@ enum class JumpResult {
     NoThrusters,
     NotCharged,       // some thruster isn't full of fuel
     InTransit,        // already on its way somewhere
+    Docked,           // docked to another ship
 };
 
 // Each building placed on a ship (not its bridge or engines) makes its
@@ -58,7 +62,11 @@ constexpr Tick kRouteStallTicks = 60 * kTicksPerSecond;
 enum class RouteStall {
     FieldRunOut,  // waiting to hold an ore that has run out in this sector
     NoProgress,   // its count hasn't moved for kRouteStallTicks
+    CantDock,     // it hasn't been able to dock for kRouteDockStallTicks
 };
+
+// A ship at a docking stop that can't dock this long is stalled.
+constexpr Tick kRouteDockStallTicks = 5 * kTicksPerSecond;
 
 // Why a route couldn't be set.
 enum class RouteResult {
@@ -68,6 +76,7 @@ enum class RouteResult {
     TooManyStops,     // more than kMaxRouteStops
     NoItem,           // a stop counting items, with no item to count
     SameSectorTwice,  // two stops in a row in one sector
+    BadDock,          // docking with itself, or a ship not in the fleet
 };
 
 const char* describe(RouteResult result);
@@ -107,6 +116,9 @@ private:
     // Ships running a route head for their next stop, or wait at it (see
     // the top of this file).
     void run_routes();
+    // Docks ship `s` with its stop's ship, unless it already is; whether it's
+    // docked with it now.
+    bool dock_for_route(const FleetShip& s, const RouteStop& stop);
 
 public:
     // A new game on the map kDefaultMapSeed makes.

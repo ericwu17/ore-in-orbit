@@ -85,7 +85,6 @@ enum class ItemKind {
     Unloader,
     CargoHold,
     Provider,
-    Requester,
     // Placeable: collectors.
     AsteroidCollector,
     TractorArray,
@@ -95,8 +94,10 @@ enum class ItemKind {
     FabricatorMk1,
     FabricatorMk2,
     FabricatorMk3,
-    // Placeable: ship systems (the ion thruster only comes with a layout).
+    // Ship systems, which only come with a layout: the ion thruster and the
+    // docking port (DockingPort is the last building kind).
     IonThruster,
+    DockingPort,
     // Raw resources (what the collectors gather).
     IronOre,
     CopperOre,
@@ -118,16 +119,12 @@ enum class ItemKind {
     StructuralFrame,
     AdvancedCircuit,
     Processor,
-    // Fleet: launching ships and moving cargo between them.
-    ShipStarterPack,
-    CargoPod,
     Count,  // not a kind: the number of kinds
 };
 
 constexpr int kItemKindCount = static_cast<int>(ItemKind::Count);
 
-// The groups items fall into, in ItemKind's order; the fleet items, which
-// come last, count as components.
+// The groups items fall into, in ItemKind's order.
 enum class ItemCategory {
     Placeable,
     RawResource,
@@ -138,12 +135,13 @@ enum class ItemCategory {
 ItemCategory item_category(ItemKind kind);
 // Every kind of building, the layout parts included.
 constexpr bool is_building(ItemKind kind) {
-    return static_cast<int>(kind) <= static_cast<int>(ItemKind::IonThruster);
+    return static_cast<int>(kind) <= static_cast<int>(ItemKind::DockingPort);
 }
-// Buildings that come only with a ship's layout (its engines): never in an
+// Buildings that come only with a ship's layout (its engines and docking
+// ports): never in an
 // inventory, never placed or removed by the player.
 constexpr bool is_layout_part(ItemKind kind) {
-    return kind == ItemKind::IonThruster;
+    return kind == ItemKind::IonThruster || kind == ItemKind::DockingPort;
 }
 // The buildings the player can put on the grid.
 constexpr bool is_placeable(ItemKind kind) {

@@ -14,7 +14,6 @@ const char* item_name(ItemKind kind) {
     case ItemKind::Unloader:          return "Unloader";
     case ItemKind::CargoHold:         return "Cargo hold";
     case ItemKind::Provider:          return "Provider";
-    case ItemKind::Requester:         return "Requester";
     case ItemKind::AsteroidCollector: return "Asteroid collector";
     case ItemKind::TractorArray:      return "Tractor array";
     case ItemKind::SolarFurnace:      return "Solar furnace";
@@ -23,6 +22,7 @@ const char* item_name(ItemKind kind) {
     case ItemKind::FabricatorMk2:     return "Fabricator Mk2";
     case ItemKind::FabricatorMk3:     return "Fabricator Mk3";
     case ItemKind::IonThruster:       return "Ion thruster";
+    case ItemKind::DockingPort:       return "Docking port";
     case ItemKind::IronOre:           return "Iron ore";
     case ItemKind::CopperOre:         return "Copper ore";
     case ItemKind::Silica:            return "Silica";
@@ -41,8 +41,6 @@ const char* item_name(ItemKind kind) {
     case ItemKind::StructuralFrame:   return "Structural frame";
     case ItemKind::AdvancedCircuit:   return "Advanced circuit";
     case ItemKind::Processor:         return "Processor";
-    case ItemKind::ShipStarterPack:   return "Ship starter pack";
-    case ItemKind::CargoPod:          return "Cargo pod";
     case ItemKind::Count:             break;
     }
     return "?";
@@ -61,7 +59,6 @@ const char* item_id(ItemKind kind) {
     case ItemKind::Unloader:          return "Unloader";
     case ItemKind::CargoHold:         return "CargoHold";
     case ItemKind::Provider:          return "Provider";
-    case ItemKind::Requester:         return "Requester";
     case ItemKind::AsteroidCollector: return "AsteroidCollector";
     case ItemKind::TractorArray:      return "TractorArray";
     case ItemKind::SolarFurnace:      return "SolarFurnace";
@@ -70,6 +67,7 @@ const char* item_id(ItemKind kind) {
     case ItemKind::FabricatorMk2:     return "FabricatorMk2";
     case ItemKind::FabricatorMk3:     return "FabricatorMk3";
     case ItemKind::IonThruster:       return "IonThruster";
+    case ItemKind::DockingPort:       return "DockingPort";
     case ItemKind::IronOre:           return "IronOre";
     case ItemKind::CopperOre:         return "CopperOre";
     case ItemKind::Silica:            return "Silica";
@@ -88,8 +86,6 @@ const char* item_id(ItemKind kind) {
     case ItemKind::StructuralFrame:   return "StructuralFrame";
     case ItemKind::AdvancedCircuit:   return "AdvancedCircuit";
     case ItemKind::Processor:         return "Processor";
-    case ItemKind::ShipStarterPack:   return "ShipStarterPack";
-    case ItemKind::CargoPod:          return "CargoPod";
     case ItemKind::Count:             break;
     }
     return "?";

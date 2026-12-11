@@ -17,7 +17,7 @@ const std::vector<ShipLayout>& all_layouts() {
          {{{14, 0}, {12, 4}}, {{8, 4}, {24, 4}}, {{0, 8}, {40, 24}}, {{4, 32}, {32, 4}}},
          {17, 15},
          {{10, 33}, {28, 33}},
-         {{IronOre, 200}, {IronPlate, 100}, {CopperPlate, 50}},
+         {{IronPlate, 100}, {CopperPlate, 40}, {Gear, 20}, {Circuit, 10}},
          std::nullopt},
         {"hauler",
          "Hauler",
@@ -25,15 +25,15 @@ const std::vector<ShipLayout>& all_layouts() {
          {{{16, 0}, {16, 6}}, {{8, 6}, {32, 8}}, {{0, 14}, {48, 58}}, {{6, 72}, {36, 8}}},
          {21, 24},
          {{11, 77}, {23, 77}, {35, 77}},
-         {{IronOre, 300}, {Silica, 200}, {Steel, 100}, {StructuralFrame, 20}},
-         tech_index("Shipwright")},
+         {{IronPlate, 200}, {Steel, 60}, {Gear, 40}, {Circuit, 20}},
+         tech_index("Hauler hull")},
         {"frigate",
          "Frigate",
          "A broad arrowhead with room for a big factory.",
          {{{30, 0}, {12, 8}}, {{22, 8}, {28, 10}}, {{12, 18}, {48, 12}}, {{0, 30}, {72, 30}}, {{8, 60}, {56, 12}}},
          {33, 36},
          {{14, 69}, {26, 69}, {44, 69}, {56, 69}},
-         {{IronOre, 400}, {Carbon, 200}, {Steel, 200}, {StructuralFrame, 40}, {AdvancedCircuit, 20}},
+         {{Steel, 150}, {Circuit, 40}, {StructuralFrame, 30}, {AdvancedCircuit, 15}},
          tech_index("Frigate hull")},
         {"carrier",
          "Carrier",
@@ -41,10 +41,17 @@ const std::vector<ShipLayout>& all_layouts() {
          {{{36, 0}, {40, 10}}, {{16, 10}, {80, 14}}, {{0, 24}, {112, 60}}, {{12, 84}, {88, 12}}},
          {53, 44},
          {{18, 93}, {34, 93}, {50, 93}, {60, 93}, {76, 93}, {92, 93}},
-         {{IronOre, 1000}, {IridiumOre, 300}, {Steel, 300}, {IridiumPlate, 50}, {Processor, 20}},
+         {{Steel, 250}, {StructuralFrame, 60}, {IridiumPlate, 40}, {Processor, 10}},
          tech_index("Carrier hull")},
     };
     return layouts;
+}
+
+GridPos layout_port(const ShipLayout& layout, DockSide side) {
+    const int y = layout.bridge.y + (kBridgeSize - kDockLanes) / 2;
+    if (side == DockSide::Left)
+        return {0, y};
+    return {layout_bounds(layout).w - 1, y};
 }
 
 const ShipLayout& starter_layout() {

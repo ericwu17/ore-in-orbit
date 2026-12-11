@@ -14,6 +14,7 @@ const char* describe(JumpResult result) {
     case JumpResult::NoThrusters:     return "Needs ion thrusters";
     case JumpResult::NotCharged:      return "Not every ion thruster is charged with fuel cells";
     case JumpResult::InTransit:       return "Already on its way: wait till it arrives";
+    case JumpResult::Docked:          return "Docked ships can't jump: undock first";
     }
     return "?";
 }
@@ -26,6 +27,7 @@ const char* describe(RouteResult result) {
     case RouteResult::TooManyStops:    return "Too many stops";
     case RouteResult::NoItem:          return "A stop counts items, but no item is picked";
     case RouteResult::SameSectorTwice: return "Two stops in a row in the same sector";
+    case RouteResult::BadDock:         return "A stop docks with a ship that isn't there";
     }
     return "?";
 }
@@ -110,6 +112,8 @@ JumpResult World::can_jump(int ship, int sector) const {
         return JumpResult::NoSuchShip;
     if (s->in_transit())
         return JumpResult::InTransit;
+    if (fleet.docked(ship))
+        return JumpResult::Docked;
     if (sector < 0 || sector >= map.size())
         return JumpResult::NoSuchSector;
     if (!map.linked(s->sector, sector))
@@ -177,12 +181,33 @@ bool may_leave(const FleetShip& s, const RouteStop& stop, Tick since, Tick now) 
 // Forgets what was seen at the stop: it's a new one, or a new visit.
 void leave_stop(Route& route) {
     route.arrived.reset();
+    route.undocked_since.reset();
     route.last_count = -1;
     route.unchanged_since = 0;
     route.stall_reported = false;
 }
 
 }  // namespace
+
+bool World::dock_for_route(const FleetShip& s, const RouteStop& stop) {
+    const int other = *stop.dock_with;
+    // By its left port, it's the right one of the pair.
+    const bool on_left = stop.port == DockSide::Right;
+    if (const Dock* d = fleet.dock_on(s.id, stop.port); d && (on_left ? d->right : d->left) == other)
+        return true;
+    // The stop's lanes, from this ship's side, as the dock's.
+    std::array<Lane, kDockLanes> lanes{};
+    for (std::size_t i = 0; i < lanes.size(); ++i) {
+        const PortMode m = stop.lanes[i];
+        lanes[i] = m == PortMode::Off ? Lane::Off : (m == PortMode::Out) == on_left ? Lane::ToRight : Lane::ToLeft;
+    }
+    // The other ship's group keeps its active bridge.
+    const int active = fleet.active_of(other);
+    if ((on_left ? fleet.dock(s.id, other, lanes) : fleet.dock(other, s.id, lanes)) != FleetResult::Ok)
+        return false;
+    fleet.set_active(active);
+    return true;
+}
 
 void World::run_routes() {
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
@@ -192,6 +217,20 @@ void World::run_routes() {
         route.next = std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1);
         const RouteStop& stop = route.stops[static_cast<std::size_t>(route.next)];
         if (s->sector == stop.sector) {
+            // Docking first, if the stop says to: till then it waits.
+            if (stop.dock_with && !dock_for_route(*s, stop)) {
+                if (!route.undocked_since)
+                    route.undocked_since = current_tick;
+                if (!route.stall_reported && route_stall(s->id)) {
+                    route.stall_reported = true;
+                    events.push({.kind = EventKind::RouteStalled, .ship = s->id, .sector = stop.sector});
+                }
+                continue;
+            }
+            if (route.undocked_since) {
+                route.undocked_since.reset();
+                route.stall_reported = false;
+            }
             if (!route.arrived)
                 route.arrived = current_tick;
             if (!may_leave(*s, stop, *route.arrived, current_tick)) {
@@ -213,9 +252,12 @@ void World::run_routes() {
             }
             route.next = (route.next + 1) % static_cast<int>(route.stops.size());
             leave_stop(route);
+            fleet.undock_all(s->id);
             continue;  // off next tick
         }
         leave_stop(route);
+        // Docked by hand on the way (or when the route was started): off.
+        fleet.undock_all(s->id);
         if (const std::optional<int> hop = map.next_hop(s->sector, stop.sector);
             hop && can_jump(s->id, *hop) == JumpResult::Ok)
             jump(s->id, *hop);
@@ -236,6 +278,8 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
             return RouteResult::NoItem;
         if (stops.size() > 1 && stop.sector == stops[(i + 1) % stops.size()].sector)
             return RouteResult::SameSectorTwice;
+        if (stop.dock_with && (*stop.dock_with == ship || !fleet.find(*stop.dock_with)))
+            return RouteResult::BadDock;
     }
     for (RouteStop& stop : stops) {
         stop.count = std::max(0, stop.count);
@@ -285,10 +329,14 @@ std::optional<int> World::route_progress(int ship) const {
 
 std::optional<RouteStall> World::route_stall(int ship) const {
     const FleetShip* s = fleet.find(ship);
-    if (!s || !s->route.running || !s->route.arrived || s->route.stops.empty() || s->in_transit())
+    if (!s || !s->route.running || (!s->route.arrived && !s->route.undocked_since) || s->route.stops.empty() ||
+        s->in_transit())
         return std::nullopt;
     const RouteStop& stop = s->route.stops[static_cast<std::size_t>(
         std::clamp(s->route.next, 0, static_cast<int>(s->route.stops.size()) - 1))];
+    if (s->sector == stop.sector && s->route.undocked_since &&
+        current_tick - *s->route.undocked_since >= kRouteDockStallTicks)
+        return RouteStall::CantDock;
     if (stop.depart == Depart::Wait || !stop.item || s->sector != stop.sector || s->route.last_count < 0)
         return std::nullopt;
     const Tick still = current_tick - s->route.unchanged_since;

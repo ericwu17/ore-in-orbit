@@ -27,8 +27,7 @@ std::vector<ItemKind> machines_for(CraftCategory category);
 std::vector<ItemKind> collectors_gathering(ItemKind kind);
 // The deliveries of `progress` not yet made asking for `kind`, in order.
 std::vector<std::size_t> deliveries_wanting(const Progress& progress, ItemKind kind);
-// The ship layouts (indices into all_layouts()) whose cost takes `kind`;
-// every one, for ship starter packs.
+// The ship layouts (indices into all_layouts()) whose cost takes `kind`.
 std::vector<std::size_t> layouts_costing(ItemKind kind);
 // The techs that come straight after tech `t`.
 std::vector<std::size_t> techs_after(std::size_t t);

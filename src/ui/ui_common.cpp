@@ -72,12 +72,23 @@ void UndoBuildAction(Ship& ship, int ship_id) {
 
 SettingsUiState g_settings;
 
-const Building* InspectedBuilding(const Ship& ship) {
+const Building* InspectedBuilding(const Ship& ship, int ship_id) {
+    if (g_build.inspected_ship != ship_id)
+        return nullptr;
     if (g_build.inspected && ship.building_anchored_at(*g_build.inspected) == g_build.inspected_building)
         return g_build.inspected_building;
     g_build.inspected.reset();
     g_build.inspected_building = nullptr;
     return nullptr;
+}
+
+void Inspect(const Ship& ship, int ship_id, GridPos p) {
+    const Building* b = ship.building_at(p);
+    if (!b)
+        return;
+    g_build.inspected_ship = ship_id;
+    g_build.inspected = ship.anchor_of(p);
+    g_build.inspected_building = b;
 }
 
 Camera g_camera;
@@ -102,25 +113,29 @@ void ShowStarMap(bool shown) {
     PlayUi(shown ? audio::Sound::GameMapOpen : audio::Sound::UiPanelClose);
 }
 
-void SwitchToShip(int id) {
+void SwitchToShip(int id, bool same_view) {
     FleetUiState& f = g_fleet;
     if (id == f.current)
         return;
     PlayUi(audio::Sound::GameShipSwitch);
-    f.cameras[f.current] = g_camera;
-    g_camera = f.cameras[id];  // a ship not seen yet: centered on its bridge
-    f.cameras.erase(id);
+    if (!same_view) {
+        f.cameras[f.current] = g_camera;
+        g_camera = f.cameras[id];  // a ship not seen yet: centered on its bridge
+        f.cameras.erase(id);
+        g_build.inspected.reset();
+        g_build.inspected_building = nullptr;
+    }
     f.current = id;
     f.renaming.reset();
-    g_build.inspected.reset();
-    g_build.inspected_building = nullptr;
 }
 
 FleetShip& CurrentShip(Fleet& fleet) {
-    if (FleetShip* s = fleet.find(g_fleet.current))
-        return *s;
-    g_fleet.current = fleet.flagship().id;
-    return fleet.flagship();
+    if (!fleet.find(g_fleet.current))
+        g_fleet.current = fleet.flagship().id;
+    // Of a docked group, the active bridge's ship (which may have changed
+    // since: it docked, or the active bridge was picked on the sim's side).
+    g_fleet.current = fleet.active_of(g_fleet.current);
+    return *fleet.find(g_fleet.current);
 }
 
 void HoldBlueprint(const Blueprint& blueprint) {
@@ -190,9 +205,6 @@ std::optional<BuildingSettings> SettingsOf(const Building& b) {
         s.has_filter = true;
     } else if (const auto* unloader = dynamic_cast<const Unloader*>(&b)) {
         s.filter = unloader->get_filter();
-        s.has_filter = true;
-    } else if (const auto* requester = dynamic_cast<const Requester*>(&b)) {
-        s.filter = requester->get_filter();
         s.has_filter = true;
     } else
         return std::nullopt;

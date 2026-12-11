@@ -512,7 +512,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // it again (or, there, the settings); first, though, it puts
     // the copy / paste tool away, or the building picked to place, then
     // closes what's open, one at a time:
-    // the Send cargo window, the Build a new ship window, the Shop, the
+    // the Build a new ship window, the Shop, the
     // encyclopedia, the inspector, the keys overlay, the star map, the
     // Freight route window, the War log, the Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
@@ -534,8 +534,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             LeaveBlueprintTool();
         else if (g_build.selected)
             g_build.selected.reset();
-        else if (g_fleet.show_send)
-            g_fleet.show_send = false;
         else if (g_fleet.show_route)
             g_fleet.show_route = false;
         else if (g_fleet.show_build)
@@ -563,6 +561,12 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
 
     FleetShip& current = CurrentShip(world.get_fleet());
     Ship& ship = current.ship;
+    // The ship under the mouse: the one shown, or one docked with it.
+    FleetShip* hovered_ship = world.get_fleet().find(g_build.hover_ship);
+    const std::vector<int> group = world.get_fleet().group(current.id);
+    if (!hovered_ship || std::find(group.begin(), group.end(), hovered_ship->id) == group.end())
+        hovered_ship = &current;
+    Ship& hovered = hovered_ship->ship;
     StartJumpTransition(events, current.id);
     if (!paused) {
         if (ActionPressed(Action::PreviousShip))
@@ -580,7 +584,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             // new ones. Anywhere else: build nothing.
             LeaveBlueprintTool();
             const Building* b =
-                g_build.hover_cell && !g_map.shown ? ship.building_at(*g_build.hover_cell) : nullptr;
+                g_build.hover_cell && !g_map.shown ? hovered.building_at(*g_build.hover_cell) : nullptr;
             const std::optional<ItemKind> kind = b ? b->item_kind() : std::nullopt;
             if (kind && is_placeable(*kind)) {
                 g_build.selected = kind;
@@ -619,11 +623,11 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         if (ActionPressed(Action::Blueprints))
             bp.show_library = !bp.show_library;
         if (ActionPressed(Action::Encyclopedia))
-            LookUpOrToggleEncyclopedia(ship);
+            LookUpOrToggleEncyclopedia(hovered);
         if (ActionPressed(Action::WarLog))
             ToggleWarLog();
         if (ActionPressed(Action::Undo) && !g_map.shown)
-            UndoBuildAction(ship, current.id);
+            UndoBuildAction(hovered, hovered_ship->id);
     }
 
     // The mouse wheel zooms the grid; it never scrolls the page.
@@ -650,7 +654,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         g_build.hover_cell.reset();
         DrawStarMap(world, shown, grid_avail);
     } else {
-        DrawShipGrid(shown.ship, shown.id, grid_avail);
+        DrawShipGrid(world.get_fleet(), shown.id, grid_avail);
     }
     float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
     delivery_h += DrawDispatchBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown, delivery_h);
@@ -666,7 +670,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     DrawCraftPanel(world, shown, craft_w);
     if (!paused) {
         DrawBlueprintLibrary(blueprints_dir);
-        DrawSendCargoWindow(world, shown);
         DrawRouteWindow(world, shown);
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);

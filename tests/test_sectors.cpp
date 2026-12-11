@@ -307,7 +307,6 @@ void test_collector_speed() {
 void test_launch_in_sector() {
     World world;
     Fleet& fleet = world.get_fleet();
-    world.flagship().inventory().add(ItemKind::ShipStarterPack);
     world.flagship().inventory().add(starter_layout().cost);
     int id = 0;
     assert(fleet.launch(fleet.flagship().id, starter_layout(), &id) == FleetResult::Ok);
@@ -365,7 +364,6 @@ void test_run_out() {
 void test_shared_reserves() {
     World world;
     Fleet& fleet = world.get_fleet();
-    world.flagship().inventory().add(ItemKind::ShipStarterPack);
     world.flagship().inventory().add(starter_layout().cost);
     int id = 0;
     assert(fleet.launch(fleet.flagship().id, starter_layout(), &id) == FleetResult::Ok);

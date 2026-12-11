@@ -99,6 +99,40 @@ Inventory load_inventory(const Json& j) {
     return inv;
 }
 
+const char* port_mode_id(PortMode m) {
+    switch (m) {
+    case PortMode::Off: return "off";
+    case PortMode::Out: return "out";
+    case PortMode::In:  return "in";
+    }
+    return "off";
+}
+
+PortMode load_port_mode(const Json& j) {
+    const std::string id = load_string(j, "a docking lane's mode");
+    for (const PortMode m : {PortMode::Off, PortMode::Out, PortMode::In})
+        if (id == port_mode_id(m))
+            return m;
+    throw LoadError("unknown docking lane mode \"" + id + "\"");
+}
+
+const char* lane_id(Lane l) {
+    switch (l) {
+    case Lane::Off:     return "off";
+    case Lane::ToRight: return "to_right";
+    case Lane::ToLeft:  return "to_left";
+    }
+    return "off";
+}
+
+Lane load_lane(const Json& j) {
+    const std::string id = load_string(j, "a dock lane");
+    for (const Lane l : {Lane::Off, Lane::ToRight, Lane::ToLeft})
+        if (id == lane_id(l))
+            return l;
+    throw LoadError("unknown dock lane \"" + id + "\"");
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -111,6 +145,12 @@ struct SaveAccess {
     // A building's own state, added to its object `j` (after its kind and
     // position).
     static void save_state(Json& j, const Building& b) {
+        // A docking port's lane: which way is out of the hull, and its mode
+        // (its facing follows from them); its items as a belt's, below.
+        if (const auto* port = dynamic_cast<const DockPort*>(&b)) {
+            j["outward"] = direction_id(port->get_outward());
+            j["mode"] = port_mode_id(port->get_mode());
+        }
         if (const auto* bridge = dynamic_cast<const Bridge*>(&b)) {
             j["inventory"] = save_inventory(bridge->inventory);
             Json jobs = Json::array();
@@ -170,11 +210,6 @@ struct SaveAccess {
         } else if (const auto* provider = dynamic_cast<const Provider*>(&b)) {
             // Nothing it took: that's passed on by the end of each tick.
             j["cooldown"] = provider->cooldown;
-        } else if (const auto* requester = dynamic_cast<const Requester*>(&b)) {
-            j["filter"] = save_optional_item(requester->filter);
-            j["buffer"] = save_inventory(requester->buffer);
-            j["cooldown"] = requester->cooldown;
-            j["last_received"] = requester->last_received;
         } else if (const auto* thruster = dynamic_cast<const Thruster*>(&b)) {
             j["fuel"] = thruster->fuel;
         } else if (const auto* m = dynamic_cast<const Machine*>(&b)) {
@@ -428,6 +463,8 @@ struct SaveAccess {
     // bridge already follows the fleet's progress (loaded first: the craft
     // queue may only hold unlocked recipes).
     static void load_state(const Json& j, Building& b) {
+        if (auto* port = dynamic_cast<DockPort*>(&b))
+            port->set_mode(load_port_mode(j.at("mode")));
         if (auto* bridge = dynamic_cast<Bridge*>(&b)) {
             bridge->inventory = load_inventory(j.at("inventory"));
             const Progress& progress = *bridge->progress;
@@ -522,16 +559,6 @@ struct SaveAccess {
             // What it held, in saves from before it passed items straight
             // on, goes to its ship's bridge (see load_building).
             provider->cooldown = load_tick(j.at("cooldown"), kLinkTicks);
-        } else if (auto* requester = dynamic_cast<Requester*>(&b)) {
-            requester->filter = load_item(j.at("filter"));
-            requester->buffer = load_inventory(j.at("buffer"));
-            if (requester->buffer.total() > kRequesterBuffer)
-                throw LoadError("too many items in a requester");
-            requester->cooldown = load_tick(j.at("cooldown"), kLinkTicks);
-            // Saves from before requesters took turns by how long they'd
-            // waited have none: never, as for a new one.
-            if (const auto last = j.find("last_received"); last != j.end())
-                requester->last_received = load_tick(*last);
         } else if (auto* thruster = dynamic_cast<Thruster*>(&b)) {
             thruster->fuel = static_cast<int>(load_int(j.at("fuel"), 0, kThrusterCharge));
         } else if (auto* m = dynamic_cast<Machine*>(&b)) {
@@ -594,6 +621,17 @@ struct SaveAccess {
                 throw LoadError("an engine missing from where the ship's layout has it");
         if (ship.thrusters().size() != layout->engines.size())
             throw LoadError("more engines than the ship's layout has");
+        int ports = 0;
+        for (const GridPos p : ship.placed)
+            ports += dynamic_cast<const DockPort*>(ship.building_anchored_at(p)) != nullptr;
+        for (const DockSide side : {DockSide::Left, DockSide::Right})
+            for (int lane = 0; lane < kDockLanes; ++lane) {
+                const auto* port = dynamic_cast<const DockPort*>(ship.building_anchored_at(ship.port_cell(side, lane)));
+                if (!port || port->get_outward() != (side == DockSide::Left ? Direction::West : Direction::East))
+                    throw LoadError("a docking port missing from where the ship's layout has it");
+            }
+        if (ports != 2 * kDockLanes)
+            throw LoadError("more docking ports than the ship's layout has");
         ship.inventory().add(held.stacks());
         return ship;
     }
@@ -616,7 +654,8 @@ struct SaveAccess {
             const ItemKind kind = *known;
             if (!is_building(kind))
                 throw LoadError(std::string("not a building: ") + item_id(kind));
-            b = make_building(kind, load_direction(j.at("facing")));
+            // A docking port faces the way its items go: it's made facing out.
+            b = make_building(kind, load_direction(j.at(kind == ItemKind::DockingPort ? "outward" : "facing")));
         }
         // push_output keeps it below the number of cells around the footprint.
         b->next_output_side = static_cast<std::size_t>(load_int(j.at("output_side"), 0, 1'000));
@@ -650,9 +689,9 @@ struct SaveAccess {
                          {"name", s->name},
                          {"sector", s->sector},
                          {"ship", save_ship(s->ship)}};
-            // Only for a provider.
-            if (s->provides)
-                ship["provides"] = true;
+            // Only for a ship whose bridge isn't its group's active one.
+            if (!s->active)
+                ship["active"] = false;
             // Only while in transit.
             if (s->transit)
                 ship["transit"] = {{"from", s->transit->from},
@@ -671,6 +710,15 @@ struct SaveAccess {
                     }
                     if (stop.item)
                         js["item"] = item_id(*stop.item);
+                    // Only for a docking stop.
+                    if (stop.dock_with) {
+                        js["dock_with"] = *stop.dock_with;
+                        js["port"] = stop.port == DockSide::Left ? "left" : "right";
+                        Json lanes = Json::array();
+                        for (const PortMode m : stop.lanes)
+                            lanes.push_back(port_mode_id(m));
+                        js["lanes"] = std::move(lanes);
+                    }
                     stops.push_back(std::move(js));
                 }
                 Json route = {{"stops", std::move(stops)}, {"running", s->route.running}, {"next", s->route.next}};
@@ -680,30 +728,19 @@ struct SaveAccess {
             }
             ships.push_back(std::move(ship));
         }
-        Json transfers = Json::array();
-        for (const Transfer& t : fleet.transfers) {
-            Inventory items;
-            items.add(t.items);
-            Json transfer = {{"from", t.from}, {"to", t.to}, {"items", save_inventory(items)}, {"arrives", t.arrives}};
-            // Only for cargo a provider sent.
-            if (t.automatic)
-                transfer["automatic"] = true;
-            transfers.push_back(std::move(transfer));
+        Json docks = Json::array();
+        for (const Dock& d : fleet.docks) {
+            Json lanes = Json::array();
+            for (const Lane l : d.lanes)
+                lanes.push_back(lane_id(l));
+            docks.push_back({{"left", d.left}, {"right", d.right}, {"lanes", std::move(lanes)}});
         }
         Json j = {
             {"next_ship_id", fleet.next_id},
             {"progress", save_progress(*fleet.progress)},
             {"ships", std::move(ships)},
-            {"transfers", std::move(transfers)},
+            {"docks", std::move(docks)},
         };
-        // Part-filled pods providers are holding back, and since when; only
-        // when there are some.
-        if (!fleet.partial_since.empty()) {
-            Json waiting = Json::array();
-            for (const auto& [pair, since] : fleet.partial_since)
-                waiting.push_back({{"from", pair.first}, {"to", pair.second}, {"since", since}});
-            j["waiting"] = std::move(waiting);
-        }
         return j;
     }
 
@@ -721,11 +758,14 @@ struct SaveAccess {
             const int sector = static_cast<int>(load_int(s.at("sector"), 0, map.size() - 1));
             if (!map.at(sector).visited)
                 throw LoadError("a ship in a sector never visited");
-            fleet.ships.push_back(std::make_unique<FleetShip>(FleetShip{
-                id, std::move(name), load_ship(s.at("ship"), fleet.progress), sector}));
-            // Not a provider in saves from before there were providers.
-            if (const auto provides = s.find("provides"); provides != s.end())
-                fleet.ships.back()->provides = provides->get<bool>();
+            auto loaded = std::make_unique<FleetShip>();
+            loaded->id = id;
+            loaded->name = std::move(name);
+            loaded->ship = load_ship(s.at("ship"), fleet.progress);
+            loaded->sector = sector;
+            if (const auto active = s.find("active"); active != s.end())
+                loaded->active = active->get<bool>();
+            fleet.ships.push_back(std::move(loaded));
             // Docked, with no route, in saves from before travel took time.
             if (const auto transit = s.find("transit"); transit != s.end()) {
                 Transit t;
@@ -734,7 +774,8 @@ struct SaveAccess {
                 if (t.from != sector || !map.linked(t.from, t.to))
                     throw LoadError("a ship in transit between sectors not linked");
                 t.departed = load_tick(transit->at("departed"), now);
-                t.arrives = load_tick(transit->at("arrives"), now + map.travel_ticks(t.from, t.to));
+                t.arrives = load_tick(transit->at("arrives"),
+                                      now + static_cast<Tick>(static_cast<double>(map.travel_ticks(t.from, t.to)) * kMaxJumpTimeFactor));
                 if (t.arrives <= now)
                     throw LoadError("a ship that should have arrived already");
                 fleet.ships.back()->transit = t;
@@ -756,6 +797,18 @@ struct SaveAccess {
                     }
                     if (const auto item = js.find("item"); item != js.end())
                         stop.item = load_item(*item);
+                    if (const auto dock = js.find("dock_with"); dock != js.end()) {
+                        stop.dock_with = static_cast<int>(load_int(*dock, 1, fleet.next_id - 1));
+                        const std::string port = load_string(js.at("port"), "a docking port side");
+                        if (port != "left" && port != "right")
+                            throw LoadError("unknown docking port side " + port);
+                        stop.port = port == "left" ? DockSide::Left : DockSide::Right;
+                        const Json& lanes = load_array(js.at("lanes"), "route stop lanes");
+                        if (lanes.size() != stop.lanes.size())
+                            throw LoadError("a route stop without a mode for each docking lane");
+                        for (std::size_t i = 0; i < stop.lanes.size(); ++i)
+                            stop.lanes[i] = load_port_mode(lanes[i]);
+                    }
                     // A stop counting an item the game no longer knows
                     // waits a while instead.
                     if (stop.depart != Depart::Wait && !stop.item)
@@ -773,26 +826,42 @@ struct SaveAccess {
         }
         if (fleet.ships.empty())
             throw LoadError("the fleet has no ships");
-        for (const Json& t : load_array(j.at("transfers"), "transfers")) {
-            // The ships either end may be gone (the cargo is lost when it lands).
-            Transfer transfer;
-            transfer.from = static_cast<int>(load_int(t.at("from"), 1, fleet.next_id - 1));
-            transfer.to = static_cast<int>(load_int(t.at("to"), 1, fleet.next_id - 1));
-            transfer.items = load_inventory(t.at("items")).stacks();
-            transfer.arrives = load_tick(t.at("arrives"), now + kTransferTicks);
-            if (transfer.arrives <= now)
-                throw LoadError("cargo that should have landed already");
-            if (const auto automatic = t.find("automatic"); automatic != t.end())
-                transfer.automatic = automatic->get<bool>();
-            fleet.transfers.push_back(std::move(transfer));
+        // The docks, as docking them again would make them: each lane's
+        // ends already in their saved modes (so nothing is refunded), and
+        // the actives as saved.
+        std::vector<std::pair<int, bool>> active;
+        for (const std::unique_ptr<FleetShip>& s : fleet.ships)
+            active.emplace_back(s->id, s->active);
+        for (const Json& d : load_array(j.at("docks"), "docks")) {
+            const int left = static_cast<int>(load_int(d.at("left"), 1, fleet.next_id - 1));
+            const int right = static_cast<int>(load_int(d.at("right"), 1, fleet.next_id - 1));
+            const Json& lanes_json = load_array(d.at("lanes"), "dock lanes");
+            std::array<Lane, kDockLanes> lanes{};
+            if (lanes_json.size() != lanes.size())
+                throw LoadError("a dock without a mode for each lane");
+            for (std::size_t i = 0; i < lanes.size(); ++i)
+                lanes[i] = load_lane(lanes_json[i]);
+            const FleetResult docked = fleet.dock(left, right, lanes);
+            if (docked != FleetResult::Ok)
+                throw LoadError(std::string("a dock that can't be: ") + describe(docked));
         }
-        // None in saves from before there were providers.
-        if (const auto waiting = j.find("waiting"); waiting != j.end())
-            for (const Json& w : load_array(*waiting, "waiting")) {
-                const int from = static_cast<int>(load_int(w.at("from"), 1, fleet.next_id - 1));
-                const int to = static_cast<int>(load_int(w.at("to"), 1, fleet.next_id - 1));
-                const Tick since = load_tick(w.at("since"), now);
-                fleet.partial_since.push_back({{from, to}, since});
+        for (const auto& [id, on] : active)
+            fleet.find(id)->active = on;
+        fleet.settle_groups();
+        // Every lane as its dock has it, and every port undocked closed.
+        for (const std::unique_ptr<FleetShip>& s : fleet.ships)
+            for (const DockSide side : {DockSide::Left, DockSide::Right}) {
+                const Dock* d = fleet.dock_on(s->id, side);
+                for (int lane = 0; lane < kDockLanes; ++lane) {
+                    PortMode want = PortMode::Off;
+                    if (d) {
+                        const Lane l = d->lanes[static_cast<std::size_t>(lane)];
+                        const bool sends = (l == Lane::ToRight) == (side == DockSide::Right);
+                        want = l == Lane::Off ? PortMode::Off : sends ? PortMode::Out : PortMode::In;
+                    }
+                    if (s->ship.port(side, lane).get_mode() != want)
+                        throw LoadError("a docking lane not as its dock has it");
+                }
             }
         return fleet;
     }

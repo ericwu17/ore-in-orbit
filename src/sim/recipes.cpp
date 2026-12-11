@@ -87,11 +87,6 @@ std::vector<Recipe> make_recipes() {
         // Logistics (Sorting, Unloading).
         R(Assemble, 1).in(Circuit, 2).in(IronPlate, 3).in(TransportBelt, 2).out(Router).hand(),
         R(Assemble, 1).in(IronPlate, 10).in(TransportBelt, 5).out(BeltTunnel, 2),
-        // Requesters (Requesters): dear, as each one paired with a provider
-        // is an express belt's worth of items between ships.
-        R(Assemble, 5)
-            .in(Steel, 15).in(Gear, 10).in(Circuit, 10).in(AdvancedCircuit, 2).in(ExpressBelt, 5)
-            .out(Requester),
 
         // Industry (Refining, Fabrication, Logistics).
         R(Assemble, 5).in(Steel, 10).in(Circuit, 10).in(Glass, 10).out(Refinery),
@@ -103,13 +98,6 @@ std::vector<Recipe> make_recipes() {
             .in(AsteroidCollector).in(StructuralFrame, 10).in(AdvancedCircuit, 10)
             .out(TractorArray).hand(),
         R(Assemble, 12).in(FabricatorMk2).in(Processor, 4).in(IridiumPlate, 5).out(FabricatorMk3),
-
-        // Fleet: a new ship (launched from the bridge), and the pods that
-        // carry cargo between ships.
-        R(Assemble, 10)
-            .in(StructuralFrame, 10).in(AdvancedCircuit, 5).in(Steel, 20).in(Circuit, 10)
-            .out(ShipStarterPack),
-        R(Assemble, 2).in(Steel, 2).in(Circuit).out(CargoPod, 2).hand(),
 
     };
 }

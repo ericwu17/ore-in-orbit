@@ -473,12 +473,16 @@ void DrawShipEntry(const World& world, std::size_t l) {
     if (&layout == &starter_layout())
         ImGui::TextColored(theme::kTextDim, "A new game's flagship is one. Another costs:");
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
-    ItemLink(ItemKind::ShipStarterPack, fh * 1.5f, "1");
+    bool first = true;
     for (const ItemStack& s : layout.cost) {
-        ImGui::SameLine(0.0f, gap);
+        if (!first)
+            ImGui::SameLine(0.0f, gap);
+        first = false;
         ItemLink(s.kind, fh * 1.5f, ShortCount(s.count).c_str());
     }
-    ImGui::TextColored(theme::kTextDim, "Built from the bridge: Fleet, Build a new ship.");
+    ImGui::TextColored(theme::kTextDim,
+                       "Built from the active bridge: Fleet, Build a new ship. It comes out empty, docked "
+                       "to the ship that built it.");
 }
 
 // The left column's list: under the tabs, every entry of one kind; with a

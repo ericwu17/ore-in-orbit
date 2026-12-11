@@ -392,27 +392,26 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
     }
     if (dynamic_cast<const Provider*>(&b)) {
         ImGui::TextColored(theme::kTextDim,
-                           "Belt items into it: it passes them straight on to requesters on any ship in "
-                           "this sector, this one included, or, at Home, to the deliveries, up to %d a second",
+                           "Belt items into it: at Home, it passes them straight on to the deliveries, up "
+                           "to %d a second",
                            static_cast<int>(kTicksPerSecond / kLinkTicks));
         ImGui::TextColored(theme::kTextDim,
-                           "It holds nothing, so it only takes what a requester here is ready for or (at "
-                           "Home) a delivery still wants; the rest waits on the belts");
+                           "It holds nothing, so it only takes what a delivery still wants, and nothing "
+                           "away from Home; the rest waits on the belts");
     }
-    if (const auto* requester = dynamic_cast<const Requester*>(&b)) {
-        const std::optional<ItemKind> filter = requester->get_filter();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Filter:");
-        ImGui::SameLine();
-        AmountLine(filter ? ItemIcon(*filter) : Icon{}, filter ? item_name(*filter) : "none", theme::kText, false);
-        if (filter)
-            ImGui::TextColored(theme::kTextDim,
-                               "Pulls %s from providers on any ship in this sector, up to %d a second, "
-                               "and puts it out to its neighbors",
-                               item_name(*filter), static_cast<int>(kTicksPerSecond / kLinkTicks));
-        else
-            ImGui::TextColored(theme::kWarnText, "No filter: pick the item it pulls from providers");
-        ImGui::Text("Waiting to go out: %d / %d", requester->get_buffer().total(), kRequesterBuffer);
+    if (const auto* port = dynamic_cast<const DockPort*>(&b)) {
+        switch (port->get_mode()) {
+        case PortMode::Off:
+            ImGui::TextColored(theme::kTextDim, "Closed: docked, open it in the docking port's settings");
+            break;
+        case PortMode::Out:
+            ImGui::TextColored(theme::kGood, "Open, outward: belt items into it, and they cross to the docked ship");
+            break;
+        case PortMode::In:
+            ImGui::TextColored(theme::kGood, "Open, inward: items from the docked ship come out of it");
+            break;
+        }
+        ImGui::TextColored(theme::kTextDim, "A lane of a docking port: part of the ship's layout, it can't be removed");
     }
     const auto* producer_collector = dynamic_cast<const Collector*>(&b);
     const auto* producer_machine = dynamic_cast<const Machine*>(&b);
@@ -431,13 +430,13 @@ namespace {
 constexpr int kNewRequest = 100;
 
 // The bridge's item requests, in its inspector: one row per item asked for,
-// with its count to change and how many are on their way (from suppliers,
-// or sent), and a picker to ask for another.
-void DrawRequests(Bridge& bridge, const Fleet& fleet, int ship_id) {
+// with its count to change and how many it has, and a picker to ask for
+// another.
+void DrawRequests(Bridge& bridge, int ship_id) {
     ImGui::SeparatorText("Requests");
     ImGui::TextColored(theme::kTextDim,
                        "How many of each item to keep in the bridge. Machines and collectors set to run only on "
-                       "request stop once it has them, and supplier ships in this sector send what's missing.");
+                       "request stop once it has them.");
     // A copy: a row can remove its request.
     const std::vector<ItemStack> requests = bridge.get_requests();
     if (requests.empty())
@@ -458,11 +457,6 @@ void DrawRequests(Bridge& bridge, const Fleet& fleet, int ship_id) {
         const int have = bridge.get_inventory().count(r.kind);
         ImGui::SameLine();
         ImGui::TextColored(have >= r.count ? theme::kGood : theme::kTextDim, "have %s", ShortCount(have).c_str());
-        if (const int incoming = fleet.in_flight_to(ship_id, r.kind); incoming > 0) {
-            ImGui::SameLine();
-            ImGui::TextColored(theme::kTextDim, "+%s incoming", ShortCount(incoming).c_str());
-            ImGui::SetItemTooltip("%d %s on their way in cargo pods", incoming, item_name(r.kind));
-        }
         ImGui::SameLine();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) * 0.5f);
         if (theme::CloseButton("##remove")) {
@@ -517,38 +511,87 @@ void DrawOnRequest(Ship& ship, BuildHistory& history, const Building& b) {
 // Whether the inspector window has a settings column for `b`: the bridge
 // (its requests), a machine, a collector, or anything with a filter.
 bool HasSettings(const Building& b) {
-    if (dynamic_cast<const Bridge*>(&b) || dynamic_cast<const Machine*>(&b) || dynamic_cast<const Collector*>(&b))
+    if (dynamic_cast<const Bridge*>(&b) || dynamic_cast<const Machine*>(&b) || dynamic_cast<const Collector*>(&b) ||
+        dynamic_cast<const DockPort*>(&b))
         return true;
     const std::optional<BuildingSettings> settings = SettingsOf(b);
     return settings && settings->has_filter;
 }
 
-// The bridge's supplier setting (FleetShip::provides), in its inspector:
-// whether this ship sends other ships in its sector what their bridges
-// request, and whether it's short of cargo pods to. Players know it as
-// supplying, not providing, so it isn't mistaken for the Provider building.
-void DrawSupplier(Fleet& fleet, const FleetShip& shown) {
-    ImGui::SeparatorText("Supplier");
-    bool provides = shown.provides;
-    if (SoundCheckbox("Supply ships in this sector", &provides))
-        fleet.set_provides(shown.id, provides);
-    ImGui::SetItemTooltip("Send other ships in this sector what their bridges request, from what this\n"
-                          "bridge holds beyond its own requests, in cargo pods (%d items a pod)",
-                          kPodCapacity);
-    if (shown.provides && fleet.short_of_pods(shown.id))
-        ImGui::TextColored(theme::kWarnText, "Short of cargo pods: requests here are waiting");
+// Docked, the bridge's place in its group, in its inspector: whether it's
+// the active one (which building on any of them takes from), and making it
+// so.
+void DrawActiveBridge(Fleet& fleet, const FleetShip& ship) {
+    if (!fleet.docked(ship.id))
+        return;
+    ImGui::SeparatorText("Docked");
+    if (fleet.active_of(ship.id) == ship.id) {
+        ImGui::TextColored(theme::kGood, "The active bridge: building on any docked ship takes from it");
+    } else {
+        ImGui::TextColored(theme::kTextDim, "%s's bridge is the active one", fleet.find(fleet.active_of(ship.id))->name.c_str());
+        if (ImGui::Button("Make this the active bridge")) {
+            fleet.set_active(ship.id);
+            SwitchToShip(ship.id, true);
+            PlayUi(audio::Sound::UiConfirm);
+        }
+        ImGui::SetItemTooltip("Building on any of the docked ships, and hand-crafting, then take from this bridge");
+    }
+}
+
+// Which way each lane of a dock carries items, as the ship on `side` of it
+// sees them; a combo per lane.
+void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side) {
+    const Dock* dock = fleet.dock_on(ship.id, side);
+    ImGui::SeparatorText("Docking lanes");
+    if (!dock) {
+        ImGui::TextColored(theme::kTextDim, "Not docked on this side. Dock another ship here from the Fleet section.");
+        return;
+    }
+    const FleetShip& other = *fleet.find(side == DockSide::Right ? dock->right : dock->left);
+    ImGui::TextColored(theme::kTextDim, "Docked with %s. Each lane is an express belt, either way:", other.name.c_str());
+    const Lane out = side == DockSide::Right ? Lane::ToRight : Lane::ToLeft;
+    const Lane in = side == DockSide::Right ? Lane::ToLeft : Lane::ToRight;
+    const auto name = [&](Lane l) -> std::string {
+        if (l == out)
+            return "Out, to " + other.name;
+        if (l == in)
+            return "In, from " + other.name;
+        return "Closed";
+    };
+    for (int lane = 0; lane < kDockLanes; ++lane) {
+        ImGui::PushID(lane);
+        const Lane now = dock->lanes[static_cast<std::size_t>(lane)];
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("Lane %d", lane + 1);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::BeginCombo("##lane", name(now).c_str())) {
+            for (const Lane l : {Lane::Off, out, in})
+                if (ImGui::Selectable(name(l).c_str(), l == now) && l != now) {
+                    fleet.set_lane(dock->left, dock->right, lane, l);
+                    PlayUi(audio::Sound::UiConfirm);
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::PopID();
+    }
 }
 
 // The inspector window's settings column (HasSettings): for the bridge,
-// whether its ship is a supplier and its item requests; for a machine, the
+// whether it's the active one of its docked group, and its item requests;
+// for a docking port, its dock's lanes; for a machine, the
 // recipe picker; for a collector, what it gathers (for both, whether they run
-// only on request); for a sorter, an unloader or a requester, the filter
+// only on request); for a sorter or an unloader, the filter
 // picker.
 void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
     Ship& ship = shown.ship;
     if (dynamic_cast<const Bridge*>(&b)) {
-        DrawSupplier(fleet, shown);
-        DrawRequests(ship.get_bridge(), fleet, shown.id);
+        DrawActiveBridge(fleet, shown);
+        DrawRequests(ship.get_bridge(), shown.id);
+        return;
+    }
+    if (const auto* port = dynamic_cast<const DockPort*>(&b)) {
+        DrawDockLanes(fleet, shown, port->get_outward() == Direction::East ? DockSide::Right : DockSide::Left);
         return;
     }
     ImGui::SeparatorText("Settings");
@@ -689,9 +732,17 @@ void DrawInspectorHeader(const Building& b) {
 
 }  // namespace
 
-void DrawInspectorWindow(Fleet& fleet, FleetShip& shown_ship) {
+void DrawInspectorWindow(Fleet& fleet, FleetShip& shown_group) {
+    // The ship it's on: the one shown, or one docked with it.
+    FleetShip* on = fleet.find(g_build.inspected_ship);
+    if (!on) {
+        g_build.inspected.reset();
+        return;
+    }
+    FleetShip& shown_ship = *on;
+    (void)shown_group;
     Ship& ship = shown_ship.ship;
-    const Building* b = InspectedBuilding(ship);
+    const Building* b = InspectedBuilding(ship, shown_ship.id);
     if (!b)
         return;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();

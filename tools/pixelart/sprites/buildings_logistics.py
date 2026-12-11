@@ -314,18 +314,6 @@ def provider(c):
     side_marks(c, TEAL, outward=True)
 
 
-@building("Requester")
-def requester(c):
-    housing(c)
-    # A socket for the picked item, inside a glowing pad.
-    c.disc(16, 16, 11, OUTLINE)
-    c.ring(16, 16, 8.5, 10, shade(TEAL, -0.3))
-    c.ring(16, 16, 9, 10, TEAL)
-    c.disc(16, 16, 8.5, (22, 24, 30))
-    c.ring(16, 16, 7.2, 8.5, (32, 34, 42))
-    side_marks(c, TEAL, outward=False)
-
-
 CARGO = (92, 88, 72)
 
 

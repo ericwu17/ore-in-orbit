@@ -19,9 +19,13 @@
 // straight on to a neighbor in the same step; junctions and routers hold
 // items a moment, then pass them on. A belt tunnel carries items underground
 // to its other end. Unloaders take items out of the storage behind them.
-// Providers and requesters link ships in a sector: the Fleet moves items
-// from one to the other (see Fleet::link); a requester puts its items out
-// as a machine does.
+// Providers hand items to the deliveries at home (see Fleet::link). Docking
+// ports' lanes carry items across to a docked ship (see Fleet::tick).
+//
+// Stock: what the player builds on it comes out of its stock, and what is
+// removed (or a building's buffers, emptied by a new setting) goes back
+// there: its own bridge's inventory, or, while it's docked, the active
+// bridge's of its docked group (see Fleet), which sets it.
 #pragma once
 
 #include "sim/building.h"
@@ -84,6 +88,7 @@ private:
     Grid<std::optional<GridPos>> anchor;         // per cell: top-left of the building covering it
     std::vector<GridPos> placed;                 // every building's top-left cell, oldest first
     Bridge* bridge = nullptr;                    // owned by `buildings`
+    Inventory* stock_from = nullptr;             // another bridge's (docked), or null: its own
 
     Building* building_at_mut(GridPos p);
     // The cell of the nearest belt tunnel facing `facing`, within kTunnelRange
@@ -94,6 +99,8 @@ private:
     // ahead, facing the same way and in range, as its exit (so a row of them
     // pairs off from the back). Called whenever one comes or goes.
     void link_tunnels();
+    // Puts the layout's docking ports in place (every lane Off).
+    void add_ports();
     // Offers one item from `b`'s output buffer to its neighbors, round
     // robin; moves it to the first that takes it.
     void push_output(GridPos p, Building& b);
@@ -153,7 +160,7 @@ public:
     // How many cells have hull.
     int hull_count() const;
     // How many buildings have been placed on it: all of them but its
-    // bridge and engines, which come with its layout.
+    // bridge, engines and docking ports, which come with its layout.
     int built_count() const;
     // The smallest box holding all the hull: its top-left cell and size.
     std::pair<GridPos, GridSize> hull_bounds() const;
@@ -171,6 +178,20 @@ public:
     const Bridge& get_bridge() const { return *bridge; }
     Inventory& inventory() { return bridge->get_inventory(); }
     const Inventory& inventory() const { return bridge->get_inventory(); }
+    // Where building on it takes items from and removing it puts them (see
+    // the top of this file).
+    Inventory& stock() { return stock_from ? *stock_from : inventory(); }
+    const Inventory& stock() const { return stock_from ? *stock_from : inventory(); }
+    // Builds from `from` (another ship's bridge inventory, which must outlive
+    // this setting), or from its own bridge again (null). The Fleet sets it.
+    void set_stock(Inventory* from) { stock_from = from == &inventory() ? nullptr : from; }
+
+    // Its docking port's lane `lane` (0 at the top) on `side`, and its cell.
+    GridPos port_cell(DockSide side, int lane) const;
+    DockPort& port(DockSide side, int lane);
+    const DockPort& port(DockSide side, int lane) const;
+    // Sets a lane's mode, refunding what was on it to its own bridge.
+    void set_port_mode(DockSide side, int lane, PortMode mode);
 
     // Whether place() would succeed, without changing anything.
     BuildResult can_place(ItemKind kind, GridPos p, Direction facing = Direction::North) const;
@@ -203,7 +224,7 @@ public:
     // next to it toward `toward`, as tick() moves them (whether that cell
     // takes them is insert_item's business): a belt or an unloader pointing
     // that way (not a tunnel's entrance, whose items go underground); a
-    // machine, collector or requester, out of any side; a router, out of
+    // machine or collector, out of any side; a router, out of
     // any side (it skips only the one its current item came in by, which
     // changes from item to item); a junction, if something can send into it
     // from the far side; a sorter, if something can send into it from any
@@ -215,10 +236,9 @@ public:
     // if there's no machine there, it can't run `recipe` or `recipe` isn't
     // unlocked yet.
     bool set_recipe(GridPos p, const Recipe* recipe);
-    // Sets the filter of the sorter, unloader or requester at `p` (nullopt:
-    // none: every item turns at a sorter, an unloader takes every kind, a
-    // requester pulls nothing); false if there's none of those there. A
-    // requester's new filter refunds what it held to the inventory.
+    // Sets the filter of the sorter or unloader at `p` (nullopt: none: every
+    // item turns at a sorter, an unloader takes every kind); false if
+    // there's neither there.
     bool set_filter(GridPos p, std::optional<ItemKind> item);
     // The storage (the bridge or a cargo hold) behind the unloader at `p`,
     // which it takes items out of; null if there's none, or no unloader.
