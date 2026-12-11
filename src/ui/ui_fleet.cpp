@@ -201,9 +201,8 @@ void CycleShip(const Fleet& fleet, int step) {
 namespace {
 
 // The docking part of the Fleet section: the ships docked with `current`,
-// left to right, each a button to make its bridge the active one; what
-// their bridges hold together; undocking each pair; and docking another
-// ship in the sector on either end.
+// left to right, each a button to make its bridge the active one;
+// undocking each pair; and docking another ship in the sector on either end.
 void DrawDocking(World& world, const FleetShip& current) {
     Fleet& fleet = world.get_fleet();
     const std::vector<int> group = fleet.group(current.id);
@@ -223,28 +222,6 @@ void DrawDocking(World& world, const FleetShip& current) {
                                                    "hand-crafting take from it"
                                                  : "Make this the active bridge");
             ImGui::PopID();
-        }
-        // Every bridge's contents, together (each bridge's own: click it on
-        // the grid).
-        Inventory together;
-        for (const int id : group)
-            together.add(fleet.find(id)->ship.inventory().stacks());
-        ImGui::TextColored(theme::kTextDim, "Their bridges hold, together:");
-        IconFlow flow;
-        const float icon = ImGui::GetFrameHeight() * 1.2f;
-        flow.Start(icon);
-        for (const ItemStack& st : together.stacks()) {
-            flow.Next();
-            IconImage(ItemIcon(st.kind), icon);
-            if (ImGui::BeginItemTooltip()) {
-                ImGui::Text("%s: %d in all", item_name(st.kind), st.count);
-                for (const int id : group)
-                    if (const int n = fleet.find(id)->ship.inventory().count(st.kind); n > 0)
-                        ImGui::TextColored(theme::kTextDim, "%s: %d", fleet.find(id)->name.c_str(), n);
-                ImGui::EndTooltip();
-            }
-            ImGui::SameLine(0.0f, 2.0f);
-            ImGui::TextUnformatted(ShortCount(st.count).c_str());
         }
         for (const Dock& d : fleet.get_docks()) {
             if (std::find(group.begin(), group.end(), d.left) == group.end())

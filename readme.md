@@ -262,9 +262,8 @@ takes items belted into the port tile on one ship and puts them out of the
 matching tile on the other. Lane settings belong to the dock and are
 forgotten on undocking.
 
-Each bridge keeps its own contents (inspect one to see them), but the
-Docking part shows what the docked bridges hold together, and which one is
-active. The active bridge is the one hand-crafting and building take from,
+Each bridge keeps its own contents (inspect one to see them). The Docking
+part shows which one is active. The active bridge is the one hand-crafting and building take from,
 on any ship of the row: that's how a new ship gets its first buildings.
 Pick another there, or with "Make this the active bridge" in a bridge's
 inspector.
