@@ -33,8 +33,6 @@ BlueprintBuilding blueprint_building(const Building& b, GridPos offset) {
         copy.filter = sorter->get_filter();
     if (const auto* unloader = dynamic_cast<const Unloader*>(&b))
         copy.filter = unloader->get_filter();
-    if (const auto* requester = dynamic_cast<const Requester*>(&b))
-        copy.filter = requester->get_filter();
     return copy;
 }
 
@@ -104,7 +102,7 @@ PastePlan plan_paste(const Ship& ship, const Blueprint& blueprint, GridPos origi
     PlannedChanges planned;
     for (int i = 0; i < kItemKindCount; ++i)
         planned.inventory.add(static_cast<ItemKind>(i), 1 << 24);
-    Inventory left = ship.inventory();
+    Inventory left = ship.stock();
     Inventory short_of;
 
     const auto add = [&](PasteEntry entry) {

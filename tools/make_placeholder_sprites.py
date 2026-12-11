@@ -80,7 +80,6 @@ BUILDINGS = {
     "Unloader":          (1, 1, "unloader", STORAGE, ""),
     "CargoHold":         (2, 2, "tile", STORAGE, "C"),
     "Provider":          (1, 1, "tile", STORAGE, "Pv"),
-    "Requester":         (1, 1, "tile", STORAGE, "Rq"),
     "AsteroidCollector": (2, 2, "tile", COLLECTOR, "A"),
     "TractorArray":      (3, 3, "tile", COLLECTOR, "TA"),
     "SolarFurnace":      (2, 2, "tile", MACHINE, "SF"),
@@ -89,6 +88,7 @@ BUILDINGS = {
     "FabricatorMk2":     (3, 3, "tile", MACHINE, "F2"),
     "FabricatorMk3":     (3, 3, "tile", MACHINE, "F3"),
     "IonThruster":       (2, 3, "tile", SYSTEM, "IT"),
+    "DockingPort":       (1, 1, "tile", SYSTEM, "DP"),
 }
 BRIDGE = (6, 6, "bridge", BRIDGE_COLOR, "BRIDGE")
 HULL_TILE = (1, 1, "hull", HULL, "")
@@ -114,8 +114,6 @@ ITEMS = {
     "StructuralFrame":   ("plate", ITEM_COMPONENT, "Fr"),
     "AdvancedCircuit":   ("plate", ITEM_COMPONENT, "AC"),
     "Processor":         ("plate", ITEM_COMPONENT, "CPU"),
-    "ShipStarterPack":   ("plate", ACCENT, "SHIP"),
-    "CargoPod":          ("plate", STORAGE, "Pod"),
 }
 
 

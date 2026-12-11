@@ -259,7 +259,8 @@ int belt_speed(ItemKind kind) {
     switch (kind) {
     case ItemKind::TransportBelt: return 2;  // 2 cells per second
     case ItemKind::ExpressBelt:
-    case ItemKind::BeltTunnel:    return 4;  // one tier: it never holds up a line
+    case ItemKind::BeltTunnel:
+    case ItemKind::DockingPort:   return 4;  // one tier: it never holds up a line
     default:                      return 0;
     }
 }
@@ -406,24 +407,14 @@ void Provider::receive(ItemKind kind) {
     }
 }
 
-std::vector<ItemStack> Requester::set_filter(std::optional<ItemKind> item) {
-    if (item == filter)
+std::vector<ItemStack> DockPort::set_mode(PortMode m) {
+    if (m == mode)
         return {};
-    filter = item;
-    std::vector<ItemStack> refund = buffer.stacks();
-    buffer = Inventory{};
+    mode = m;
+    std::vector<ItemStack> refund = contents();
+    clear();
+    set_facing(m == PortMode::In ? rotated_cw(rotated_cw(outward)) : outward);
     return refund;
-}
-
-void Requester::tick() {
-    if (cooldown > 0)
-        --cooldown;
-}
-
-void Requester::received(ItemKind kind, Tick now) {
-    buffer.add(kind);
-    cooldown = kLinkTicks;
-    last_received = now;
 }
 
 bool Machine::crafts(CraftCategory category) const {
@@ -542,8 +533,6 @@ std::unique_ptr<Building> make_building(ItemKind kind, Direction facing) {
         return std::make_unique<CargoHold>();
     case ItemKind::Provider:
         return std::make_unique<Provider>();
-    case ItemKind::Requester:
-        return std::make_unique<Requester>();
     case ItemKind::SolarFurnace:
     case ItemKind::Refinery:
     case ItemKind::FabricatorMk1:
@@ -552,6 +541,8 @@ std::unique_ptr<Building> make_building(ItemKind kind, Direction facing) {
         return std::make_unique<Machine>(kind);
     case ItemKind::IonThruster:
         return std::make_unique<Thruster>();
+    case ItemKind::DockingPort:
+        return std::make_unique<DockPort>(facing);
     default:
         break;
     }

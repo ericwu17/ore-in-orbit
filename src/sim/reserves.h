@@ -24,11 +24,12 @@ std::optional<int> raw_resource_index(ItemKind kind);
 using Reserves = std::array<int, kRawResourceCount>;
 
 // What home starts with: a starter stock, enough for the first acts'
-// requisitions, a small factory and the fuel for the first jumps, and no
+// requisitions, a small fleet of Skiffs built at home (to learn the game on
+// before any ship leaves) and the fuel for the first jumps, and no
 // iridium. Home is the fleet's harbor, where every delivery is taken, not
 // its mine: past the first acts, ore comes from the sectors around it (see
 // sector.h), each with its own field.
-constexpr Reserves kHomeReserves = {2500, 850, 650, 1000, 0};
+constexpr Reserves kHomeReserves = {7500, 1750, 1600, 2500, 0};
 // What a sector other than home holds of an ore it has as its minor one.
 // Its field (its main ore) holds kFieldReserveFactor times as much.
 constexpr Reserves kSectorReserves = {10'500, 1800, 1650, 2550, 1500};

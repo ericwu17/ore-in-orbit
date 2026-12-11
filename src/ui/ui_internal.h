@@ -147,16 +147,21 @@ struct BuildUiState {
     std::string message;                  // why the last click did nothing
     ImVec4 message_color = theme::kBad;
     double message_time = -1.0e9;         // ImGui::GetTime() when it was set
-    // The building shown in the inspector (clicked on the grid): its
-    // top-left cell, and the building itself, to notice it went away.
+    // The building shown in the inspector (clicked on the grid): the ship
+    // it's on (one of a docked group's), its top-left cell, and the building
+    // itself, to notice it went away.
+    int inspected_ship = 0;
     std::optional<GridPos> inspected;
     const Building* inspected_building = nullptr;
-    // The grid cell under the mouse last frame (Q picks what's there).
+    // The grid cell under the mouse last frame (Q picks what's there), and
+    // the ship it's on (of a docked group).
     std::optional<GridPos> hover_cell;
+    int hover_ship = 0;
     // The current left drag: the last cell it went over, and the cells it
     // built on, which a belt drawn round a corner turns to face the new way.
     std::optional<GridPos> drag_last;
     std::vector<GridPos> drag_placed;
+    int drag_ship = 0;  // the ship the drag is on (of a docked group)
     bool show_keys = false;  // the keys overlay (?)
 };
 extern BuildUiState g_build;
@@ -228,6 +233,7 @@ enum class Tool {
 struct BlueprintUiState {
     Tool tool = Tool::Build;
     std::optional<GridPos> copy_start;   // where the copy drag started
+    int copy_ship = 0;                   // on which ship (of a docked group)
     std::optional<Blueprint> clipboard;  // the last copy
     std::optional<Blueprint> held;       // what Paste pastes, turned as the player turns it
     std::string paste_status;            // why it can't be pasted where the mouse is; empty if it can
@@ -236,17 +242,14 @@ struct BlueprintUiState {
 extern BlueprintUiState g_blueprints;
 
 // Which ship the game screen shows, and the views onto the others, kept
-// while the player looks at another.
+// while the player looks at another. A docked group shows as one: `current`
+// is its active bridge's ship.
 struct FleetUiState {
     int current = 0;  // ship id; one that isn't there (a new or loaded game): the flagship
     std::unordered_map<int, Camera> cameras;  // by ship id, for the ships not shown
     std::optional<int> renaming;               // the ship whose tab is a name field
     char rename[64] = {};
     bool focus_rename = false;
-    // The Send cargo window: where to, and what.
-    bool show_send = false;
-    int send_to = 0;
-    std::vector<ItemStack> cargo;
     // The Route window, for the ship shown: the stops as edited (set on
     // the ship whenever they make a route), whose ship they are, and why
     // they don't make one, if they don't.
@@ -319,8 +322,11 @@ void ToggleEncyclopedia();
 // else, ToggleEncyclopedia().
 void LookUpOrToggleEncyclopedia(const Ship& ship);
 
-// The building in the inspector, or null (forgetting it if it was removed).
-const Building* InspectedBuilding(const Ship& ship);
+// The building in the inspector, if it's on `ship` (ship `ship_id`), or null
+// (forgetting it if it was removed).
+const Building* InspectedBuilding(const Ship& ship, int ship_id);
+// Inspects the building covering `p` on ship `ship_id`.
+void Inspect(const Ship& ship, int ship_id, GridPos p);
 
 // Back to building (from copying or pasting).
 void LeaveBlueprintTool();
@@ -329,9 +335,11 @@ void HoldBlueprint(const Blueprint& blueprint);
 // Pick `kind` to build, or put it away if it is already picked.
 void ToggleSelected(ItemKind kind);
 
-// Shows ship `id` (its own camera, nothing inspected), with a sound.
-void SwitchToShip(int id);
-// The ship the game screen shows: the one picked, or the flagship.
+// Shows ship `id` (its own camera, nothing inspected), with a sound. One in
+// the same docked group as the ship shown (`same_view`) keeps the view.
+void SwitchToShip(int id, bool same_view = false);
+// The ship the game screen shows: the one picked, or the flagship; of a
+// docked group, the one whose bridge is active.
 FleetShip& CurrentShip(Fleet& fleet);
 
 // Shows `message` over the grid for kMessageSeconds. One in theme::kBad
@@ -580,12 +588,10 @@ void BuildingDetails(const Building& b, bool in_tooltip);
 void DrawFleetStrip(World& world);
 // The ship before or after the one shown (`step` -1 or 1), going round.
 void CycleShip(const Fleet& fleet, int step);
-// The fleet, in the right panel: building a new ship, sending cargo, and
-// the cargo on its way to or from the ship shown.
+// The fleet, in the right panel: building a new ship, the freight route,
+// and docking: the ships docked with the one shown, whose bridge is active,
+// their bridges' contents together, undocking and docking another.
 void DrawFleetSection(World& world, const FleetShip& current);
-// The Send cargo window: from the ship shown to another in its sector, the
-// items picked (from its bridge inventory) and the pods they take.
-void DrawSendCargoWindow(World& world, FleetShip& current);
 // The Route window: the stops of the ship shown's freight route, to edit,
 // start and stop.
 void DrawRouteWindow(World& world, FleetShip& current);
@@ -631,10 +637,11 @@ void DrawWarLogWindow(const World& world);
 
 // ui_grid.cpp
 
-// The ship's build grid, filling `avail`: the hull and buildings, and
-// building, removing, copying and pasting with the mouse. `ship_id` is its
-// FleetShip's.
-void DrawShipGrid(Ship& ship, int ship_id, ImVec2 avail);
+// The build grid of ship `shown` and the ships docked with it, side by side
+// (Fleet::group_view), filling `avail`: the hull and buildings, and building,
+// removing, copying and pasting with the mouse, on whichever ship is under
+// it.
+void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail);
 
 // ui_blueprints.cpp
 

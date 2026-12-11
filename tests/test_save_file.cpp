@@ -145,15 +145,20 @@ World busy_world() {
     assert(ship.get_bridge().queue_craft(recipe_named("Gear")));
     assert(ship.get_bridge().queue_craft(recipe_named("Gear")));
 
-    // A second ship, renamed, and cargo on its way to it.
+    // A second ship, renamed, docked with two lanes open and its bridge the
+    // active one, and a belt into one of them.
     Fleet& fleet = world.get_fleet();
-    ship.inventory().add({{ItemKind::ShipStarterPack, 1}, {ItemKind::CargoPod, 1}});
     ship.inventory().add(starter_layout().cost);
     int launched = 0;
     assert(fleet.launch(fleet.flagship().id, starter_layout(), &launched) == FleetResult::Ok);
     assert(fleet.rename(launched, "Tender"));
-    assert(fleet.send(fleet.flagship().id, launched, {{ItemKind::TransportBelt, 5}}, world.get_tick()) ==
-           FleetResult::Ok);
+    assert(fleet.set_lane(fleet.flagship().id, launched, 1, Lane::ToRight));
+    assert(fleet.set_lane(fleet.flagship().id, launched, 3, Lane::ToLeft));
+    assert(fleet.set_active(launched));
+    const GridPos port = ship.port_cell(DockSide::Right, 1);
+    fleet.find(launched)->ship.inventory().add(ItemKind::TransportBelt, 1);
+    assert(ship.place(ItemKind::TransportBelt, {port.x - 1, port.y}, Direction::East) == BuildResult::Ok);
+    assert(ship.insert_item({port.x - 1, port.y}, {port.x - 2, port.y}, ItemKind::Gear));
     run(world, 10);
     return world;
 }
@@ -246,7 +251,9 @@ void test_round_trip() {
     assert(now.chosen_goods(kStores) == ItemKind::Glass && !now.chosen_goods(kYards));
     assert(now.points() == was.points() && now.earned() == was.earned() && now.earned() > now.points());
     assert(now.bought(tech_index("Refining")) && !now.bought(tech_index("Logistics")));
-    assert(fleet.in_flight().size() == 1 && fleet.in_flight()[0].to == tender.id);
+    assert(fleet.get_docks().size() == 1 && world.get_fleet().get_docks().size() == 1);
+    assert(fleet.get_docks()[0].lanes == world.get_fleet().get_docks()[0].lanes);
+    assert(fleet.active_of(tender.id) == tender.id && !fleet.flagship().active);
 }
 
 // A loaded game carries on exactly as the original does.
@@ -257,31 +264,6 @@ void test_determinism() {
     assert(loaded);
     run(world, 1'000);
     run(loaded->world, 1'000);
-    assert(save_text(loaded->world) == save_text(world));
-}
-
-// The same, with a provider holding back a part-filled pod: how long it has
-// waited is saved, so it goes when it would have.
-void test_provider_determinism() {
-    World world;
-    Fleet& fleet = world.get_fleet();
-    Inventory& inv = world.flagship().inventory();
-    inv.add({{ItemKind::ShipStarterPack, 1}, {ItemKind::CargoPod, 2}, {ItemKind::Gear, 10}});
-    inv.add(starter_layout().cost);
-    int launched = 0;
-    assert(fleet.launch(fleet.flagship().id, starter_layout(), &launched) == FleetResult::Ok);
-    assert(fleet.set_provides(fleet.flagship().id, true));
-    fleet.find(launched)->ship.get_bridge().set_request(ItemKind::Gear, 20);
-    run(world, 9 * kTicksPerSecond);
-    assert(fleet.in_flight().empty());
-    const std::string text = save_text(world);
-    assert(text.find("waiting") != std::string::npos);
-    std::string error;
-    std::optional<LoadedSave> loaded = load_text(text, error);
-    assert(loaded);
-    run(world, 3 * kTicksPerSecond);
-    run(loaded->world, 3 * kTicksPerSecond);
-    assert(fleet.in_flight().size() == 1);
     assert(save_text(loaded->world) == save_text(world));
 }
 
@@ -328,7 +310,7 @@ Json minimal() {
                     {"kind": "Bridge", "x": 0, "y": 0, "facing": "North", "output_side": 0,
                      "inventory": {}, "queue": []}
                 ]}}],
-            "transfers": []}}})");
+            "docks": []}}})");
     save["version"] = kSaveVersion;
     const ShipLayout& layout = starter_layout();
     const GridPos at = layout_to_grid(layout, layout.bridge);
@@ -340,6 +322,16 @@ Json minimal() {
         buildings(save).push_back(
             {{"kind", "IonThruster"}, {"x", p.x}, {"y", p.y}, {"facing", "North"}, {"output_side", 0}, {"fuel", 0}});
     }
+    // Its docking ports, closed.
+    const Ship ports = Ship::from_layout(layout);
+    for (const DockSide side : {DockSide::Left, DockSide::Right})
+        for (int lane = 0; lane < kDockLanes; ++lane) {
+            const GridPos p = ports.port_cell(side, lane);
+            const char* out = side == DockSide::Left ? "West" : "East";
+            buildings(save).push_back({{"kind", "DockingPort"}, {"x", p.x}, {"y", p.y}, {"facing", out},
+                                       {"output_side", 0}, {"outward", out}, {"mode", "off"},
+                                       {"items", Json::array()}});
+        }
     return save;
 }
 
@@ -446,7 +438,7 @@ void test_refused() {
         fleet(j)["next_ship_id"] = 3;
         fleet(j)["ships"].push_back(first_ship(j));
     });
-    refused_after(save, "no transfers list", [](Json& j) { fleet(j).erase("transfers"); });
+    refused_after(save, "no docks list", [](Json& j) { fleet(j).erase("docks"); });
     refused_after(save, "a ship in a sector never visited", [](Json& j) { first_ship(j)["sector"] = 1; });
     refused_after(save, "no star map", [](Json& j) { j["world"].erase("star_map"); });
     refused_after(save, "no sectors", [](Json& j) { sectors(j) = Json::array(); });
@@ -528,25 +520,6 @@ void test_refused() {
     refused(with_building(R"({"kind": "Unloader", "x": 70, "y": 64, "facing": "East", "output_side": 0,
                               "filter": null, "cooldown": 99, "next_kind": 0})"),
             "an unloader waiting longer than it ever does");
-    refused(with_building(R"({"kind": "Requester", "x": 70, "y": 64, "facing": "North", "output_side": 0,
-                              "filter": "Gear", "buffer": {"Gear": 21}, "cooldown": 0,
-                              "last_received": 0})"),
-            "a requester holding more than it can");
-    refused(with_building(R"({"kind": "Requester", "x": 70, "y": 64, "facing": "North", "output_side": 0,
-                              "filter": "Gear", "buffer": {}, "cooldown": 99, "last_received": 0})"),
-            "a requester waiting longer than it ever does");
-}
-
-// Cargo in flight names ships by id, and lands after the save's tick, by
-// no more than the time it takes.
-void test_transfers_refused() {
-    Json save = minimal();
-    fleet(save)["transfers"].push_back(Json::parse(R"({"from": 1, "to": 1, "items": {"Gear": 5}, "arrives": 200})"));
-    assert(loads(save.dump()));
-    auto transfer = [](Json& j) -> Json& { return fleet(j)["transfers"][0]; };
-    refused_after(save, "cargo to a ship id not given out yet", [&](Json& j) { transfer(j)["to"] = 7; });
-    refused_after(save, "cargo that should have landed", [&](Json& j) { transfer(j)["arrives"] = 100; });
-    refused_after(save, "cargo that takes too long", [&](Json& j) { transfer(j)["arrives"] = 100 + kTransferTicks + 1; });
 }
 
 // Machines check their recipe and progress, and collectors their target.
@@ -642,84 +615,6 @@ void test_unloader_round_trip() {
     run(world, 40);
     run(loaded->world, 40);
     assert(save_text(loaded->world) == save_text(world));
-}
-
-// Providers keep their wait, requesters their filter,
-// what waits to go out and their wait, so a loaded game links just as the
-// original does.
-void test_link_round_trip() {
-    World world;
-    Ship& ship = world.flagship();
-    ship.inventory().add({{ItemKind::Provider, 1}, {ItemKind::Requester, 1}});
-    const GridPos provider{x0, c + 11};
-    const GridPos requester{x0 + 3, c + 11};
-    assert(ship.place(ItemKind::Provider, provider) == BuildResult::Ok);
-    assert(ship.place(ItemKind::Requester, requester) == BuildResult::Ok);
-    assert(ship.set_filter(requester, ItemKind::Gear));
-    // Fed gears flat out, so it's part-way through its wait when saved.
-    for (Tick t = 0; t < 3 * kLinkTicks + 2; ++t) {
-        ship.insert_item(provider, {x0 - 1, c + 11}, ItemKind::Gear);
-        run(world, 1);
-    }
-    assert(dynamic_cast<const Requester&>(*ship.building_at(requester)).get_buffer().total() > 0);
-    assert(!dynamic_cast<const Provider&>(*ship.building_at(provider)).ready());
-
-    const std::string text = save_text(world);
-    std::string error;
-    std::optional<LoadedSave> loaded = load_text(text, error);
-    assert(loaded && error.empty());
-    assert(save_text(loaded->world) == text);
-    const Ship& copy = loaded->world.flagship();
-    const auto& r = dynamic_cast<const Requester&>(*copy.building_at(requester));
-    assert(r.get_filter() == ItemKind::Gear && r.get_last_received() > 0);
-    assert(r.get_last_received() ==
-           dynamic_cast<const Requester&>(*ship.building_at(requester)).get_last_received());
-    assert(r.get_buffer().count(ItemKind::Gear) ==
-           dynamic_cast<const Requester&>(*ship.building_at(requester)).get_buffer().count(ItemKind::Gear));
-    assert(!dynamic_cast<const Provider&>(*copy.building_at(provider)).ready());
-    run(world, 40);
-    run(loaded->world, 40);
-    assert(save_text(loaded->world) == save_text(world));
-
-    // A save from when providers held what they took loads, what they held
-    // going to their ship's bridge.
-    Json held = Json::parse(save_text(world));
-    int providers = 0;
-    const std::function<void(Json&)> hold = [&](Json& j) {
-        if (j.is_object() && j.contains("kind") && j["kind"] == "Provider") {
-            assert(!j.contains("stored"));
-            j["stored"] = {{"Steel", 5}, {"Gear", 2}};
-            ++providers;
-        }
-        if (j.is_structured())
-            for (Json& child : j)
-                hold(child);
-    };
-    hold(held);
-    assert(providers == 1);
-    std::optional<LoadedSave> holding = load_text(held.dump(), error);
-    assert(holding && error.empty());
-    const Inventory& bridge = holding->world.flagship().inventory();
-    assert(bridge.count(ItemKind::Steel) == ship.inventory().count(ItemKind::Steel) + 5);
-    assert(bridge.count(ItemKind::Gear) == ship.inventory().count(ItemKind::Gear) + 2);
-    assert(holding->world.flagship().building_at(provider)->contents().empty());
-
-    // A save from before requesters kept when they last pulled loads, as
-    // if they never had.
-    Json old = Json::parse(save_text(world));
-    int erased = 0;
-    const std::function<void(Json&)> erase = [&](Json& j) {
-        if (j.is_object() && j.contains("kind") && j["kind"] == "Requester")
-            erased += static_cast<int>(j.erase("last_received"));
-        if (j.is_structured())
-            for (Json& child : j)
-                erase(child);
-    };
-    erase(old);
-    assert(erased == 1);
-    std::optional<LoadedSave> before = load_text(old.dump(), error);
-    assert(before && error.empty());
-    assert(dynamic_cast<const Requester&>(*before->world.flagship().building_at(requester)).get_last_received() == 0);
 }
 
 // The bridge's requests keep their order and counts, and machines and
@@ -915,35 +810,6 @@ void test_reserves_round_trip() {
     assert(edited && edited->world.get_map().at(0).left(ItemKind::Silica) == 5);
 }
 
-// A provider, and the cargo it sent, load back as such; a save from before
-// there were providers has none, and none is written for it.
-void test_provider_round_trip() {
-    World world;
-    Fleet& fleet = world.get_fleet();
-    Inventory& inv = world.flagship().inventory();
-    inv.add({{ItemKind::ShipStarterPack, 1}, {ItemKind::CargoPod, 2}, {ItemKind::Gear, 30}});
-    inv.add(starter_layout().cost);
-    int launched = 0;
-    assert(fleet.launch(fleet.flagship().id, starter_layout(), &launched) == FleetResult::Ok);
-    assert(fleet.set_provides(fleet.flagship().id, true));
-    fleet.find(launched)->ship.get_bridge().set_request(ItemKind::Gear, 20);
-    run(world, kDispatchInterval);
-    assert(fleet.in_flight().size() == 1 && fleet.in_flight()[0].automatic);
-
-    std::string error;
-    const std::optional<LoadedSave> loaded = load_text(save_text(world), error);
-    assert(loaded && error.empty());
-    const Fleet& copy = loaded->world.get_fleet();
-    assert(copy.flagship().provides && !copy.find(launched)->provides);
-    assert(copy.in_flight().size() == 1 && copy.in_flight()[0].automatic);
-
-    Json save = minimal();
-    const std::optional<LoadedSave> old = load_text(save.dump(), error);
-    assert(old && error.empty() && !old->world.get_fleet().flagship().provides);
-    const std::string text = save_text(old->world);
-    assert(text.find("provides") == std::string::npos && text.find("automatic") == std::string::npos);
-}
-
 }  // namespace
 
 // Items and recipes the game doesn't know (here the power buildings, since
@@ -975,7 +841,6 @@ void test_skips_unknown() {
     Json& furnace = at(x0, c);                                     // mid-craft
     furnace["recipe"] = "Solar panel";
     furnace["output"]["SolarPanel"] = 2;
-    fleet["transfers"][0]["items"]["BatteryBank"] = 1;
     const std::string old_text = j.dump();
 
     std::string error;
@@ -1002,7 +867,6 @@ void test_skips_unknown() {
     assert(!machine.get_recipe() && !machine.crafting());
     assert(machine.get_input().total() == before.get_input().total());
     assert(machine.get_output().total() == before.get_output().total());
-    assert(loaded->world.get_fleet().in_flight()[0].items.size() == 1);
 
     // Saved again, there's no trace of power, and it carries on.
     const std::string resaved = save_text(loaded->world);
@@ -1016,19 +880,15 @@ int main() {
     test_round_trip();
     test_tunnel_round_trip();
     test_unloader_round_trip();
-    test_link_round_trip();
     test_request_round_trip();
     test_before_requests();
     test_delivery_progress();
     test_deliveries_refused();
     test_old_saves_refused();
-    test_provider_round_trip();
     test_reserves_round_trip();
     test_determinism();
-    test_provider_determinism();
     test_header_only();
     test_refused();
-    test_transfers_refused();
     test_machine_refused();
     test_skips_unknown();
     std::puts("test_save_file: all passed");

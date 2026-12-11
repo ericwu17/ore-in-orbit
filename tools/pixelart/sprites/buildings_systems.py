@@ -1,9 +1,9 @@
 """Ship systems (32 art px per cell): the ion thruster, on a gunmetal base,
-with blue ion exhaust.
+with blue ion exhaust, and the docking port's lanes.
 """
 
 from colors import OUTLINE
-from kit import dither_pick
+from kit import dither_pick, shade
 from registry import building
 from sprites.buildings_production import STEEL, base_plate
 
@@ -51,3 +51,32 @@ def ion_thruster(c):
                 if dx * dx + dy * dy <= 1:
                     c.set(x, y, dither_pick(ION, 1 - (dx * dx + dy * dy), x, y))
         c.hline(int(cx) - 10, int(cx) + 10, bottom + 3, ION[1])
+
+
+DOCK_AMBER = (232, 176, 52)
+
+
+# One lane of a docking port, facing North: the way its items go when open
+# (out of the hull when closed). Clamp jaws along both sides, a hazard-striped
+# lip on the North edge (where it meets the other ship), and a chevron down
+# the middle.
+@building("DockingPort")
+def docking_port(c):
+    base_plate(c, GUNMETAL)
+    c.rect(1, 1, 30, 4, OUTLINE)
+    c.hazard(2, 2, 29, 3, DOCK_AMBER, (26, 24, 22), period=4)
+    for x0 in (2, 26):
+        c.rect(x0, 6, x0 + 3, 29, OUTLINE)
+        c.rect(x0 + 1, 7, x0 + 2, 28, STEEL[2])
+    c.rect(7, 6, 24, 29, (36, 40, 48))
+    for row in range(3):
+        top = 9 + row * 7
+        for i in range(5):
+            c.set(15 - i, top + i, DOCK_AMBER)
+            c.set(16 + i, top + i, DOCK_AMBER)
+            c.set(15 - i, top + i + 1, shade_dark(DOCK_AMBER))
+            c.set(16 + i, top + i + 1, shade_dark(DOCK_AMBER))
+
+
+def shade_dark(col):
+    return shade(col, -0.45)

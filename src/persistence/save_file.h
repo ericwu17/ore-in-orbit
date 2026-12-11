@@ -5,7 +5,7 @@
 //
 //   {
 //     "format": "ore-in-orbit-save",
-//     "version": 14,               (kSaveVersion)
+//     "version": 15,               (kSaveVersion)
 //     "name": "Ship 1",
 //     "saved_at": 1760000000,      (Unix seconds)
 //     "played": 3600,              (ticks: a copy of the World's, for the list)
@@ -22,7 +22,7 @@
 //                       "points": 12, "earned": 20, "techs": ["Steelworks"] },
 //         "ships": [ { "id": 1, "name": "Flagship", "sector": 0,
 //                      "ship": { "layout": "skiff", "buildings": [...] } } ],
-//         "transfers": [ { "from": 1, "to": 2, "items": {...}, "arrives": 3900 } ] } }
+//         "docks": [ { "left": 1, "right": 2, "lanes": ["to_right", "off", "off", "to_left"] } ] } }
 //   }
 #pragma once
 
@@ -44,11 +44,12 @@
 // is renamed with that item's display name). A new key whose absence means
 // what older saves meant (none, off) can be optional instead, read with
 // that default.
-constexpr int kSaveVersion = 14;
-// The oldest version read_save() still reads: 14, since enemies, weapons
-// and building health were taken out of the game. Saves from before then
-// aren't read: the save list shows them as made by another version.
-constexpr int kOldestSaveVersion = 14;
+constexpr int kSaveVersion = 15;
+// The oldest version read_save() still reads: 15, since docking took the
+// place of cargo pods and requesters, and every layout got docking ports.
+// Saves from before then aren't read: the save list shows them as made by
+// another version.
+constexpr int kOldestSaveVersion = 15;
 
 // What the save list shows about a save, read without loading the World.
 struct SaveHeader {

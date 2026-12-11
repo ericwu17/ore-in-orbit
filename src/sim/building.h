@@ -8,14 +8,15 @@
 //   │                hand-crafts
 //   ├── Collector    gathers from space: asteroid collector, tractor array
 //   ├── Conveyor     moves items along: belts
-//   │   └── Tunnel   the belt tunnel: two of them carry items underground
+//   │   ├── Tunnel   the belt tunnel: two of them carry items underground
+//   │   └── DockPort a docking port's lane (part of the ship's layout): an
+//   │                express belt across to a docked ship
 //   ├── Sorter       routes items by kind (filter and reverse sorters)
 //   ├── Junction     lets two belt lines cross
 //   ├── Router       spreads items out to its neighbors
 //   ├── Unloader     takes items out of the bridge or a cargo hold
 //   ├── CargoHold    item storage
-//   ├── Provider     belted items in, sends them to requesters in the sector
-//   ├── Requester    pulls its filter's item from providers in the sector
+//   ├── Provider     belted items in, hands them to the deliveries at home
 //   ├── Machine      runs recipes: furnace, refinery, fabricators
 //   └── Thruster     ion thruster (part of the ship's layout): charged with
 //                    fuel cells for a jump
@@ -125,6 +126,10 @@ public:
     virtual void unload(ItemKind) {}
     // Which neighbor gets offered output next (round robin, kept by the Ship).
     std::size_t next_output_side = 0;
+
+protected:
+    // Turns it (a docking port's lane, as its dock sets it).
+    void set_facing(Direction facing) { dir = facing; }
 };
 
 // A recipe the bridge is hand-crafting. Its inputs left the inventory when
@@ -324,6 +329,8 @@ public:
     // The front item, once it has reached the front edge.
     std::optional<ItemKind> item_at_front() const;
     void pop_front();
+    // Takes every item off it.
+    void clear() { items.clear(); }
 };
 
 // The two ends of a tunnel stand up to kTunnelRange cells apart.
@@ -363,6 +370,41 @@ public:
     void unlink();
     void link_exit(GridPos exit, int cells);
     void link_entrance(GridPos entrance, int cells);
+};
+
+// Which way a docking port's lane carries items, if at all.
+enum class PortMode : std::uint8_t {
+    Off,  // undocked, or the lane is closed: it takes nothing
+    Out,  // an express belt out of its ship: fed from the hull like a belt,
+          // its front items cross to the docked ship's lane (see Fleet::tick)
+    In,   // an express belt into its ship: fed only from across the dock
+};
+
+// A docking port is kDockLanes cells high, on the left and right edges of
+// every layout's hull (see ship_layout.h); each cell is one lane, a DockPort.
+constexpr int kDockLanes = 4;
+
+// One lane of a docking port. It comes with the ship's layout and can't be
+// removed. While its ship is docked, the dock sets each lane's mode (see
+// fleet.h): Out, it's an express belt pointing out of the hull, and the
+// fleet passes its front item over to the other ship's lane; In, an express
+// belt pointing into the hull, which only the fleet puts items on.
+// `outward` is the way out of the hull (West on the left port, East on the
+// right one).
+class DockPort : public Conveyor {
+private:
+    Direction outward;
+    PortMode mode = PortMode::Off;
+
+public:
+    explicit DockPort(Direction out) : Conveyor(ItemKind::DockingPort, out), outward(out) {}
+
+    bool removable() const override { return false; }
+    Direction get_outward() const { return outward; }
+    PortMode get_mode() const { return mode; }
+    // Sets its mode, turning it to face the way items go. Returns what was on
+    // it, emptying it, for the caller to refund (nothing if the mode stays).
+    std::vector<ItemStack> set_mode(PortMode m);
 };
 
 // The filter sorter, as in Mindustry: an item matching its filter carries
@@ -530,10 +572,8 @@ public:
     void unload(ItemKind kind) override { stored.take(kind); }
 };
 
-// What a requester holds waiting to go out.
-constexpr int kRequesterBuffer = 20;
-// Ticks a provider or requester waits after an item before the next: 12 a
-// second, all an express belt carries.
+// Ticks a provider waits after an item before the next: 12 a second, all an
+// express belt carries.
 constexpr Tick kLinkTicks = 5;
 
 // How many more of each kind the providers in a sector take this tick,
@@ -541,14 +581,12 @@ constexpr Tick kLinkTicks = 5;
 using ProviderRoom = std::array<int, kItemKindCount>;
 
 // The provider: it holds nothing, passing each item a belt feeds it
-// straight on, the same tick, to a requester in its sector on any ship of
-// the fleet (its own included), or failing that, at home, to an open
-// delivery (see Fleet::link). It takes one item every kLinkTicks, and only one
-// something there asks for: a requester ready for it, or a delivery that
-// still wants it (the fleet works out what each tick,
-// Fleet::limit_providers). So what nothing asks for backs up on the belts,
-// and a surplus of one kind can't keep out another. It puts nothing out
-// onto its own neighbors.
+// straight on, the same tick, to an open delivery at home (see
+// Fleet::link). It takes one item every kLinkTicks, and only one a delivery
+// there still wants (the fleet works out what each tick,
+// Fleet::limit_providers): away from home it takes nothing. So what nothing
+// asks for backs up on the belts, and a surplus of one kind can't keep out
+// another. It puts nothing out onto its own neighbors.
 class Provider : public Building {
 private:
     // Saving and loading (persistence/save_file.cpp) reads and restores
@@ -582,50 +620,6 @@ public:
     std::optional<ItemKind> get_passing() const { return passing; }
     // Hands the fleet the item it took this tick, if any, to pass on.
     std::optional<ItemKind> pass_on() { return std::exchange(passing, std::nullopt); }
-};
-
-// The requester: set to an item (its filter), it takes that item from the
-// providers in its sector, as fast as they're fed it, up to one every
-// kLinkTicks (see Fleet::link), and puts them out to its neighbors as a
-// machine does its products. Without a filter it takes nothing; while
-// kRequesterBuffer of them wait to go out, it takes no more. Belts can't
-// feed it.
-class Requester : public Building {
-private:
-    // Saving and loading (persistence/save_file.cpp) reads and restores
-    // the private state.
-    friend struct SaveAccess;
-
-    std::optional<ItemKind> filter;
-    Inventory buffer;   // pulled, waiting to go out
-    Tick cooldown = 0;  // ticks until it can pull an item
-    Tick last_received = 0;  // the tick it last pulled an item (0: never)
-
-public:
-    Requester() : Building(ItemKind::Requester, Direction::North, footprint_of(ItemKind::Requester)) {}
-
-    std::optional<ItemKind> get_filter() const { return filter; }
-    // Sets the filter. Returns what was waiting to go out, emptying the
-    // buffer, for the caller to refund (nothing if `item` is already its
-    // filter).
-    std::vector<ItemStack> set_filter(std::optional<ItemKind> item);
-    const Inventory& get_buffer() const { return buffer; }
-    void tick() override;
-    std::vector<ItemStack> contents() const override { return buffer.stacks(); }
-    Inventory* output_buffer() override { return &buffer; }
-    bool ready() const { return cooldown == 0; }
-    // Whether it takes an item now: it has a filter, is ready, and has room.
-    bool wants() const { return filter && ready() && buffer.total() < kRequesterBuffer; }
-    // Whether it will once it has ticked this tick: what the providers in
-    // its sector make room for before the ships tick (see
-    // Fleet::limit_providers).
-    bool wants_after_tick() const { return filter && cooldown <= 1 && buffer.total() < kRequesterBuffer; }
-    // The tick it last pulled an item (0: never): the one that has waited
-    // longest goes first (see Fleet::link).
-    Tick get_last_received() const { return last_received; }
-    // It pulled one `kind` from a provider at tick `now`: hold it to go out,
-    // and wait.
-    void received(ItemKind kind, Tick now);
 };
 
 // A machine's buffers, in crafts of its recipe: it takes ingredients until

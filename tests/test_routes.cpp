@@ -121,12 +121,13 @@ void test_in_transit() {
     Fleet& fleet = world.get_fleet();
     const int id = fleet.flagship().id;
     Ship& ship = fleet.flagship().ship;
-    ship.inventory().add(ItemKind::ShipStarterPack);
     ship.inventory().add(starter_layout().cost);
     int other = 0;
     assert(fleet.launch(id, starter_layout(), &other) == FleetResult::Ok);
+    // Docked, it can't jump.
+    assert(world.can_jump(id, world.get_map().at(0).neighbors.front()) == JumpResult::Docked);
+    assert(fleet.undock(id, other));
     ship.inventory().add(ItemKind::AsteroidCollector);
-    ship.inventory().add(ItemKind::CargoPod, 2);
     assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     assert(ship.set_collector_target(kCollectorA, ItemKind::IronOre));
     const auto* collector = dynamic_cast<const Collector*>(ship.building_at(kCollectorA));
@@ -138,13 +139,9 @@ void test_in_transit() {
     run(world, collector->get_spec().interval * 3);
     assert(fleet.flagship().in_transit());
     assert(collector->stored() == caught && world.get_map().at(0).left(ItemKind::IronOre) == iron);
-    assert(fleet.can_send(id, other, {{ItemKind::IronPlate, 1}}) == FleetResult::InTransit);
-    assert(fleet.can_send(other, id, {{ItemKind::IronPlate, 1}}) == FleetResult::InTransit);
+    assert(fleet.can_dock(id, other) == FleetResult::InTransit);
+    assert(fleet.can_dock(other, id) == FleetResult::InTransit);
     assert(fleet.can_launch(id, starter_layout()) == FleetResult::InTransit);
-    // It isn't anywhere, as far as trading goes, and not with itself
-    // under another ship's place.
-    assert(fleet.flagship().place() != fleet.find(other)->place());
-    assert(fleet.flagship().place() != 0 && fleet.flagship().place() != next_door);
 
     // Told when it set out and when it came out.
     land(world, id);
@@ -414,7 +411,109 @@ void test_route_stall() {
     assert(!world.route_stall(id));
 }
 
+// Places a row of transport belts on `ship` (from its stock), facing `d`.
+void belt_row(Ship& ship, int y, int x0, int x1, Direction d) {
+    for (int x = x0; x <= x1; ++x) {
+        ship.stock().add(ItemKind::TransportBelt);
+        assert(ship.place(ItemKind::TransportBelt, {x, y}, d) == BuildResult::Ok);
+    }
+}
+
+// A hauler on a route docks at each stop by the port it names, with its
+// lanes as set: it loads ore from a miner next door over one lane, comes
+// home, docks with the flagship and unloads over another, undocking to jump
+// each time. With the other ship gone, it waits, stuck, and says so.
+void test_docking_route() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int flag = fleet.flagship().id;
+    Ship& home_ship = fleet.flagship().ship;
+    const int bx = layout_to_grid(starter_layout(), starter_layout().bridge).x;
+    const int next_door = world.get_map().at(0).neighbors.front();
+    const auto launch = [&] {
+        home_ship.inventory().add(starter_layout().cost);
+        int id = 0;
+        assert(fleet.launch(flag, starter_layout(), &id) == FleetResult::Ok);
+        fleet.undock_all(id);
+        return id;
+    };
+    const int hauler = launch();
+    const int miner = launch();
+    fleet.find(miner)->sector = next_door;
+    Ship& hs = fleet.find(hauler)->ship;
+    Ship& ms = fleet.find(miner)->ship;
+    hs.inventory().add(ItemKind::FuelCell, 200);
+    // The miner: ore out of its bridge to its right port's lane 1.
+    const GridPos m_out = ms.port_cell(DockSide::Right, 1);
+    ms.inventory().add(ItemKind::Unloader);
+    assert(ms.place(ItemKind::Unloader, {bx + kBridgeSize, m_out.y}, Direction::East) == BuildResult::Ok);
+    assert(ms.set_filter({bx + kBridgeSize, m_out.y}, ItemKind::IronOre));
+    belt_row(ms, m_out.y, bx + kBridgeSize + 1, m_out.x - 1, Direction::East);
+    ms.inventory().add(ItemKind::IronOre, 300);
+    // The hauler: lane 1 of its left port into its bridge, and ore out of
+    // its bridge to lane 2.
+    const GridPos h_in = hs.port_cell(DockSide::Left, 1);
+    belt_row(hs, h_in.y, h_in.x + 1, bx - 1, Direction::East);
+    const GridPos h_out = hs.port_cell(DockSide::Left, 2);
+    hs.inventory().add(ItemKind::Unloader);
+    assert(hs.place(ItemKind::Unloader, {bx - 1, h_out.y}, Direction::West) == BuildResult::Ok);
+    assert(hs.set_filter({bx - 1, h_out.y}, ItemKind::IronOre));
+    belt_row(hs, h_out.y, h_out.x + 1, bx - 2, Direction::West);
+    // The flagship: lane 2 of its right port into its bridge.
+    const GridPos f_in = home_ship.port_cell(DockSide::Right, 2);
+    belt_row(home_ship, f_in.y, bx + kBridgeSize, f_in.x - 1, Direction::West);
+
+    RouteStop load = until(next_door, Depart::Holds, ItemKind::IronOre, 200);
+    load.dock_with = miner;
+    load.lanes = {PortMode::Off, PortMode::In, PortMode::Off, PortMode::Off};
+    RouteStop unload = until(kHomeSector, Depart::Emptied, ItemKind::IronOre, 0);
+    unload.dock_with = flag;
+    unload.lanes = {PortMode::Off, PortMode::Off, PortMode::Out, PortMode::Off};
+    RouteStop self = unload;
+    self.dock_with = hauler;
+    assert(world.set_route(hauler, {load, self}) == RouteResult::BadDock);
+    assert(world.set_route(hauler, {load, unload}) == RouteResult::Ok);
+    assert(world.run_route(hauler, true));
+
+    bool docked_there = false;
+    bool docked_home = false;
+    bool home_again = false;
+    for (int s = 0; s < 400 && !home_again; ++s) {
+        run(world, kTicksPerSecond);
+        const Dock* d = fleet.dock_on(hauler, DockSide::Left);
+        if (d && d->left == miner) {
+            docked_there = true;
+            assert(d->lanes[1] == Lane::ToRight && d->lanes[2] == Lane::Off);
+        }
+        // Docked at home with the flagship, whose bridge stays the active one.
+        if (d && d->left == flag) {
+            docked_home = true;
+            assert(d->lanes[2] == Lane::ToLeft && fleet.active_of(hauler) == flag);
+        }
+        home_again = docked_there && home_ship.inventory().count(ItemKind::IronOre) >= 200;
+    }
+    assert(docked_there && docked_home && home_again);
+    // Emptied, it undocks and heads off again.
+    run(world, 10 * kTicksPerSecond);
+    assert(!fleet.docked(hauler));
+
+    // A save keeps the docking stops.
+    std::ostringstream out;
+    write_save(out, "Docking", 1'700'000'000, world);
+    std::istringstream in(out.str());
+    std::string error;
+    const std::optional<LoadedSave> loaded = read_save(in, error);
+    assert(loaded && loaded->world.get_fleet().find(hauler)->route.stops == fleet.find(hauler)->route.stops);
+
+    // The miner gone elsewhere: the hauler waits there, and it's stuck.
+    fleet.find(miner)->sector = kHomeSector;
+    for (int s = 0; s < 200 && !world.route_stall(hauler); ++s)
+        run(world, kTicksPerSecond);
+    assert(world.route_stall(hauler) == RouteStall::CantDock && !fleet.docked(hauler));
+}
+
 int main() {
+    test_docking_route();
     test_field_bonus();
     test_next_hop();
     test_in_transit();

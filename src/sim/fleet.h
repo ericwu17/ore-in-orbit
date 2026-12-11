@@ -1,53 +1,51 @@
 // fleet.h — Fleet: the player's ships, the delivery progress they share,
-// and the cargo pods in flight between them.
+// and the docks between them.
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
 // Every ship ticks every tick, whether or not the player is looking at it.
-// A new ship is built in a layout the player picks (launch), from another
-// ship's bridge inventory: a ship starter pack and the layout's cost. Items
-// go from one bridge's inventory to another's in cargo pods (send): one pod,
-// used up, per kPodCapacity items, and they land kTransferTicks later. Ships
-// trade only with ships in the same sector.
+// A new ship is built in a layout the player picks (launch), from the
+// active bridge of the ship building it: the layout's cost. It comes out
+// empty (its bridge, engines and docking ports only), docked to the ship
+// that built it.
 //
-// Providers: a ship can be set to provide (off by default). Once every
-// kDispatchInterval, every ship in a sector with a provider is topped up to
-// its bridge's item requests from the providers there, in cargo pods, with
-// no clicking (dispatch). A provider gives only what it holds beyond its own
-// requests and its pods can carry, and the one with the most of an item to
-// spare gives it first (ties: the oldest), so one without pods leaves it to
-// one with them. Cargo already on its way to a ship counts toward its
-// requests. Automatic sends use up the provider's pods like manual ones
-// (asked for cargo pods themselves, it keeps back the ones to carry them), so
-// they go in whole pods: a part-filled pod goes only once it covers every
-// shortfall it carries, or once it has waited kPartialPodWait.
+// Docking is the only way items go from one ship to another. Every ship has
+// a docking port on its left and right edges (see ship_layout.h), each
+// kDockLanes lanes high; a ship's right port docks to another's left port,
+// in the same sector, neither in transit, so docked ships stand in a row
+// (a group), left to right. Each lane of a dock is closed, or carries items
+// one way across it as an express belt (see DockPort, building.h): the
+// lane's end on the sending ship takes items from the belts there, and the
+// fleet passes its front item over to the other ship's end each tick.
+// Undocking closes every lane, refunding what was on them to their bridges.
+// Docked ships can't jump (see World::jump).
 //
-// Providers and requesters (buildings: see building.h) are the bulk way:
-// belts feed a provider, and every requester set to an item pulls it from
-// the providers in its sector, on any ship of the fleet (its own included),
-// as long as they have it (link). Each moves one item every kLinkTicks, an
-// express belt's worth; nothing is used up, and nothing is in flight.
+// Each group has one active bridge, which the player picks: building on any
+// ship of the group takes items from it, and removing buildings puts them
+// back there (see Ship::stock). The other bridges keep their own
+// inventories, fed and emptied by belts and unloaders as ever.
 //
-// Providers also make the deliveries (see deliveries.h): at home, where
-// every delivery is taken, each provider hands over what it holds of what
-// the open deliveries still want, one item every kLinkTicks, as it would to a
-// requester (requesters there go first), and those items are used up
-// (deliver).
+// Providers (buildings: see building.h) make the deliveries (see
+// deliveries.h): at home, where every delivery is taken, each provider
+// hands over what it's fed of what the open deliveries still want, one item
+// every kLinkTicks, and those items are used up (link). Anywhere else they
+// take nothing.
 //
 // The deliveries are the fleet's: every bridge shares one Progress, so what
 // any ship delivers counts, and a recipe unlocked is unlocked on every ship.
 //
 // Travel takes time (see World::jump): a ship that jumps is in transit
-// until it arrives. In transit it trades with no other ship (its own
-// providers and requesters still link), makes no deliveries and gathers
-// nothing, though its machines run on what it carries.
+// until it arrives. In transit it docks with no other ship, makes no
+// deliveries and gathers nothing, though its machines run on what it
+// carries.
 //
 // Freight routes: a ship can be given a route, stops in sectors round which
 // it runs on its own once started (see World::run_routes), like a train: at
-// each stop it waits until its condition is met (a time, or holding at
-// least or at most so many of an item, in its bridge and cargo holds), then
-// heads for the next, jump by jump, as soon as its thrusters are charged.
-// What it carries is loaded and unloaded by the buildings on board
-// (requesters and providers, unloaders, belts), as for any ship.
+// each stop it can dock with a ship there first, then waits until its
+// condition is met (a time, or holding at least or at most so many of an
+// item, in its bridge and cargo holds), undocks and heads for the next,
+// jump by jump, as soon as its thrusters are charged. What it carries is
+// loaded and unloaded by the buildings on board (docking lanes, providers,
+// unloaders, belts), as for any ship.
 #pragma once
 
 #include "sim/building.h"
@@ -59,6 +57,8 @@
 #include "sim/ship.h"
 #include "sim/ship_layout.h"
 
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -86,6 +86,14 @@ struct RouteStop {
     std::optional<ItemKind> item = std::nullopt;  // Holds and Emptied: what to count
     int count = 0;
     int seconds = 30;  // Wait
+    // Dock with this ship (an id) on arriving, before waiting out the
+    // condition; none: no docking. Its lanes, as seen from the ship on the
+    // route: In carries items aboard it, Out off it.
+    std::optional<int> dock_with = std::nullopt;
+    // Which of its own ports it docks by (to the other ship's port on the
+    // far side): the one its belts there run to.
+    DockSide port = DockSide::Left;
+    std::array<PortMode, kDockLanes> lanes{};
 
     bool operator==(const RouteStop&) const = default;
 };
@@ -107,66 +115,60 @@ struct Route {
     Tick unchanged_since = 0;
     // Whether the stall there has been reported (an event), once a stop.
     bool stall_reported = false;
+    // Since when it has been at a docking stop without docking (not saved).
+    std::optional<Tick> undocked_since;
 };
 
 struct FleetShip {
-    int id = 0;  // stable for the whole game: what the UI and transfers name it by
+    int id = 0;  // stable for the whole game: what the UI and docks name it by
     std::string name;
     Ship ship;
     int sector = 0;  // where it is: the index of a sector
-    // Sends what its bridge holds beyond its own requests to ships in the
-    // same sector that request it (see the top of this file).
-    bool provides = false;
     // A jump under way: until it arrives, `sector` is still where it left.
     std::optional<Transit> transit = std::nullopt;
     Route route{};
+    // Whether its bridge is its docked group's active one (see the top of
+    // this file). A ship on its own is always its own active bridge.
+    bool active = true;
 
-    // Where it trades: its sector, or (in transit) a place of its own, so
-    // it trades only with itself.
-    int place() const { return transit ? -id : sector; }
     bool in_transit() const { return transit.has_value(); }
 };
 
-// A cargo pod carries up to this many items, of any kinds.
-constexpr int kPodCapacity = 50;
-// How long cargo is on its way.
-constexpr Tick kTransferTicks = 5 * kTicksPerSecond;
-// How often providers check the requests around them.
-constexpr Tick kDispatchInterval = kTicksPerSecond;
-// How long a provider holds back a part-filled pod, waiting for more to
-// fill it, before sending it anyway.
-constexpr Tick kPartialPodWait = 10 * kTicksPerSecond;
-
-// The pods it takes to send `items` items (0 for none).
-int pods_needed(int items);
-
-// Cargo on its way from one ship to another. Its items (and the pods) left
-// the sender when it was sent; if the receiver is gone when it lands, they
-// are lost.
-struct Transfer {
-    int from = 0;  // ship ids
-    int to = 0;
-    std::vector<ItemStack> items;
-    Tick arrives = 0;  // the tick it lands on (see Fleet::tick)
-    bool automatic = false;  // sent by a provider, not by the player
+// Which way a dock's lane carries items.
+enum class Lane : std::uint8_t {
+    Off,
+    ToRight,  // from the left ship to the right one
+    ToLeft,   // from the right ship to the left one
 };
 
-// Why a launch or a send did (or didn't) happen.
+// Ship `left`'s right port docked to ship `right`'s left port.
+struct Dock {
+    int left = 0;  // ship ids
+    int right = 0;
+    std::array<Lane, kDockLanes> lanes{};
+};
+
+// A ship of a docked group, and where its grid's (0, 0) is in the group's
+// view, the leftmost ship's grid (see Fleet::group_view).
+struct GroupMember {
+    int id = 0;
+    GridPos offset{0, 0};
+};
+
+// Why a launch or a dock did (or didn't) happen.
 enum class FleetResult {
     Ok,
     NoSuchShip,
-    SameShip,       // sending to itself
+    SameShip,       // docking to itself
     OtherSector,    // the ships aren't in the same sector
     LayoutLocked,   // its tech isn't researched yet
-    NoStarterPack,  // launching takes one from the bridge inventory
-    NotEnoughForLayout,  // the layout's cost isn't all in the bridge inventory
-    NothingToSend,
-    NotEnoughItems,
-    NotEnoughPods,
+    NotEnoughForLayout,  // the layout's cost isn't all in the active bridge
     InTransit,      // a ship is between sectors
+    PortTaken,      // something is docked there already
+    SameGroup,      // already docked together, through others
 };
 
-// A short player-facing explanation ("Not enough cargo pods", ...).
+// A short player-facing explanation ("Not every thruster is charged", ...).
 const char* describe(FleetResult result);
 
 class Fleet {
@@ -178,34 +180,25 @@ private:
     std::vector<std::unique_ptr<FleetShip>> ships;  // oldest first
     int next_id = 1;
     std::shared_ptr<Progress> progress = std::make_shared<Progress>();
-    std::vector<Transfer> transfers;  // in flight
-
-    // Since when each provider-to-requester pair (from, to) has had a
-    // part-filled pod waiting (saved, so a reloaded game sends it when the
-    // original would).
-    std::vector<std::pair<std::pair<int, int>, Tick>> partial_since;
-    // Providers that had cargo to send but not the pods to carry it all, at
-    // the last dispatch. Only the UI reads it: not saved.
-    std::vector<int> out_of_pods;
+    std::vector<Dock> docks;
 
     // Adds `ship`, sharing the fleet's progress, under the next id.
     FleetShip& add(std::string name, Ship ship, int sector);
-    // Tops up every ship's requests from the providers in its sector (see
-    // the top of this file).
-    void dispatch(Tick now);
-    // Hands on what each provider took this tick: to the requester in its
-    // sector that wants it and has waited longest since its last item
-    // (ties: oldest ship, then oldest building), so a provider short of
-    // items shares them out evenly however many requesters there are;
-    // failing that, toward an open delivery taken there (on `map`; none if
-    // null), reporting each it completes in `events`.
-    void link(Tick now, EventLog& events, const StarMap* map);
-    // Sets what the providers in each sector take between them this tick:
-    // an item for each requester there that will be ready for one, and what
-    // the open deliveries there (on `map`; none if null) still want, less
-    // what those providers took already and still have to pass on. Nothing
-    // else.
+    // Hands on what each provider took this tick toward an open delivery
+    // taken there (on `map`; none if null), reporting each it completes in
+    // `events`.
+    void link(EventLog& events, const StarMap* map);
+    // Sets what the providers at home take between them this tick: what the
+    // open deliveries (on `map`; none if null) still want, less what they
+    // took already and still have to pass on. Nothing elsewhere.
     void limit_providers(const StarMap* map);
+    // Sets each lane's mode on both ships of `dock` from the dock's lanes.
+    void apply_lanes(const Dock& dock);
+    // Passes the items at the front of each open lane's sending end across.
+    void cross_docks();
+    // Keeps exactly one active bridge in every group, and points every
+    // ship's stock at its group's.
+    void settle_groups();
 
 public:
     // No ships yet (loading fills it in). Games start from new_game().
@@ -229,36 +222,50 @@ public:
 
     // Whether launch(from, layout) would succeed.
     FleetResult can_launch(int from, const ShipLayout& layout) const;
-    // Takes a starter pack and `layout`'s cost from ship `from`'s bridge
-    // inventory and launches a new ship in that layout (Ship::from_layout)
-    // into the same sector, named "Ship <id>". On success, `launched` (if
-    // given) is set to its id.
+    // Takes `layout`'s cost from ship `from`'s stock (its group's active
+    // bridge) and launches a new ship in that layout (Ship::from_layout) into
+    // the same sector, named "Ship <id>", docked to ship `from` (on its right
+    // if that port is free, else its left; with neither free, to the right
+    // end of its group). On success, `launched` (if given) is set to its id.
     FleetResult launch(int from, const ShipLayout& layout, int* launched = nullptr);
 
-    // Whether send(from, to, items) would succeed.
-    FleetResult can_send(int from, int to, const std::vector<ItemStack>& items) const;
-    // Takes `items` and the pods to carry them from ship `from`'s bridge
-    // inventory, to land in ship `to`'s at `now` + kTransferTicks.
-    FleetResult send(int from, int to, const std::vector<ItemStack>& items, Tick now);
-    const std::vector<Transfer>& in_flight() const { return transfers; }
-    // How many of `kind` are on their way to ship `to`.
-    int in_flight_to(int to, ItemKind kind) const;
-
-    // Makes ship `id` a provider, or not; false if there's none.
-    bool set_provides(int id, bool on);
-    // Whether provider `id` had cargo to send at the last dispatch but not
-    // the cargo pods to carry it all (whether or not it went yet).
-    bool short_of_pods(int id) const;
+    // Whether dock(left, right) would succeed.
+    FleetResult can_dock(int left, int right) const;
+    // Docks ship `left`'s right port to ship `right`'s left port, its lanes
+    // set to `lanes`.
+    FleetResult dock(int left, int right, std::array<Lane, kDockLanes> lanes = {});
+    // Undocks ships `a` and `b` (either way round); false if they aren't
+    // docked to each other.
+    bool undock(int a, int b);
+    // Undocks ship `id` from every ship it's docked to.
+    void undock_all(int id);
+    // Sets lane `lane` of the dock between `left` and `right`; false if
+    // there's no such dock or lane.
+    bool set_lane(int left, int right, int lane, Lane mode);
+    const std::vector<Dock>& get_docks() const { return docks; }
+    // The dock on ship `id`'s `side`, if any.
+    const Dock* dock_on(int id, DockSide side) const;
+    // Whether ship `id` is docked to any other.
+    bool docked(int id) const;
+    // Ship `id`'s docked group, left to right (just itself, undocked).
+    std::vector<int> group(int id) const;
+    // The same, with where each ship's grid sits in the group's view: the
+    // first one's at (0, 0), each next one's to its right, port to port.
+    std::vector<GroupMember> group_view(int id) const;
+    // The ship whose bridge is the active one in ship `id`'s group.
+    int active_of(int id) const;
+    // Makes ship `id`'s bridge its group's active one; false if there's no
+    // such ship.
+    bool set_active(int id);
 
     // Renames ship `id`; false if there's none.
     bool rename(int id, std::string name);
 
     // One simulation step at tick `now`: providers are set to take what
-    // their sector asks for (limit_providers), every ship ticks (its belts
-    // feeding its providers), then what the providers took goes on to
-    // requesters and deliveries (link), then the cargo due by `now` lands (each landing reported in
-    // `events`), then (every kDispatchInterval) providing ships send what
-    // bridges request.
+    // the deliveries ask for (limit_providers), every ship ticks (its belts
+    // feeding its providers and docking lanes), then what the providers took
+    // goes on to the deliveries (link), and the docking lanes pass their
+    // front items across.
     // Each ship's collectors gather from its sector's reserves on `map`
     // (null: no end to them, and no deliveries).
     void tick(Tick now, EventLog& events, StarMap* map = nullptr);

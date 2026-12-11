@@ -80,7 +80,32 @@ Ship Ship::from_layout(const ShipLayout& ship_layout) {
     ship.add_building(layout_to_grid(ship_layout, ship_layout.bridge), std::move(bridge));
     for (const GridPos e : ship_layout.engines)
         ship.add_building(layout_to_grid(ship_layout, e), make_building(ItemKind::IonThruster, Direction::North));
+    ship.add_ports();
     return ship;
+}
+
+void Ship::add_ports() {
+    for (const DockSide side : {DockSide::Left, DockSide::Right})
+        for (int lane = 0; lane < kDockLanes; ++lane)
+            add_building(port_cell(side, lane),
+                         make_building(ItemKind::DockingPort, side == DockSide::Left ? Direction::West : Direction::East));
+}
+
+GridPos Ship::port_cell(DockSide side, int lane) const {
+    const GridPos top = layout_to_grid(*layout, layout_port(*layout, side));
+    return {top.x, top.y + lane};
+}
+
+DockPort& Ship::port(DockSide side, int lane) {
+    return dynamic_cast<DockPort&>(*at(buildings, port_cell(side, lane)));
+}
+
+const DockPort& Ship::port(DockSide side, int lane) const {
+    return dynamic_cast<const DockPort&>(*at(buildings, port_cell(side, lane)));
+}
+
+void Ship::set_port_mode(DockSide side, int lane, PortMode mode) {
+    inventory().add(port(side, lane).set_mode(mode));
 }
 
 Ship Ship::new_game() {
@@ -175,7 +200,7 @@ TunnelPreview Ship::tunnel_preview(GridPos p, Direction facing) const {
 }
 
 int Ship::built_count() const {
-    const int fixed = layout ? 1 + static_cast<int>(layout->engines.size()) : 0;
+    const int fixed = layout ? 1 + static_cast<int>(layout->engines.size()) + 2 * kDockLanes : 0;
     return std::max(0, static_cast<int>(placed.size()) - fixed);
 }
 
@@ -235,7 +260,7 @@ Building* Ship::building_at_mut(GridPos p) {
 }
 
 BuildResult Ship::can_place(ItemKind kind, GridPos p, Direction facing) const {
-    return can_place(kind, p, facing, PlannedChanges{{}, inventory()});
+    return can_place(kind, p, facing, PlannedChanges{{}, stock()});
 }
 
 BuildResult Ship::can_place(ItemKind kind, GridPos p, Direction facing, const PlannedChanges& planned) const {
@@ -266,7 +291,7 @@ BuildResult Ship::place(ItemKind kind, GridPos p, Direction facing) {
     const BuildResult result = can_place(kind, p, facing);
     if (result != BuildResult::Ok)
         return result;
-    const bool taken = inventory().take(kind);
+    const bool taken = stock().take(kind);
     assert(taken);
     (void)taken;
     add_building(p, make_building(kind, facing));
@@ -296,8 +321,8 @@ BuildResult Ship::remove_building(GridPos p) {
         return BuildResult::NotRemovable;
     const std::unique_ptr<Building> building = take_building(*a);
     if (const auto kind = building->item_kind())
-        inventory().add(*kind);
-    inventory().add(building->contents());
+        stock().add(*kind);
+    stock().add(building->contents());
     return BuildResult::Ok;
 }
 
@@ -333,6 +358,8 @@ bool Ship::insert_item(GridPos to, GridPos from, const Building* source, ItemKin
     }
     if (const auto* tunnel = dynamic_cast<const Tunnel*>(belt); tunnel && tunnel->is_exit())
         return false;  // only from its entrance, underground (see tick)
+    if (const auto* port = dynamic_cast<const DockPort*>(belt); port && port->get_mode() != PortMode::Out)
+        return false;  // closed, or fed only from across the dock (see Fleet::tick)
     const Direction facing = belt->facing();
     if (from == neighbor(to, facing))
         return false;  // the cell it feeds
@@ -354,7 +381,7 @@ bool Ship::set_recipe(GridPos p, const Recipe* recipe) {
     auto* machine = dynamic_cast<Machine*>(building_at_mut(p));
     if (!machine || (recipe && (!machine->can_run(*recipe) || !bridge->get_progress().unlocked(*recipe))))
         return false;
-    inventory().add(machine->set_recipe(recipe));
+    stock().add(machine->set_recipe(recipe));
     return true;
 }
 
@@ -392,8 +419,6 @@ bool Ship::set_filter(GridPos p, std::optional<ItemKind> item) {
         sorter->set_filter(item);
     else if (auto* unloader = dynamic_cast<Unloader*>(b))
         unloader->set_filter(item);
-    else if (auto* requester = dynamic_cast<Requester*>(b))
-        inventory().add(requester->set_filter(item));
     else
         return false;
     return true;
@@ -411,7 +436,7 @@ bool Ship::set_collector_target(GridPos p, ItemKind target) {
     auto* collector = dynamic_cast<Collector*>(building_at_mut(p));
     if (!collector || !collector->can_target(target))
         return false;
-    inventory().add(collector->set_target(target));
+    stock().add(collector->set_target(target));
     return true;
 }
 
@@ -438,8 +463,7 @@ bool can_send(const Ship& ship, GridPos from, Direction toward, int depth) {
         return tunnel->is_exit() && tunnel->facing() == toward;
     if (dynamic_cast<const Conveyor*>(b) || dynamic_cast<const Unloader*>(b))
         return b->facing() == toward;
-    if (dynamic_cast<const Machine*>(b) || dynamic_cast<const Collector*>(b) || dynamic_cast<const Router*>(b) ||
-        dynamic_cast<const Requester*>(b))
+    if (dynamic_cast<const Machine*>(b) || dynamic_cast<const Collector*>(b) || dynamic_cast<const Router*>(b))
         return true;
     if (depth <= 0)
         return false;

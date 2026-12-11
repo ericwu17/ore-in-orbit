@@ -1,6 +1,6 @@
 // ui_fleet.cpp — the fleet: the ship tabs over the grid, the Fleet section
-// of the craft panel, the Send cargo and Build a new ship windows, and the
-// star map (see ui_internal.h).
+// of the craft panel (with docking), the Route and Build a new ship windows,
+// and the star map (see ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -53,7 +53,11 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
     }
     const std::optional<int> at = world.route_progress(s.id);
     const std::string what = stop.item ? LowerItemName(*stop.item) : "?";
+    const FleetShip* dock = stop.dock_with ? world.get_fleet().find(*stop.dock_with) : nullptr;
     if (const std::optional<RouteStall> stall = world.route_stall(s.id)) {
+        if (*stall == RouteStall::CantDock)
+            return "Route stuck at " + name + ": it can't dock with " + (dock ? dock->name : "?") +
+                   ". Is it here, with a docking port free?";
         if (*stall == RouteStall::FieldRunOut)
             return "Route stuck at " + name + ": it has run out of " + what +
                    ", so the ship can't fill up. Move the stop, or lower its count";
@@ -61,6 +65,8 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
                std::to_string(kRouteStallTicks / kTicksPerSecond) + " s or more" +
                (stop.depart == Depart::Emptied ? ". Is anything here taking it off?" : "");
     }
+    if (dock && s.route.undocked_since)
+        return "Route: at " + name + ", docking with " + dock->name;
     if (stop.depart == Depart::Wait)
         return "Route: at " + name + ", leaving in " + std::to_string(at.value_or(stop.seconds)) + " s";
     return "Route: at " + name + ", " + std::to_string(at.value_or(0)) + " " +
@@ -110,12 +116,17 @@ void DrawFleetStrip(World& world) {
     std::optional<int> show;
     bool first = true;
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
+        // A docked group is one tab, under its leftmost ship.
+        const std::vector<int> group = fleet.group(s->id);
+        if (group.front() != s->id)
+            continue;
         if (!first)
             ImGui::SameLine();
         first = false;
         const Sector& sector = world.get_map().at(s->sector);
+        const bool shown = std::find(group.begin(), group.end(), f.current) != group.end();
         ImGui::PushID(s->id);
-        if (f.renaming == s->id) {
+        if (f.renaming && std::find(group.begin(), group.end(), *f.renaming) != group.end()) {
             if (f.focus_rename) {
                 ImGui::SetKeyboardFocusHere();
                 f.focus_rename = false;
@@ -125,25 +136,35 @@ void DrawFleetStrip(World& world) {
                                                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
             if (done || ImGui::IsItemDeactivated()) {
                 if (!Trimmed(f.rename).empty())
-                    fleet.rename(s->id, Trimmed(f.rename));
+                    fleet.rename(*f.renaming, Trimmed(f.rename));
                 f.renaming.reset();
             }
         } else {
-            const std::string label = s->name + (s->provides ? " (S)" : "") + (s->route.running ? " (R)" : "") +
-                                      "  \xc2\xb7  " + WhereLabel(world, *s);
-            if (theme::SegmentedButton(label.c_str(), s->id == f.current && !g_map.shown))
-                show = s->id;
+            std::string names;
+            for (const int id : group)
+                names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
+            const std::string label = names + (s->route.running ? " (R)" : "") + "  \xc2\xb7  " + WhereLabel(world, *s);
+            if (theme::SegmentedButton(label.c_str(), shown && !g_map.shown))
+                show = fleet.active_of(s->id);
+            // Renames the ship whose bridge is active (the one the panels
+            // show).
+            const int active = fleet.active_of(s->id);
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                f.renaming = s->id;
-                std::snprintf(f.rename, sizeof f.rename, "%s", s->name.c_str());
+                f.renaming = active;
+                std::snprintf(f.rename, sizeof f.rename, "%s", fleet.find(active)->name.c_str());
                 f.focus_rename = true;
             }
             const ShipLayout* layout = s->ship.get_layout();
-            ImGui::SetItemTooltip("%s, a %s, %s %s%s%s\nDouble-click to rename", s->name.c_str(),
-                                  layout ? layout->name : "ship", s->in_transit() ? "bound for" : "in",
-                                  s->in_transit() ? world.get_map().at(s->transit->to).name.c_str() : sector.name.c_str(),
-                                  s->provides ? "\nSupplier: sends what other ships here request" : "",
-                                  s->route.running ? "\nRunning its freight route" : "");
+            if (group.size() > 1)
+                ImGui::SetItemTooltip("%zu ships docked together, in %s\nActive bridge: %s\nDouble-click to rename %s",
+                                      group.size(), sector.name.c_str(), fleet.find(active)->name.c_str(),
+                                      fleet.find(active)->name.c_str());
+            else
+                ImGui::SetItemTooltip("%s, a %s, %s %s%s\nDouble-click to rename", s->name.c_str(),
+                                      layout ? layout->name : "ship", s->in_transit() ? "bound for" : "in",
+                                      s->in_transit() ? world.get_map().at(s->transit->to).name.c_str()
+                                                      : sector.name.c_str(),
+                                      s->route.running ? "\nRunning its freight route" : "");
         }
         ImGui::PopID();
     }
@@ -163,143 +184,138 @@ void DrawFleetStrip(World& world) {
 }
 
 void CycleShip(const Fleet& fleet, int step) {
-    const auto& ships = fleet.get_ships();
-    const auto n = static_cast<int>(ships.size());
+    // One stop per docked group, under its leftmost ship.
+    std::vector<int> tabs;
+    for (const std::unique_ptr<FleetShip>& s : fleet.get_ships())
+        if (fleet.group(s->id).front() == s->id)
+            tabs.push_back(s->id);
+    const auto n = static_cast<int>(tabs.size());
+    const int here = fleet.group(g_fleet.current).front();
     for (int i = 0; i < n; ++i)
-        if (ships[static_cast<std::size_t>(i)]->id == g_fleet.current) {
-            SwitchToShip(ships[static_cast<std::size_t>((i + step + n) % n)]->id);
+        if (tabs[static_cast<std::size_t>(i)] == here) {
+            SwitchToShip(fleet.active_of(tabs[static_cast<std::size_t>((i + step + n) % n)]));
             return;
         }
 }
 
-void DrawFleetSection(World& world, const FleetShip& current) {
+namespace {
+
+// The docking part of the Fleet section: the ships docked with `current`,
+// left to right, each a button to make its bridge the active one; what
+// their bridges hold together; undocking each pair; and docking another
+// ship in the sector on either end.
+void DrawDocking(World& world, const FleetShip& current) {
     Fleet& fleet = world.get_fleet();
+    const std::vector<int> group = fleet.group(current.id);
+    ImGui::SeparatorText("Docking");
+    if (group.size() > 1) {
+        ImGui::TextColored(theme::kTextDim, "Docked, left to right. Click a ship to make its bridge the active one:");
+        for (std::size_t i = 0; i < group.size(); ++i) {
+            const FleetShip& m = *fleet.find(group[i]);
+            ImGui::PushID(m.id);
+            if (i > 0)
+                ImGui::SameLine();
+            if (theme::SegmentedButton(m.name.c_str(), m.active) && !m.active) {
+                fleet.set_active(m.id);
+                SwitchToShip(m.id, true);
+            }
+            ImGui::SetItemTooltip("%s", m.active ? "The active bridge: building, on any of these ships, and "
+                                                   "hand-crafting take from it"
+                                                 : "Make this the active bridge");
+            ImGui::PopID();
+        }
+        // Every bridge's contents, together (each bridge's own: click it on
+        // the grid).
+        Inventory together;
+        for (const int id : group)
+            together.add(fleet.find(id)->ship.inventory().stacks());
+        ImGui::TextColored(theme::kTextDim, "Their bridges hold, together:");
+        IconFlow flow;
+        const float icon = ImGui::GetFrameHeight() * 1.2f;
+        flow.Start(icon);
+        for (const ItemStack& st : together.stacks()) {
+            flow.Next();
+            IconImage(ItemIcon(st.kind), icon);
+            if (ImGui::BeginItemTooltip()) {
+                ImGui::Text("%s: %d in all", item_name(st.kind), st.count);
+                for (const int id : group)
+                    if (const int n = fleet.find(id)->ship.inventory().count(st.kind); n > 0)
+                        ImGui::TextColored(theme::kTextDim, "%s: %d", fleet.find(id)->name.c_str(), n);
+                ImGui::EndTooltip();
+            }
+            ImGui::SameLine(0.0f, 2.0f);
+            ImGui::TextUnformatted(ShortCount(st.count).c_str());
+        }
+        for (const Dock& d : fleet.get_docks()) {
+            if (std::find(group.begin(), group.end(), d.left) == group.end())
+                continue;
+            const std::string label = "Undock " + fleet.find(d.left)->name + " | " + fleet.find(d.right)->name;
+            ImGui::PushID(d.left);
+            if (ImGui::Button(label.c_str(), ImVec2(-1.0f, 0.0f))) {
+                fleet.undock(d.left, d.right);
+                PlayUi(audio::Sound::GameCargoLaunch);
+            }
+            ImGui::SetItemTooltip("What's on their docking lanes goes back to each one's bridge");
+            ImGui::PopID();
+        }
+    } else {
+        ImGui::TextColored(theme::kTextDim, "Not docked. Docked ships pass items over belts, through their docking "
+                                            "ports, and can't jump.");
+    }
+    // Docking another ship of this sector on the left or right end.
+    const int left_end = group.front();
+    const int right_end = group.back();
+    bool any = false;
+    for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
+        if (std::find(group.begin(), group.end(), s->id) != group.end() || s->in_transit() ||
+            s->sector != current.sector || current.in_transit())
+            continue;
+        const std::vector<int> theirs = fleet.group(s->id);
+        // Their whole group docks on: by its end ship.
+        if (theirs.front() != s->id && theirs.back() != s->id)
+            continue;
+        ImGui::PushID(s->id);
+        if (fleet.can_dock(s->id, left_end) == FleetResult::Ok) {
+            any = true;
+            if (ImGui::Button(("Dock " + s->name + " on the left").c_str(), ImVec2(-1.0f, 0.0f))) {
+                fleet.dock(s->id, left_end);
+                fleet.set_active(current.id);
+                PlayUi(audio::Sound::GameCargoLand);
+            }
+        }
+        if (fleet.can_dock(right_end, s->id) == FleetResult::Ok) {
+            any = true;
+            if (ImGui::Button(("Dock " + s->name + " on the right").c_str(), ImVec2(-1.0f, 0.0f))) {
+                fleet.dock(right_end, s->id);
+                fleet.set_active(current.id);
+                PlayUi(audio::Sound::GameCargoLand);
+            }
+        }
+        ImGui::PopID();
+    }
+    if (!any && group.size() == 1)
+        ImGui::TextColored(theme::kTextDim, "No other ship here to dock with");
+    if (group.size() > 1 || any)
+        ImGui::TextColored(theme::kTextDim, "Open a dock's lanes by clicking a docking port on the grid.");
+}
+
+}  // namespace
+
+void DrawFleetSection(World& world, const FleetShip& current) {
     if (!theme::CollapsingSection("Fleet"))
         return;
     if (ImGui::Button("Build a new ship...", ImVec2(-1.0f, 0.0f)))
         g_fleet.show_build = true;
-    ImGui::SetItemTooltip("Pick a layout; it takes a ship starter pack and the layout's cost from this bridge");
-    if (ImGui::Button("Send cargo...", ImVec2(-1.0f, 0.0f)))
-        g_fleet.show_send = true;
-    ImGui::SetItemTooltip("Send items from this bridge to another ship's, in cargo pods (%d items a pod)",
-                          kPodCapacity);
+    ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from the active bridge, and comes out empty,\n"
+                          "docked to this ship");
     if (ImGui::Button(current.route.stops.empty() ? "Freight route...###route" : "Edit freight route...###route",
                       ImVec2(-1.0f, 0.0f)))
         g_fleet.show_route = true;
-    ImGui::SetItemTooltip("Stops in sectors this ship runs round on its own, like a train: it waits at each\n"
-                          "until its condition is met, then jumps on to the next");
+    ImGui::SetItemTooltip("Stops in sectors this ship runs round on its own, like a train: at each it can dock\n"
+                          "with a ship there, waits until its condition is met, then undocks and jumps on");
     if (!current.route.stops.empty())
         ImGui::TextColored(RouteStatusColor(world, current), "%s", RouteStatus(world, current).c_str());
-
-    const Tick now = world.get_tick();
-    for (const Transfer& t : fleet.in_flight()) {
-        if (t.from != current.id && t.to != current.id)
-            continue;
-        const FleetShip* other = fleet.find(t.from == current.id ? t.to : t.from);
-        int n = 0;
-        for (const ItemStack& item : t.items)
-            n += item.count;
-        const double seconds = static_cast<double>(t.arrives - now) / static_cast<double>(kTicksPerSecond);
-        ImGui::TextColored(theme::kTextDim, "%s %s: %d items, %.0f s%s", t.from == current.id ? "To" : "From",
-                           other ? other->name.c_str() : "(lost)", n, std::ceil(seconds),
-                           t.automatic ? " (auto)" : "");
-    }
-}
-
-void DrawSendCargoWindow(World& world, FleetShip& current) {
-    FleetUiState& f = g_fleet;
-    if (!f.show_send)
-        return;
-    Fleet& fleet = world.get_fleet();
-    const float fh = ImGui::GetFrameHeight();
-    ImGui::SetNextWindowSize(ImVec2(fh * 18.0f, 0.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-    if (!ImGui::Begin("Send cargo", &f.show_send, ImGuiWindowFlags_NoCollapse)) {
-        ImGui::End();
-        return;
-    }
-    const Inventory& inv = current.ship.inventory();
-    ImGui::Text("From %s", current.name.c_str());
-
-    // Where to: another ship in the same sector.
-    const FleetShip* to = fleet.find(f.send_to);
-    if (to && (to->id == current.id || to->sector != current.sector))
-        to = nullptr;
-    ImGui::SetNextItemWidth(-1.0f);
-    if (ImGui::BeginCombo("##send_to", to ? to->name.c_str() : "Pick a ship")) {
-        bool any = false;
-        for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
-            if (s->id == current.id || s->sector != current.sector)
-                continue;
-            any = true;
-            ImGui::PushID(s->id);
-            if (ImGui::Selectable(s->name.c_str(), to == s.get()))
-                f.send_to = s->id;
-            ImGui::PopID();
-        }
-        if (!any)
-            ImGui::TextColored(theme::kTextDim, "No other ship in this sector");
-        ImGui::EndCombo();
-    }
-
-    // What: one row per item, its count capped at what the bridge holds.
-    std::optional<std::size_t> remove;
-    int total = 0;
-    for (std::size_t i = 0; i < f.cargo.size(); ++i) {
-        ItemStack& stack = f.cargo[i];
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::AlignTextToFramePadding();
-        IconImage(ItemIcon(stack.kind), fh);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(fh * 6.0f);
-        ImGui::InputInt("##count", &stack.count, 1, 10);
-        stack.count = std::clamp(stack.count, 0, inv.count(stack.kind));
-        ImGui::SameLine();
-        ImGui::TextColored(theme::kTextDim, "/ %d", inv.count(stack.kind));
-        ImGui::SameLine();
-        if (theme::DangerSmallButton("Remove"))
-            remove = i;
-        ImGui::PopID();
-        total += stack.count;
-    }
-    if (remove)
-        f.cargo.erase(f.cargo.begin() + static_cast<std::ptrdiff_t>(*remove));
-
-    ImGui::SetNextItemWidth(-1.0f);
-    if (BeginIconCombo("##add_cargo", Icon{}, "Add an item")) {
-        BeginComboSearch();
-        for (const ItemStack& held : inv.stacks()) {
-            const bool listed = std::any_of(f.cargo.begin(), f.cargo.end(),
-                                            [&](const ItemStack& c) { return c.kind == held.kind; });
-            if (listed || !ComboSearchShows(item_name(held.kind)))
-                continue;
-            ImGui::PushID(static_cast<int>(held.kind));
-            if (ComboSearchOption(ItemIcon(held.kind), false))
-                f.cargo.push_back({held.kind, std::min(held.count, kPodCapacity)});
-            ImGui::SetItemTooltip("%s (%d)", item_name(held.kind), held.count);
-            ImGui::PopID();
-        }
-        EndComboSearch();
-        ImGui::EndCombo();
-    }
-
-    const int pods = pods_needed(total);
-    const int have_pods = inv.count(ItemKind::CargoPod);
-    AmountLine(ItemIcon(ItemKind::CargoPod), Fraction(have_pods, pods),
-               have_pods >= pods ? theme::kText : theme::kBad, false, " cargo pods needed");
-    const FleetResult result =
-        to ? fleet.can_send(current.id, to->id, f.cargo) : FleetResult::NoSuchShip;
-    ImGui::BeginDisabled(result != FleetResult::Ok);
-    if (theme::PrimaryButton("Send", ImVec2(-1.0f, 0.0f))) {
-        fleet.send(current.id, to->id, f.cargo, world.get_tick());
-        PlayUi(audio::Sound::GameCargoLaunch);
-        SetMessage("Cargo on its way to " + to->name, theme::kGood);
-        f.cargo.clear();
-    }
-    ImGui::EndDisabled();
-    if (result != FleetResult::Ok)
-        ImGui::TextColored(theme::kTextDim, "%s", to ? describe(result) : "Pick a ship to send to");
-    ImGui::End();
+    DrawDocking(world, current);
 }
 
 void DrawRouteWindow(World& world, FleetShip& current) {
@@ -326,8 +342,9 @@ void DrawRouteWindow(World& world, FleetShip& current) {
     ImGui::TextColored(theme::kTextDim,
                        "The ship runs round these stops on its own, jumping as soon as its thrusters are "
                        "charged (keep fuel cells in its bridge). At each stop it waits until the condition is "
-                       "met: what it carries is counted in its bridge and cargo holds. Load and unload it "
-                       "with requesters, providers and unloaders on board.");
+                       "met: what it carries is counted in its bridge and cargo holds. A stop can dock with "
+                       "another ship first, its lanes open as set: load and unload it over belts through the "
+                       "docking port, and with unloaders and providers on board. It undocks to leave.");
     ImGui::PopTextWrapPos();
     ImGui::Separator();
 
@@ -414,6 +431,66 @@ void DrawRouteWindow(World& world, FleetShip& current) {
         ImGui::SameLine();
         if (theme::DangerSmallButton("Remove"))
             remove = i;
+        // Docking there: with which ship, and each lane's way, as this ship
+        // sees it.
+        ImGui::Indent(fh * 1.5f);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(theme::kTextDim, "Dock with");
+        ImGui::SameLine();
+        const FleetShip* with = stop.dock_with ? world.get_fleet().find(*stop.dock_with) : nullptr;
+        ImGui::SetNextItemWidth(fh * 7.0f);
+        if (ImGui::BeginCombo("##dock_with", with ? with->name.c_str() : "No docking")) {
+            if (ImGui::Selectable("No docking", !with)) {
+                stop.dock_with.reset();
+                changed = true;
+            }
+            for (const std::unique_ptr<FleetShip>& other : world.get_fleet().get_ships()) {
+                if (other->id == current.id)
+                    continue;
+                ImGui::PushID(other->id);
+                if (ImGui::Selectable(other->name.c_str(), with == other.get())) {
+                    stop.dock_with = other->id;
+                    // Unloading at home and loading elsewhere, to start with.
+                    if (std::all_of(stop.lanes.begin(), stop.lanes.end(), [](PortMode m) { return m == PortMode::Off; }))
+                        stop.lanes.fill(stop.sector == kHomeSector ? PortMode::Out : PortMode::In);
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        if (with) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(fh * 6.0f);
+            if (ImGui::BeginCombo("##port", stop.port == DockSide::Left ? "by its left port" : "by its right port")) {
+                for (const DockSide side : {DockSide::Left, DockSide::Right})
+                    if (ImGui::Selectable(side == DockSide::Left ? "by its left port" : "by its right port",
+                                          side == stop.port)) {
+                        stop.port = side;
+                        changed = true;
+                    }
+                ImGui::EndCombo();
+            }
+            ImGui::SetItemTooltip("This ship's port that docks, to %s's port on the far side", with->name.c_str());
+            static constexpr const char* kLane[] = {"Closed", "Out", "In"};  // PortMode's order
+            for (std::size_t lane = 0; lane < stop.lanes.size(); ++lane) {
+                ImGui::SameLine();
+                ImGui::PushID(static_cast<int>(lane));
+                ImGui::SetNextItemWidth(fh * 3.6f);
+                PortMode& mode = stop.lanes[lane];
+                if (ImGui::BeginCombo("##lane", kLane[static_cast<int>(mode)])) {
+                    for (const PortMode m : {PortMode::Off, PortMode::Out, PortMode::In})
+                        if (ImGui::Selectable(kLane[static_cast<int>(m)], m == mode)) {
+                            mode = m;
+                            changed = true;
+                        }
+                    ImGui::EndCombo();
+                }
+                ImGui::SetItemTooltip("Lane %zu: Out carries items off this ship, In onto it", lane + 1);
+                ImGui::PopID();
+            }
+        }
+        ImGui::Unindent(fh * 1.5f);
         ImGui::PopID();
     }
     if (swap) {
@@ -545,9 +622,7 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
     // What it costs, against what this bridge has.
     const Inventory& inv = current.ship.inventory();
     ImGui::TextColored(theme::kTextDim, "Costs (from %s)", current.name.c_str());
-    std::vector<ItemStack> cost = layout.cost;
-    cost.insert(cost.begin(), {ItemKind::ShipStarterPack, 1});
-    for (const ItemStack& s : cost) {
+    for (const ItemStack& s : layout.cost) {
         const int have = inv.count(s.kind);
         AmountLine(ItemIcon(s.kind), Fraction(have, s.count), have >= s.count ? theme::kText : theme::kBad, true);
     }
@@ -558,7 +633,8 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
         int id = 0;
         if (fleet.launch(current.id, layout, &id) == FleetResult::Ok) {
             PlayUi(audio::Sound::GameShipBuilt);
-            SetMessage("Built " + fleet.find(id)->name + ", a " + layout.name + ": its tab is above the grid",
+            SetMessage("Built " + fleet.find(id)->name + ", a " + layout.name +
+                           ", docked beside you: belt it what it needs through a docking port",
                        theme::kGood);
             f.show_build = false;
         }

@@ -3,10 +3,13 @@
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
 // The player picks a layout when building a new ship (see Fleet::launch),
-// paying one ship starter pack and the layout's cost; a new game's flagship
+// paying the layout's cost; a new game's flagship
 // is the first, smallest one (starter_layout). The hull never changes after:
 // buildings go on it, and the bridge and engines stay where the layout puts
 // them. Bigger layouts unlock with techs (see deliveries.h).
+//
+// Every layout has a docking port of kDockLanes lanes on each side (see
+// building.h), fixed like its bridge and engines.
 //
 // A layout is drawn in its own coordinates, from its top-left corner (0, 0);
 // a ship centers it on the build grid (layout_origin).
@@ -34,9 +37,12 @@ struct ShipLayout {
     std::vector<HullRect> hull;            // the hull is their union
     GridPos bridge;                        // the bridge's top-left cell
     std::vector<GridPos> engines;          // each ion thruster's top-left cell (facing North)
-    std::vector<ItemStack> cost;           // on top of one ship starter pack
+    std::vector<ItemStack> cost;           // what building one takes
     std::optional<std::size_t> tech;       // unlocked once this tech is bought; nullopt: from the start
 };
+
+// A ship's two docking ports: on the left and right edges of its hull.
+enum class DockSide { Left, Right };
 
 // Every layout, smallest first.
 const std::vector<ShipLayout>& all_layouts();
@@ -55,5 +61,10 @@ int layout_hull_count(const ShipLayout& layout);
 GridPos layout_origin(const ShipLayout& layout);
 // Where its cell `p` is on the ship's build grid.
 GridPos layout_to_grid(const ShipLayout& layout, GridPos p);
+// The top cell of its docking port on `side` (layout coordinates): on the
+// hull's outermost column, kDockLanes cells high, level with the middle of
+// the bridge. Every layout's widest part runs past its bridge, so the port
+// is on the hull's edge.
+GridPos layout_port(const ShipLayout& layout, DockSide side);
 // Whether the player can build it yet.
 bool layout_unlocked(const ShipLayout& layout, const Progress& progress);

@@ -48,7 +48,7 @@ void test_recipes_both_ways() {
         assert(!machines_for(r.category).empty() || r.hand_craftable);
     }
     assert(contains(recipes_using(ItemKind::IronPlate), recipe_for(ItemKind::Gear)));
-    assert(recipes_using(ItemKind::ShipStarterPack).empty());
+    assert(recipes_using(ItemKind::DockingPort).empty() && recipes_making(ItemKind::DockingPort).empty());
 }
 
 void test_machines_and_collectors() {
@@ -75,7 +75,6 @@ void test_deliveries_layouts_and_techs() {
     const ItemKind kind = progress.delivery(first).wants.front().kind;
     assert(progress.complete(first) && !contains(deliveries_wanting(progress, kind), first));
 
-    assert(layouts_costing(ItemKind::ShipStarterPack).size() == all_layouts().size());
     for (std::size_t l = 0; l < all_layouts().size(); ++l)
         for (const ItemStack& s : all_layouts()[l].cost)
             assert(contains(layouts_costing(s.kind), l));

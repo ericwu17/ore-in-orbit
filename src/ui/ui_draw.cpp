@@ -27,13 +27,13 @@ const char* TileLabel(ItemKind kind) {
     case ItemKind::TractorArray:      return "TA";
     case ItemKind::CargoHold:         return "C";
     case ItemKind::Provider:          return "Pv";
-    case ItemKind::Requester:         return "Rq";
     case ItemKind::SolarFurnace:      return "SF";
     case ItemKind::Refinery:          return "R";
     case ItemKind::FabricatorMk1:     return "F1";
     case ItemKind::FabricatorMk2:     return "F2";
     case ItemKind::FabricatorMk3:     return "F3";
     case ItemKind::IonThruster:       return "IT";
+    case ItemKind::DockingPort:       return "DP";
     default:                          return "?";
     }
 }
@@ -44,9 +44,9 @@ ImVec4 TileColor(ItemKind kind) {
     case ItemKind::AsteroidCollector:
     case ItemKind::TractorArray:      return theme::kTileCollector;
     case ItemKind::CargoHold:
-    case ItemKind::Provider:
-    case ItemKind::Requester:         return theme::kTileStorage;
-    case ItemKind::IonThruster:       return theme::kTileSystem;
+    case ItemKind::Provider:          return theme::kTileStorage;
+    case ItemKind::IonThruster:
+    case ItemKind::DockingPort:       return theme::kTileSystem;
     default:                          return theme::kTileMachine;
     }
 }

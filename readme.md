@@ -175,9 +175,9 @@ briefings and reports, the latest first, and marks what's new.
 
 Bring a ship home, belt the goods into a provider on it, and the provider
 hands them straight over, 12 a second, and they're used up. A provider
-holds nothing: it only takes what the deliveries still want, and what
-requesters there are ready for, so a surplus of one part waits on the belts
-and can't keep out another.
+holds nothing: it only takes what the deliveries still want, so a surplus
+of one part waits on the belts and can't keep out another. Providers only
+feed deliveries, and only at home: away from home they take nothing.
 
 Each delivery made pays out currency (a placeholder name, set in one place
 in `deliveries.h`): one for every 25 raw resources its goods take. Currency
@@ -198,18 +198,17 @@ is for and the deliveries waiting on it.
 - Tier 1, open from the start: Steelworks (steel), Sorting (filter and
   reverse sorters, routers) and Unloading (unloaders, belt tunnels).
 - Tier 2: Refining (the refinery, plastic, silicon) and Structures
-  (structural frames), after Steelworks; Logistics (express belts, cargo
-  pods), after Steelworks and Sorting.
+  (structural frames), after Steelworks; Logistics (express belts), after
+  Steelworks and Sorting; Hauler hull, after Steelworks.
 - Tier 3: Microelectronics (advanced circuits), after Refining.
-- Tier 4: Fabrication (Fabricator Mk2) and Tractor beams (tractor arrays),
-  each after Structures and Microelectronics; Shipwright (ship starter
-  packs, the Hauler), after Structures, Microelectronics and Logistics;
-  Requesters, after Logistics and Microelectronics.
+- Tier 4: Fabrication (Fabricator Mk2), Tractor beams (tractor arrays) and
+  Frigate hull, each after Structures and Microelectronics.
 - Tier 5: Iridium refining (iridium plates, from the ore only tractor arrays
-  gather), after Tractor beams; Frigate hull, after Shipwright.
-- Tier 6: Processors, after Microelectronics and Iridium refining.
-- Tier 7, the capstones: Starforge (Fabricator Mk3), after Fabrication and
-  Processors; Carrier hull, after Frigate hull and Processors.
+  gather), after Tractor beams.
+- Tier 6: Processors, after Microelectronics and Iridium refining; Carrier
+  hull, after Frigate hull and Iridium refining.
+- Tier 7, the capstone: Starforge (Fabricator Mk3), after Fabrication and
+  Processors.
 
 Every tech costs 342 currency in all. The acts' requisitions pay 341 in
 all; the quotas the rest, and keep paying after, up to 60 a quota, until
@@ -233,40 +232,41 @@ each by the time the map runs dry.
 
 The player commands a fleet. "Build a new ship...", in the right panel's
 Fleet section, opens a window to pick a layout and build a ship in it from
-the bridge of the ship on screen: it takes a ship starter pack (unlocked by
-the "Shipwright" tech) and the layout's cost, in raw and processed
-resources. The layouts, smallest first: Skiff (from the start), Hauler (from
-"Shipwright"), Frigate ("Frigate hull") and Carrier ("Carrier hull"); bigger
-ones have more engines.
+the active bridge of the ship on screen, for the layout's cost in plates
+and parts. The layouts, smallest first: Skiff (from the start: 100 iron
+plates, 40 copper plates, 20 gears, 10 circuits, so the second ship is
+built at home), Hauler ("Hauler hull"), Frigate ("Frigate hull") and
+Carrier ("Carrier hull"); bigger ones have more engines. A new ship is
+named "Ship N" and comes out docked to the ship that built it (on its
+right port if that's free, else its left).
 
 Every ship keeps running while another is on screen; the tabs above the grid
 (or `[` and `]`) switch between them, and double-clicking a tab renames that
 ship. Deliveries are the fleet's: what any ship's providers deliver counts,
-the currency is shared, and a recipe unlocked is unlocked on every ship. "Send cargo..." moves items
-from one bridge's inventory to another's, between ships in the same sector:
-each 50 items use up a cargo pod, and they land 5 seconds later.
+the currency is shared, and a recipe unlocked is unlocked on every ship.
 
-For bulk, providers and requesters (the Requesters tech) link ships with no pods:
-set a requester to an item, and belt that item into a provider: the
-provider passes it straight on to a requester for it in its sector, on any
-ship of the fleet, its own included, which puts it out to its neighbors as
-a machine does. A provider holds nothing: it takes an item only when a
-requester in its sector is ready for it (each holds up to 20 waiting to go
-out) or a delivery there still wants it, and the rest waits on the belts. Each moves 12 items a second, as fast as an
-express belt carries them; more pairs move more. A requester with no item
-set is outlined in amber.
+#### Docking
 
-A ship can also be a supplier (inspect its bridge and tick "Supply ships
-in this sector"; its tab then shows "(S)"): once a second, it sends
-the other ships in its sector what their bridges request and don't have,
-from what its own bridge holds beyond its own requests, in cargo pods of
-its own, as above. Cargo already on its
-way counts toward a request, so it isn't sent twice, and the bridge's
-inspector shows it as incoming. With more than one supplier there, the one
-with the most of an item to spare sends it (the oldest, on a tie). Pods go
-full: a part-filled one goes only once it covers everything asked for, or
-after waiting 10 seconds for more. A supplier short of pods says so, and
-sends only what the pods it has can carry.
+Items only move between ships through docking ports. Every ship has two,
+fixed like its engines and bridge: one on the left edge and one on the
+right, each 4 tiles high, level with the bridge. A ship's right port docks
+to another's left port, in the same sector; docked ships form a row (a
+chain of more than two is fine) that shows as one tab ("Flagship + Ship 2")
+and is drawn together on the grid. Docked ships can't jump: undock first.
+Dock and undock from the Fleet section's Docking part.
+
+Each of the dock's 4 lanes is closed, or an express belt running left to
+right or right to left: inspect a docking port tile to set its lane. A lane
+takes items belted into the port tile on one ship and puts them out of the
+matching tile on the other. Lane settings belong to the dock and are
+forgotten on undocking.
+
+Each bridge keeps its own contents (inspect one to see them), but the
+Docking part shows what the docked bridges hold together, and which one is
+active. The active bridge is the one hand-crafting and building take from,
+on any ship of the row: that's how a new ship gets its first buildings.
+Pick another there, or with "Make this the active bridge" in a bridge's
+inspector.
 
 #### Freight routes
 
@@ -275,7 +275,12 @@ section, or "Add to this ship's route" on a sector's map card): up to 8
 stops in sectors on the map, each with a condition for leaving it: wait so
 many seconds, wait until the ship holds at least so many of an item, or
 until it holds at most so many. What it holds is counted in its bridge and
-cargo holds. Started, it runs round them on its own, like a train: it waits
+cargo holds. A stop can also dock: pick a ship to dock with there, which
+of this ship's ports to use, and how each of the 4 lanes runs (out, in or
+closed). On arriving, the ship docks before it starts waiting out the
+stop, and undocks when it leaves. If it can't dock (the other ship isn't
+there, or its port is taken), it waits, and after 5 seconds its route
+shows amber and says so. Started, it runs round them on its own, like a train: it waits
 out each stop, then heads for the next, jump by jump through the sectors
 between (the fewest jumps), each as soon as its thrusters are charged, on
 the fuel cells in its bridge. Its tab shows
@@ -294,8 +299,9 @@ count.
 The route only moves the ship: what it carries is loaded and unloaded by
 the buildings on board, as for any ship. A miner can be its own hauler
 (collectors belting into its bridge, then unloaders into a provider at
-home), or a hauler can stand by a miner and pull from its providers with
-requesters. More haulers on the same route move more: copy the ship.
+home), or a hauler can dock with a miner on its route and take its ore
+over the lanes, then dock at home to unload. More haulers on the same
+route move more: copy the ship.
 
 ### The star map
 
@@ -306,9 +312,10 @@ on the map, with their resources.
 
 #### Ore geography
 
-Home is the fleet's harbor, not its mine: it holds a starter stock (2,500
-iron ore, 850 copper ore, 650 silica, 1,000 carbon, no iridium), enough for
-the first acts and the first jumps, and no more. Every other sector has one
+Home is the fleet's harbor, not its mine: it holds a starter stock (7,500
+iron ore, 1,750 copper ore, 1,600 silica, 2,500 carbon, no iridium), enough
+for the first acts, a small fleet built at home and the first jumps, and
+no more. Every other sector has one
 field: a rich deposit of one raw resource, holding four times a sector's
 usual reserves (42,000 iron ore, 7,200 copper ore, 6,600 silica, 10,200
 carbon or 6,000 iridium ore), which collectors gather 50% faster there. Now and then
@@ -380,7 +387,7 @@ the recipe book.
 
 - **Escape**: back to the main menu (from the save list or the credits). In
   the game it first puts away the copy / paste tool, then closes what's
-  open, one at a time (Send cargo, Build a new ship, the Shop, the
+  open, one at a time (Build a new ship, the Shop, the
   encyclopedia, the inspector, the keys
   overlay, the star map, the Freight route window, the War log, the
   Blueprints window), and then opens the pause menu, whose Main menu saves
@@ -392,11 +399,11 @@ the recipe book.
   would link to.
 - **Left click a building**: inspect it (in a window that keeps where you
   move it and how you size it); pick a machine's recipe, a collector's target or a sorter's,
-  unloader's or requester's item, and whether a machine or collector runs only while the
-  bridge requests it. Inspecting the bridge sets whether its ship is a
-  supplier, and lists its item requests, to change, remove or add to, with
-  what's on its way in cargo pods. New machines, collectors, sorters,
-  unloaders and requesters start with the settings last picked for their kind (but always run, not
+  unloader's item, a docking port's lane, and whether a machine or collector runs only while the
+  bridge requests it. Inspecting the bridge lists its item requests, to
+  change, remove or add to, and on a docked ship, which bridge is active.
+  New machines, collectors, sorters,
+  unloaders start with the settings last picked for their kind (but always run, not
   only on request).
 - **Right click / drag**: remove buildings and refund them (not the bridge
   or the engines, which are part of the ship's layout).
@@ -462,7 +469,7 @@ next Ctrl+Z goes on to the one before.
 Copy part of the ship (Ctrl+C, or Cmd+C on macOS, then drag a box over it)
 and paste it elsewhere (click; Ctrl/Cmd+V picks the last copy up again).
 A copy holds the buildings in the box with their settings — machine
-recipes, collector targets, sorter, unloader and requester filters and whether machines
+recipes, collector targets, sorter and unloader filters and whether machines
 and collectors run only on request — but never the
 items in them, nor the hull (the ship's layout fixes that). A building
 partly inside the box comes whole; the bridge and the engines never come. R
@@ -495,8 +502,9 @@ or double-click it), renames it (the pencil), copies it, or deletes it
 (after asking). Saves are JSON, so you can read them; one the game can't
 read stays in the list, greyed out, with the reason in its tooltip. That
 goes for saves from an older save format too (`kSaveVersion`): format 13
-came with the war effort, and format 14 took enemies, weapons and combat
-out of the game: saves from before it no longer load. Items and recipes the game no longer knows don't
+came with the war effort, format 14 took enemies, weapons and combat
+out of the game, and format 15 brought docking (and took requesters, cargo
+pods and suppliers out): saves from before it no longer load. Items and recipes the game no longer knows don't
 make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).
@@ -516,7 +524,7 @@ Every building and item is drawn from a PNG in `assets/sprites/`:
   `SideRight` / `SideBoth` (fed from behind and that side, or both) and
   `Merge` (from both sides, not behind), e.g. `TransportBeltCurveLeft.png`.
   The shape comes from every neighbor that can send items in (belts,
-  unloaders, machines, collectors, requesters, routers, fed junctions and
+  unloaders, machines, collectors, routers, fed junctions and
   sorters).
   Items on them follow the shape: round the corner, or in from the side.
   A side's items always start at the back edge and ride the curve in, so
@@ -554,7 +562,7 @@ or delete one and run `make` again).
 - `sfx/<name>.wav` (44.1 kHz) — one per event that wants audio feedback,
   named by group: `ui_*` (clicks, toggles, panels, errors), `build_*`
   (placing, removing, rotating, can't-place, blueprints), `game_*` (crafting,
-  deliveries, cargo pods, new ships, jumps, the star map).
+  deliveries, new ships, jumps, the star map).
 - `music/<name>.wav` (32 kHz) — four calm tracks, each a seamless loop:
   `cold_orbit` (A minor, 96 bpm, cold and steady), `ice_drift`
   (E minor, 84 bpm, chiming bells, the quietest), `deep_core` (D Dorian,
@@ -611,7 +619,7 @@ One directory per layer under `src/`; includes name their layer
     and running only on them (`product_of`), each kind's footprint
     (`footprint_of`, e.g. 2x2 collectors), the collectors' rates and buffers
     (`CollectorSpec`), belts (`Conveyor`, `Tunnel`), unloaders and the
-    storage they take from, providers and requesters, machines and which recipes they run, the
+    storage they take from, providers, docking ports, machines and which recipes they run, the
     `make_building` factory and `Inventory` (the bridge's, and building
     buffers).
   - `recipes.h/.cpp` — every `Recipe` (inputs, outputs, time, the
@@ -651,10 +659,11 @@ One directory per layer under `src/`; includes name their layer
     recipes.
   - `fleet.h/.cpp` — `Fleet`: the player's ships (`FleetShip`: an id, a
     name, a `Ship` and the sector it's in), the `Progress` they share,
-    building a new ship in a layout, cargo pods in flight between ships
-    (`Transfer`), supplier ships topping up requests (`dispatch`, the
-    code's `provides`), what providers take (`limit_providers`), and
-    their passing it straight on to requesters and deliveries (`link`).
+    building a new ship in a layout (`launch`), docks between ships and
+    their lanes (`dock`, `cross_docks`), docked groups and their active
+    bridge (`group`, `settle_groups`), what providers take
+    (`limit_providers`), and their passing it straight on to deliveries
+    (`link`).
   - `world.h/.cpp` — `World`: owns all state (the star map and the
     fleet), `advance_tick()` steps it; jumping between sectors and what the
     map shows.
@@ -696,7 +705,7 @@ One directory per layer under `src/`; includes name their layer
     and the inspector window.
   - `ui_war.cpp` — the War log window.
   - `ui_fleet.cpp` — the fleet's tabs and its section of the right panel,
-    the Send cargo and Build a new ship windows, and the star map.
+    the Docking part, the Build a new ship window, and the star map.
   - `ui_blueprints.cpp` — the Blueprints window.
   - `ui_menus.cpp` — the main menu, save list and credits.
   - `ui_debug.cpp` — the debug menu (Accent Grave) and the ImPlot demo window (F2).

@@ -199,7 +199,7 @@ UndoOutcome BuildHistory::undo(Ship& ship) {
         }
     }
     // ...and be paid for, with what taking that away refunds.
-    Inventory left = ship.inventory();
+    Inventory left = ship.stock();
     Inventory short_of;
     for (const BuildChange& c : action.changes)
         if (structural(c) && c.after)
