@@ -380,8 +380,9 @@ enum class PortMode : std::uint8_t {
     In,   // an express belt into its ship: fed only from across the dock
 };
 
-// A docking port is kDockLanes cells high, on the left and right edges of
-// every layout's hull (see ship_layout.h); each cell is one lane, a DockPort.
+// A docking port is kDockLanes cells high, jutting out from the left and
+// right sides of every layout's hull (see ship_layout.h); each cell is one
+// lane, a DockPort.
 constexpr int kDockLanes = 4;
 
 // One lane of a docking port. It comes with the ship's layout and can't be

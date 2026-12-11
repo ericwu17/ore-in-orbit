@@ -24,9 +24,9 @@ const GridPos kCenter{kBridgePos.x + kBridgeSize / 2, kBridgePos.y + kBridgeSize
 const int kBridgeEnd = kBridgePos.x + kBridgeSize - 1;
 // On the hull, next to the bridge.
 const GridPos kOnHull{kBridgeEnd + 1, kCenter.y};
-// The hull's last column on a row just below the bridge (and its docking
-// port), and the cell just past it.
-const GridPos kHullEdge = on_grid({layout_bounds(starter_layout()).w - 1, kCenter.y + 3 - on_grid({0, 0}).y});
+// The last column of the hull's widest part, on a row just below the bridge
+// (and the docking port jutting out past it), and the cell just past it.
+const GridPos kHullEdge = on_grid({layout_bounds(starter_layout()).w - 2, kCenter.y + 3 - on_grid({0, 0}).y});
 const GridPos kOffHull{kHullEdge.x + 1, kHullEdge.y};
 
 // A new game's ship, with a few of every building to try placing.

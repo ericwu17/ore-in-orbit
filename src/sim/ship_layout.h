@@ -9,7 +9,9 @@
 // them. Bigger layouts unlock with techs (see deliveries.h).
 //
 // Every layout has a docking port of kDockLanes lanes on each side (see
-// building.h), fixed like its bridge and engines.
+// building.h), fixed like its bridge and engines. Each port stands on a
+// column of hull jutting one cell out from the side, so docked ships touch
+// only port to port.
 //
 // A layout is drawn in its own coordinates, from its top-left corner (0, 0);
 // a ship centers it on the build grid (layout_origin).
@@ -63,8 +65,8 @@ GridPos layout_origin(const ShipLayout& layout);
 GridPos layout_to_grid(const ShipLayout& layout, GridPos p);
 // The top cell of its docking port on `side` (layout coordinates): on the
 // hull's outermost column, kDockLanes cells high, level with the middle of
-// the bridge. Every layout's widest part runs past its bridge, so the port
-// is on the hull's edge.
+// the bridge. That column has hull only under the port, which juts one cell
+// out from the side of the layout's widest part.
 GridPos layout_port(const ShipLayout& layout, DockSide side);
 // Whether the player can build it yet.
 bool layout_unlocked(const ShipLayout& layout, const Progress& progress);

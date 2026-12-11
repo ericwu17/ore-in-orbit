@@ -248,8 +248,9 @@ the currency is shared, and a recipe unlocked is unlocked on every ship.
 #### Docking
 
 Items only move between ships through docking ports. Every ship has two,
-fixed like its engines and bridge: one on the left edge and one on the
-right, each 4 tiles high, level with the bridge. A ship's right port docks
+fixed like its engines and bridge: one on the left side and one on the
+right, each 4 tiles high, level with the bridge, jutting one tile out from
+the hull so docked ships touch only port to port. A ship's right port docks
 to another's left port, in the same sector; docked ships form a row (a
 chain of more than two is fine) that shows as one tab ("Flagship + Ship 2")
 and is drawn together on the grid. Docked ships can't jump: undock first.
