@@ -55,8 +55,7 @@ constexpr ImVec4 kTeal       = Rgb(72, 168, 178);
 constexpr ImVec4 kPlum       = Rgb(160, 108, 150);
 
 // Ship build grid (the game screen).
-constexpr ImVec4 kGridLine           = Rgb(44, 49, 56);    // empty cells
-constexpr ImVec4 kGridMajor          = Rgb(58, 65, 75);    // every kGridMajorEvery cells
+constexpr ImVec4 kGridLine           = Rgb(44, 49, 56);    // faint rings and lines
 constexpr ImVec4 kTileHull           = Rgb(90, 97, 107);   // steel deck plating
 constexpr ImVec4 kTileBridge         = kAccentActive;
 constexpr ImVec4 kTileCollector      = Rgb(150, 92, 58);   // oxidized copper
@@ -67,7 +66,6 @@ constexpr ImVec4 kTileStorage        = Rgb(112, 98, 72);   // cargo holds
 constexpr ImVec4 kTileMachine        = Rgb(70, 92, 116);   // blue-grey
 constexpr ImVec4 kTileSystem         = Rgb(150, 62, 48);   // oxide red
 constexpr ImVec4 kTileGlyph          = Rgb(236, 238, 241); // letters and arrows on tiles
-constexpr int kGridMajorEvery = 8;
 
 // Items on belts, by material family.
 constexpr ImVec4 kItemIron      = Rgb(150, 160, 174);

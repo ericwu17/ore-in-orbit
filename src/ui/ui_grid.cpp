@@ -419,31 +419,7 @@ void DrawShipGrid(Ship& ship, int ship_id, ImVec2 avail) {
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(canvas_min, canvas_max, true);
-    const ImU32 grid_line = theme::U32(theme::kGridLine);
-    const ImU32 grid_major = theme::U32(theme::kGridMajor);
     const ImU32 hull = theme::U32(theme::kTileHull);
-    // The grid's space a shade lighter than the void around it, then the
-    // grid as whole lines (one per row / column, not an outline per cell:
-    // the grid is large), a brighter one every kGridMajorEvery cells like a
-    // drawing sheet, then the hull filled over it. Zoomed far out, only the
-    // grid's border.
-    draw->AddRectFilled(origin, ImVec2(origin.x + side, origin.y + side), theme::U32(theme::kInset));
-    if (cell >= 4.0f) {
-        const ImVec2 top_left = CellMin(origin, cell, lo);
-        const ImVec2 bottom_right = CellMin(origin, cell, {hi.x + 1, hi.y + 1});
-        for (int x = lo.x; x <= hi.x + 1; ++x) {
-            const float t = origin.x + static_cast<float>(x) * cell;
-            draw->AddLine(ImVec2(t, top_left.y), ImVec2(t, bottom_right.y),
-                          x % theme::kGridMajorEvery == 0 ? grid_major : grid_line);
-        }
-        for (int y = lo.y; y <= hi.y + 1; ++y) {
-            const float t = origin.y + static_cast<float>(y) * cell;
-            draw->AddLine(ImVec2(top_left.x, t), ImVec2(bottom_right.x, t),
-                          y % theme::kGridMajorEvery == 0 ? grid_major : grid_line);
-        }
-    } else {
-        draw->AddRect(origin, ImVec2(origin.x + side, origin.y + side), grid_line);
-    }
     for (int y = lo.y; y <= hi.y; ++y) {
         for (int x = lo.x; x <= hi.x; ++x) {
             const GridPos p{x, y};
