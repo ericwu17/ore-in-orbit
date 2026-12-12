@@ -1020,7 +1020,6 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         ImGui::TextUnformatted(names.c_str());
         if (const FleetShip* s = fleet.find(*hovered_ship); s && s->transit)
             ImGui::TextColored(theme::kTextDim, "%s", WhereLabel(world, *s).c_str());
-        ImGui::TextColored(theme::kTextDim, *hovered_ship == shown_group ? "Shown now" : "Click to switch to it");
         ImGui::EndTooltip();
     }
     if (hovered) {
