@@ -254,7 +254,9 @@ the hull so docked ships touch only port to port. A ship's right port docks
 to another's left port, in the same sector; docked ships form a row (a
 chain of more than two is fine) that shows as one tab ("Flagship + Ship 2")
 and is drawn together on the grid. Docked ships can't jump: undock first.
-Dock and undock from the Fleet section's Docking part.
+Dock and undock from the Docking part of a bridge's inspector (click the
+bridge): it lists an undock button for each dock of the row, and a dock
+button for each other ship in the sector that fits on either end.
 
 Each of the dock's 4 lanes is closed, or an express belt running left to
 right or right to left: inspect a docking port tile to set its lane. A lane
@@ -262,11 +264,14 @@ takes items belted into the port tile on one ship and puts them out of the
 matching tile on the other. Lane settings belong to the dock and are
 forgotten on undocking.
 
-Each bridge keeps its own contents (inspect one to see them). The Docking
-part shows which one is active. The active bridge is the one hand-crafting and building take from,
-on any ship of the row: that's how a new ship gets its first buildings.
-Pick another there, or with "Make this the active bridge" in a bridge's
-inspector.
+Each bridge keeps its own contents (inspect one to see them). The active
+bridge is the one hand-crafting and building take from, on any ship of the
+row: that's how a new ship gets its first buildings. Clicking a bridge makes
+it the active one; on the grid it's outlined in yellow.
+
+Zoomed out, each ship's name shows over its bridge (the active one's in
+yellow). A docking port's tile points the way its lane carries items, and
+up while the lane is closed.
 
 #### Freight routes
 

@@ -1,6 +1,6 @@
 // ui_fleet.cpp — the fleet: the ship tabs over the grid, the Fleet section
-// of the craft panel (with docking), the Route and Build a new ship windows,
-// and the star map (see ui_internal.h).
+// of the craft panel, docking (in a bridge's inspector), the Route and Build
+// a new ship windows, and the star map (see ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -198,37 +198,26 @@ void CycleShip(const Fleet& fleet, int step) {
         }
 }
 
-namespace {
-
-// The docking part of the Fleet section: the ships docked with `current`,
-// left to right, each a button to make its bridge the active one;
-// undocking each pair; and docking another ship in the sector on either end.
-void DrawDocking(World& world, const FleetShip& current) {
-    Fleet& fleet = world.get_fleet();
-    const std::vector<int> group = fleet.group(current.id);
+void DrawDocking(Fleet& fleet, const FleetShip& ship) {
+    const std::vector<int> group = fleet.group(ship.id);
     ImGui::SeparatorText("Docking");
     if (group.size() > 1) {
-        ImGui::TextColored(theme::kTextDim, "Docked, left to right. Click a ship to make its bridge the active one:");
-        for (std::size_t i = 0; i < group.size(); ++i) {
-            const FleetShip& m = *fleet.find(group[i]);
-            ImGui::PushID(m.id);
-            if (i > 0)
-                ImGui::SameLine();
-            if (theme::SegmentedButton(m.name.c_str(), m.active) && !m.active) {
-                fleet.set_active(m.id);
-                SwitchToShip(m.id, true);
-            }
-            ImGui::SetItemTooltip("%s", m.active ? "The active bridge: building, on any of these ships, and "
-                                                   "hand-crafting take from it"
-                                                 : "Make this the active bridge");
-            ImGui::PopID();
-        }
+        std::string names;
+        for (const int id : group)
+            names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
+        ImGui::TextColored(theme::kTextDim, "Docked, left to right: %s", names.c_str());
+        if (fleet.active_of(ship.id) == ship.id)
+            ImGui::TextColored(theme::kWarnText, "The active bridge: building on any docked ship, and hand-crafting, "
+                                                 "take from it");
+        else
+            ImGui::TextColored(theme::kTextDim, "%s's bridge is the active one: click this bridge to make it so",
+                               fleet.find(fleet.active_of(ship.id))->name.c_str());
         for (const Dock& d : fleet.get_docks()) {
             if (std::find(group.begin(), group.end(), d.left) == group.end())
                 continue;
             const std::string label = "Undock " + fleet.find(d.left)->name + " | " + fleet.find(d.right)->name;
             ImGui::PushID(d.left);
-            if (ImGui::Button(label.c_str(), ImVec2(-1.0f, 0.0f))) {
+            if (ImGui::Button(label.c_str(), ImVec2(-FLT_MIN, 0.0f))) {
                 fleet.undock(d.left, d.right);
                 PlayUi(audio::Sound::GameCargoLaunch);
             }
@@ -245,7 +234,7 @@ void DrawDocking(World& world, const FleetShip& current) {
     bool any = false;
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
         if (std::find(group.begin(), group.end(), s->id) != group.end() || s->in_transit() ||
-            s->sector != current.sector || current.in_transit())
+            s->sector != ship.sector || ship.in_transit())
             continue;
         const std::vector<int> theirs = fleet.group(s->id);
         // Their whole group docks on: by its end ship.
@@ -254,17 +243,17 @@ void DrawDocking(World& world, const FleetShip& current) {
         ImGui::PushID(s->id);
         if (fleet.can_dock(s->id, left_end) == FleetResult::Ok) {
             any = true;
-            if (ImGui::Button(("Dock " + s->name + " on the left").c_str(), ImVec2(-1.0f, 0.0f))) {
+            if (ImGui::Button(("Dock " + s->name + " on the left").c_str(), ImVec2(-FLT_MIN, 0.0f))) {
                 fleet.dock(s->id, left_end);
-                fleet.set_active(current.id);
+                fleet.set_active(ship.id);
                 PlayUi(audio::Sound::GameCargoLand);
             }
         }
         if (fleet.can_dock(right_end, s->id) == FleetResult::Ok) {
             any = true;
-            if (ImGui::Button(("Dock " + s->name + " on the right").c_str(), ImVec2(-1.0f, 0.0f))) {
+            if (ImGui::Button(("Dock " + s->name + " on the right").c_str(), ImVec2(-FLT_MIN, 0.0f))) {
                 fleet.dock(right_end, s->id);
-                fleet.set_active(current.id);
+                fleet.set_active(ship.id);
                 PlayUi(audio::Sound::GameCargoLand);
             }
         }
@@ -275,8 +264,6 @@ void DrawDocking(World& world, const FleetShip& current) {
     if (group.size() > 1 || any)
         ImGui::TextColored(theme::kTextDim, "Open a dock's lanes by clicking a docking port on the grid.");
 }
-
-}  // namespace
 
 void DrawFleetSection(World& world, const FleetShip& current) {
     if (!theme::CollapsingSection("Fleet"))
@@ -292,7 +279,6 @@ void DrawFleetSection(World& world, const FleetShip& current) {
                           "with a ship there, waits until its condition is met, then undocks and jumps on");
     if (!current.route.stops.empty())
         ImGui::TextColored(RouteStatusColor(world, current), "%s", RouteStatus(world, current).c_str());
-    DrawDocking(world, current);
 }
 
 void DrawRouteWindow(World& world, FleetShip& current) {

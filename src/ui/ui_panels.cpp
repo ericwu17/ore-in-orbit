@@ -518,44 +518,26 @@ bool HasSettings(const Building& b) {
     return settings && settings->has_filter;
 }
 
-// Docked, the bridge's place in its group, in its inspector: whether it's
-// the active one (which building on any of them takes from), and making it
-// so.
-void DrawActiveBridge(Fleet& fleet, const FleetShip& ship) {
-    if (!fleet.docked(ship.id))
-        return;
-    ImGui::SeparatorText("Docked");
-    if (fleet.active_of(ship.id) == ship.id) {
-        ImGui::TextColored(theme::kGood, "The active bridge: building on any docked ship takes from it");
-    } else {
-        ImGui::TextColored(theme::kTextDim, "%s's bridge is the active one", fleet.find(fleet.active_of(ship.id))->name.c_str());
-        if (ImGui::Button("Make this the active bridge")) {
-            fleet.set_active(ship.id);
-            SwitchToShip(ship.id, true);
-            PlayUi(audio::Sound::UiConfirm);
-        }
-        ImGui::SetItemTooltip("Building on any of the docked ships, and hand-crafting, then take from this bridge");
-    }
-}
-
-// Which way each lane of a dock carries items, as the ship on `side` of it
-// sees them; a combo per lane.
+// Which way each lane of the dock on ship `ship`'s `side` carries items, on
+// screen ("<" or ">"); a combo per lane.
 void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side) {
     const Dock* dock = fleet.dock_on(ship.id, side);
     ImGui::SeparatorText("Docking lanes");
     if (!dock) {
-        ImGui::TextColored(theme::kTextDim, "Not docked on this side. Dock another ship here from the Fleet section.");
+        ImGui::TextColored(theme::kTextDim, "Not docked on this side. Click a bridge to dock another ship here.");
         return;
     }
     const FleetShip& other = *fleet.find(side == DockSide::Right ? dock->right : dock->left);
-    ImGui::TextColored(theme::kTextDim, "Docked with %s. Each lane is an express belt, either way:", other.name.c_str());
+    ImGui::TextColored(theme::kTextDim, "Docked with %s, on the %s. Each lane is an express belt, either way:",
+                       other.name.c_str(), side == DockSide::Right ? "right" : "left");
     const Lane out = side == DockSide::Right ? Lane::ToRight : Lane::ToLeft;
     const Lane in = side == DockSide::Right ? Lane::ToLeft : Lane::ToRight;
-    const auto name = [&](Lane l) -> std::string {
-        if (l == out)
-            return "Out, to " + other.name;
-        if (l == in)
-            return "In, from " + other.name;
+    // The way items go, as on the grid: left ship on the left.
+    const auto name = [](Lane l) -> std::string {
+        if (l == Lane::ToRight)
+            return ">";
+        if (l == Lane::ToLeft)
+            return "<";
         return "Closed";
     };
     for (int lane = 0; lane < kDockLanes; ++lane) {
@@ -578,7 +560,7 @@ void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side) {
 }
 
 // The inspector window's settings column (HasSettings): for the bridge,
-// whether it's the active one of its docked group, and its item requests;
+// docking (see DrawDocking), and its item requests;
 // for a docking port, its dock's lanes; for a machine, the
 // recipe picker; for a collector, what it gathers (for both, whether they run
 // only on request); for a sorter or an unloader, the filter
@@ -586,7 +568,7 @@ void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side) {
 void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
     Ship& ship = shown.ship;
     if (dynamic_cast<const Bridge*>(&b)) {
-        DrawActiveBridge(fleet, shown);
+        DrawDocking(fleet, shown);
         DrawRequests(ship.get_bridge(), shown.id);
         return;
     }

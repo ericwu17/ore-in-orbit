@@ -588,10 +588,12 @@ void BuildingDetails(const Building& b, bool in_tooltip);
 void DrawFleetStrip(World& world);
 // The ship before or after the one shown (`step` -1 or 1), going round.
 void CycleShip(const Fleet& fleet, int step);
-// The fleet, in the right panel: building a new ship, the freight route,
-// and docking: the ships docked with the one shown, whose bridge is active,
-// their bridges' contents together, undocking and docking another.
+// The fleet, in the right panel: building a new ship and the freight route.
 void DrawFleetSection(World& world, const FleetShip& current);
+// Docking, in ship `ship`'s bridge inspector: the ships docked with it and
+// whether its bridge is the active one, undocking each pair, and docking
+// another ship in its sector on either end.
+void DrawDocking(Fleet& fleet, const FleetShip& ship);
 // The Route window: the stops of the ship shown's freight route, to edit,
 // start and stop.
 void DrawRouteWindow(World& world, FleetShip& current);

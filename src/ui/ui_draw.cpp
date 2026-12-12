@@ -141,7 +141,9 @@ void DrawBuilding(ImDrawList* draw, ImVec2 min, float cell, GridSize size,
         if (const sprites::Sprite* shaped = sprites::Belt(*kind, belt_shape))
             sprite = shaped;
     if (sprite) {
-        DrawSprite(draw, *sprite, min, max, kind && is_rotatable(*kind) ? facing : Direction::North, alpha);
+        // Docking ports can't be turned, but face the way their lane goes.
+        const bool turned = kind && (is_rotatable(*kind) || *kind == ItemKind::DockingPort);
+        DrawSprite(draw, *sprite, min, max, turned ? facing : Direction::North, alpha);
         return;
     }
     if (!kind) {
