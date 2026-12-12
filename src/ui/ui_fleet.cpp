@@ -621,21 +621,33 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
         AmountLine(ItemIcon(s.kind), Fraction(have, s.count), have >= s.count ? theme::kText : theme::kBad, true);
     }
 
+    // Placed on the grid, docked to a free port of this ship's group the
+    // player picks; where none fits it, launched undocked at once.
     const FleetResult result = fleet.can_launch(current.id, layout);
+    const bool fits = !fleet.launch_spots(current.id, layout).empty();
     ImGui::BeginDisabled(result != FleetResult::Ok);
-    if (theme::PrimaryButton("Build", ImVec2(-1.0f, 0.0f))) {
-        int id = 0;
-        if (fleet.launch(current.id, layout, &id) == FleetResult::Ok) {
-            PlayUi(audio::Sound::GameShipBuilt);
-            SetMessage("Built " + fleet.find(id)->name + ", a " + layout.name +
-                           ", docked beside you: belt it what it needs through a docking port",
-                       theme::kGood);
-            f.show_build = false;
+    if (theme::PrimaryButton(fits ? "Place it..." : "Build (undocked)", ImVec2(-1.0f, 0.0f))) {
+        if (fits) {
+            StartPlacingShip(current.id, f.build_layout);
+        } else {
+            int id = 0;
+            if (fleet.launch(current.id, layout, &id) == FleetResult::Ok) {
+                PlayUi(audio::Sound::GameShipBuilt);
+                SetMessage("Built " + fleet.find(id)->name + ", a " + layout.name +
+                               ": no free docking port fits it, so it's undocked",
+                           theme::kGood);
+                f.show_build = false;
+            }
         }
     }
     ImGui::EndDisabled();
     if (result != FleetResult::Ok)
         ImGui::TextColored(theme::kTextDim, "%s", describe(result));
+    else if (fits)
+        ImGui::TextColored(theme::kTextDim, "Then pick the docking port it goes on, on the grid (%s turns it)",
+                           KeyName(Action::Rotate));
+    else
+        ImGui::TextColored(theme::kWarnText, "No free docking port of this ship's group fits it");
     ImGui::End();
 }
 

@@ -142,6 +142,19 @@ void SwitchToShip(int id, bool same_view) {
     f.renaming.reset();
 }
 
+void StartPlacingShip(int from, std::size_t layout) {
+    FleetUiState& f = g_fleet;
+    f.placing = layout;
+    f.placing_from = from;
+    f.placing_turn = 0;
+    f.show_build = false;
+    g_build.selected.reset();
+    LeaveBlueprintTool();
+    g_dock = {};
+    ShowStarMap(false);
+    PlayUi(audio::Sound::UiConfirm);
+}
+
 FleetShip& CurrentShip(Fleet& fleet) {
     if (!fleet.find(g_fleet.current))
         g_fleet.current = fleet.flagship().id;

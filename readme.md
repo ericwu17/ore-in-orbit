@@ -237,9 +237,12 @@ and parts. The layouts, smallest first: Skiff (from the start: 100 iron
 plates, 40 copper plates, 20 gears, 10 circuits, so the second ship is
 built at home), Hauler ("Hauler hull"), Frigate ("Frigate hull") and
 Carrier ("Carrier hull"); bigger ones have more engines. A new ship is
-named "Ship N" and comes out docked to the ship that built it, upright
-beside it: by the first of its right, left, bottom and top ports where the
-new ship fits (else beside another ship of its group, else undocked).
+named "Ship N". "Place it..." puts it on the grid to place, like a
+building: it snaps to the free docking port of the ship's group nearest
+the mouse (every port it fits on is outlined), docked port to port, and
+R / Shift+R turns it through the ways it fits there, upright first. A click
+launches it there; right click or Esc puts it away. Where no free port
+fits it, it's launched undocked.
 
 Every ship keeps running while another is on screen; the tabs above the grid
 (or `[` and `]`) switch between them, and double-clicking a tab renames that

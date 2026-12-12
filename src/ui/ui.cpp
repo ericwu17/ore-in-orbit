@@ -359,7 +359,12 @@ void DrawHintBar(ImVec2 min, float width) {
     const float keys_w = ImGui::CalcTextSize(keys_label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
     ImGui::PushClipRect(min, ImVec2(min.x + width - keys_w - ImGui::GetStyle().ItemSpacing.x, min.y + fh), true);
     ImGui::SetCursorPosY((fh - ImGui::GetTextLineHeight()) * 0.5f);
-    if (g_map.shown) {
+    if (g_fleet.placing && !g_map.shown) {
+        Hint("LMB", "launch it on the docking port nearest the mouse");
+        Hint(TurnKeys().c_str(), "turn it");
+        Hint("RMB", "cancel");
+        Hint(KeyName(Action::Pause), "cancel");
+    } else if (g_map.shown) {
         Hint("LMB", "sector details");
         Hint("Drag", "pan");
         Hint(PanKeys().c_str(), "pan");
@@ -507,7 +512,9 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         } else if (paused) {
             paused = false;
             PlayUi(audio::Sound::UiPanelClose);
-        } else if (g_dock.ship)
+        } else if (g_fleet.placing)
+            g_fleet.placing.reset();
+        else if (g_dock.ship)
             g_dock = {};
         else if (bp.tool != Tool::Build)
             LeaveBlueprintTool();
@@ -585,7 +592,9 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             // Shift turns it back the other way: three quarter turns, for a
             // blueprint.
             const bool back = ImGui::GetIO().KeyShift;
-            if (bp.tool != Tool::Paste || !bp.held) {
+            if (g_fleet.placing) {
+                g_fleet.placing_turn += back ? -1 : 1;
+            } else if (bp.tool != Tool::Paste || !bp.held) {
                 g_build.facing = back ? rotated_ccw(g_build.facing) : rotated_cw(g_build.facing);
             } else {
                 for (int turns = back ? 3 : 1; turns > 0; --turns)

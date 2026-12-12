@@ -144,10 +144,93 @@ Placement Placement::then(const Placement& next) const {
     return {wrap_turns(turns + next.turns), plus(turn_step(offset, next.turns), next.offset)};
 }
 
-FleetResult Fleet::launch(int from, const ShipLayout& layout, int* launched) {
+namespace {
+
+// The box holding `ship`'s hull, on its grid: its layout's, without looking
+// at every cell where it has one.
+std::pair<GridPos, GridSize> hull_box(const Ship& ship) {
+    if (const ShipLayout* layout = ship.get_layout())
+        return {layout_origin(*layout), layout_bounds(*layout)};
+    return ship.hull_bounds();
+}
+
+// The box `hull_box` covers in a frame, the ship placed at `at`: its
+// lowest and highest cells.
+std::pair<GridPos, GridPos> framed_box(const Ship& ship, const Placement& at) {
+    const auto [min, size] = hull_box(ship);
+    const GridPos c1 = at.cell(min);
+    const GridPos c2 = at.cell({min.x + size.w - 1, min.y + size.h - 1});
+    return {{std::min(c1.x, c2.x), std::min(c1.y, c2.y)}, {std::max(c1.x, c2.x), std::max(c1.y, c2.y)}};
+}
+
+}  // namespace
+
+std::optional<Placement> Fleet::spot_placement(const std::vector<GroupMember>& view, const Ship& ship,
+                                               const LaunchSpot& spot) const {
+    const FleetShip* to = find(spot.to);
+    if (!to)
+        return std::nullopt;
+    for (const GroupMember& m : view)
+        if (m.id == spot.to)
+            return mate(m.at, to->ship, spot.to_side, ship, spot.side);
+    return std::nullopt;
+}
+
+bool Fleet::overlaps(const std::vector<GroupMember>& view, const Ship& ship, const Placement& at) const {
+    const auto [lo, hi] = framed_box(ship, at);
+    for (const GroupMember& m : view) {
+        const Ship& other = find(m.id)->ship;
+        const auto [olo, ohi] = framed_box(other, m.at);
+        const GridPos a{std::max(lo.x, olo.x), std::max(lo.y, olo.y)};
+        const GridPos b{std::min(hi.x, ohi.x), std::min(hi.y, ohi.y)};
+        for (int vy = a.y; vy <= b.y; ++vy)
+            for (int vx = a.x; vx <= b.x; ++vx)
+                if (ship.has_hull(at.local({vx, vy})) && other.has_hull(m.at.local({vx, vy})))
+                    return true;
+    }
+    return false;
+}
+
+FleetResult Fleet::can_place(const std::vector<GroupMember>& view, const Ship& ship, const LaunchSpot& spot) const {
+    const std::optional<Placement> at = spot_placement(view, ship, spot);
+    if (!at)
+        return FleetResult::NoSuchShip;
+    if (dock_on(spot.to, spot.to_side))
+        return FleetResult::PortTaken;
+    if (overlaps(view, ship, *at))
+        return FleetResult::Collides;
+    return FleetResult::Ok;
+}
+
+std::vector<LaunchSpot> Fleet::launch_spots(int from, const ShipLayout& layout) const {
+    std::vector<LaunchSpot> spots;
+    if (!find(from))
+        return spots;
+    const Ship ship = Ship::from_layout(layout);
+    const std::vector<GroupMember> view = group_view(from);
+    for (const GroupMember& m : view)
+        for (const DockSide to_side : kDockSides)
+            for (const DockSide side : kDockSides) {
+                const LaunchSpot spot{m.id, to_side, side};
+                if (can_place(view, ship, spot) == FleetResult::Ok)
+                    spots.push_back(spot);
+            }
+    return spots;
+}
+
+std::optional<Placement> Fleet::launch_preview(int from, const ShipLayout& layout, const LaunchSpot& spot) const {
+    return spot_placement(group_view(from), Ship::from_layout(layout), spot);
+}
+
+FleetResult Fleet::launch(int from, const ShipLayout& layout, int* launched, std::optional<LaunchSpot> at) {
     const FleetResult result = can_launch(from, layout);
     if (result != FleetResult::Ok)
         return result;
+    if (at) {
+        if (const FleetResult placed = can_place(group_view(from), Ship::from_layout(layout), *at);
+            placed != FleetResult::Ok)
+            return placed;
+    }
     FleetShip& source = *find(from);
     const bool taken = source.ship.stock().take(layout.cost);
     assert(taken);
@@ -165,6 +248,8 @@ FleetResult Fleet::launch(int from, const ShipLayout& layout, int* launched) {
                                                         {DockSide::Bottom, DockSide::Top},
                                                         {DockSide::Top, DockSide::Bottom}};
     bool done = false;
+    if (at)
+        done = dock(at->to, at->to_side, id, at->side) == FleetResult::Ok;
     for (const int ship : beside)
         for (const auto& [side, theirs] : kTries)
             if (!done && dock(ship, side, id, theirs) == FleetResult::Ok)

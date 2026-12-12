@@ -284,6 +284,13 @@ struct FleetUiState {
     // into all_layouts()).
     bool show_build = false;
     std::size_t build_layout = 0;
+    // Placing the new ship on the grid (the window's "Place it"), like a
+    // building: the layout (an index into all_layouts()), the ship building
+    // it, and how many times the turn key has turned it at the port the
+    // mouse is nearest (0: upright, as its group is seen).
+    std::optional<std::size_t> placing;
+    int placing_from = 0;
+    int placing_turn = 0;
     // The Shop window, where points buy techs.
     bool show_shop = false;
     // The ship tabs' scrolling, as of the last frame: whether they're too
@@ -372,6 +379,11 @@ void ToggleSelected(ItemKind kind);
 // Shows ship `id` (its own camera, nothing inspected), with a sound. One in
 // the same docked group as the ship shown (`same_view`) keeps the view.
 void SwitchToShip(int id, bool same_view = false);
+// Starts placing a new ship in layout `layout` (an index into
+// all_layouts()), built by ship `from`, on the grid (see FleetUiState):
+// closes the Build a new ship window and the star map, and puts away what
+// was in hand.
+void StartPlacingShip(int from, std::size_t layout);
 // The ship the game screen shows: the one picked, or the flagship; of a
 // docked group, the one whose bridge is active.
 FleetShip& CurrentShip(Fleet& fleet);
