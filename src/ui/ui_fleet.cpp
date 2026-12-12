@@ -1024,12 +1024,19 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         ImGui::EndTooltip();
     }
     if (hovered) {
-        // The sector's name, and the delivery it asks for now, if any.
+        // The sector's name, and how much of each raw resource is left to
+        // gather there (none of those run out).
+        const Sector& s = map.at(*hovered);
         ImGui::BeginTooltip();
-        ImGui::TextUnformatted(map.at(*hovered).name.c_str());
-        if (const std::optional<ItemKind> field = map.at(*hovered).field)
-            ImGui::TextColored(theme::kAccent, "%s field", item_name(*field));
-        DrawSectorRequest(progress, *hovered);
+        ImGui::TextUnformatted(s.name.c_str());
+        bool any = false;
+        for (int i = 0; i < kRawResourceCount; ++i)
+            if (const int left = s.reserves[static_cast<std::size_t>(i)]; left > 0) {
+                AmountLine(ItemIcon(kRawResources[i]), Thousands(left), theme::kText, true);
+                any = true;
+            }
+        if (!any)
+            ImGui::TextColored(theme::kTextDim, "Nothing left to gather");
         ImGui::EndTooltip();
     }
     draw->PopClipRect();

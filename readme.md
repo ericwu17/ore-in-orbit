@@ -124,7 +124,7 @@ turns to the factory-ship for everything the Navy needs out there. No
 fighting ever reaches the map. Every delivery is taken at Home, and every
 one is shipped on to the front; Home is
 marked on the star map with a green diamond while it has a delivery open (a
-hollow one while every one there waits on a tech). Hover it on the map to
+hollow one while every one there waits on a tech). Click it on the map to
 see what it asks for, how much is in, and what it pays. Mining elsewhere
 means hauling the goods home.
 
@@ -355,8 +355,9 @@ it has a minor ore beside it, at the usual reserves (10,500, 1,800, 1,650,
 stalls there. Iron and copper never share a sector, so a circuit takes ore
 from two places. The six sectors nearest home (its neighbors, then theirs) have a field each of iron, copper, silica
 and carbon between them (and a second iron and carbon); iridium fields lie
-further out, two at least on every map. The map card
-and the sector's tooltip name its field.
+further out, two at least on every map. The map card names its field.
+Hovering a sector on the map shows its name and how much is left of each
+raw resource there (leaving out those it has none of).
 
 So a factory has to bring ore together from several places, and the way to
 do that, and to grow it, is freight: ships that run routes between the
