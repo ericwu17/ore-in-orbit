@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace ui {
 
@@ -687,6 +688,70 @@ void DrawTurnButtons(ImVec2 corner) {
     ImGui::End();
 }
 
+// Space streaming past behind a ship in transit, over the canvas `min`..
+// `max`: a darker sky, and stars in three layers drawn as streaks running
+// the way `flow` points (a unit vector on screen: from the bow to the
+// stern), the nearer ones longer, brighter and faster, with now and then a
+// long teal streak racing by. Worked out afresh each frame from the time.
+void DrawTransitBackdrop(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 flow) {
+    const float w = max.x - min.x;
+    const float h = max.y - min.y;
+    if (w <= 0.0f || h <= 0.0f)
+        return;
+    draw->AddRectFilled(min, max, theme::U32(theme::kShadow, 0.55f));
+    const ImVec2 center((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
+    const ImVec2 across(-flow.y, flow.x);
+    // Every star runs along a line the diagonal long, so the whole canvas
+    // is covered whichever way they stream.
+    const float span = std::hypot(w, h);
+    const float scale = ImGui::GetFrameHeight() / 20.0f;  // follows DPI scaling
+    const float t = static_cast<float>(ImGui::GetTime());
+    struct Layer {
+        float per_star;  // square pixels of sky per star
+        float speed;     // pixels per second (before DPI scaling)
+        float length;    // streak length, pixels
+        float width;
+        float brightness;
+    };
+    static constexpr Layer kLayers[] = {
+        {1800.0f, 60.0f, 6.0f, 1.0f, 0.35f},
+        {4200.0f, 160.0f, 18.0f, 1.3f, 0.6f},
+        {11000.0f, 420.0f, 46.0f, 1.8f, 0.9f},
+    };
+    for (std::uint32_t layer = 0; layer < 3; ++layer) {
+        const Layer& l = kLayers[layer];
+        const int count = std::min(500, static_cast<int>(span * span / (l.per_star * scale * scale)));
+        for (int i = 0; i < count; ++i) {
+            const std::uint32_t n = static_cast<std::uint32_t>(i) + layer * 1000u;
+            const float speed = l.speed * scale * (0.7f + 0.6f * Hash01(n, 11));
+            const float along = std::fmod(Hash01(n, 12) * span + t * speed, span) - span * 0.5f;
+            const float side = (Hash01(n, 13) - 0.5f) * span;
+            const ImVec2 head(center.x + flow.x * along + across.x * side, center.y + flow.y * along + across.y * side);
+            if (head.x < min.x - 60.0f || head.x > max.x + 60.0f || head.y < min.y - 60.0f || head.y > max.y + 60.0f)
+                continue;
+            const float len = l.length * scale * (0.6f + 0.8f * Hash01(n, 14));
+            const ImVec2 tail(head.x - flow.x * len, head.y - flow.y * len);
+            const float tint = Hash01(n, 15);
+            const ImVec4 color = tint < 0.15f ? theme::kTeal : tint < 0.22f ? theme::kAccentHover : theme::kText;
+            const float a = l.brightness * (0.6f + 0.4f * Hash01(n, 16));
+            draw->AddLine(tail, head, theme::U32(color, a), l.width * scale);
+        }
+    }
+    // The odd long streak, fast and faint.
+    constexpr int kRacers = 14;
+    for (int i = 0; i < kRacers; ++i) {
+        const std::uint32_t n = static_cast<std::uint32_t>(i) + 5000u;
+        const float speed = span * (1.2f + 1.5f * Hash01(n, 21));
+        const float len = span * (0.15f + 0.25f * Hash01(n, 22));
+        const float run = span * 2.0f + len;  // a pause off screen between passes
+        const float along = std::fmod(Hash01(n, 23) * run + t * speed, run) - span * 0.5f;
+        const float side = (Hash01(n, 24) - 0.5f) * span;
+        const ImVec2 head(center.x + flow.x * along + across.x * side, center.y + flow.y * along + across.y * side);
+        const ImVec2 tail(head.x - flow.x * len, head.y - flow.y * len);
+        draw->AddLine(tail, head, theme::U32(theme::kTeal, 0.18f + 0.2f * Hash01(n, 25)), 1.2f * scale);
+    }
+}
+
 // The point `p` (in cells, not a cell) turned `turns` quarters clockwise
 // about the origin, as turn_cell turns cells.
 ImVec2 TurnPoint(ImVec2 p, int turns) {
@@ -897,6 +962,13 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(canvas_min, canvas_max, true);
+    // In transit, space streams past behind the ship, from its bow to its
+    // stern as it's seen on screen.
+    if (focus.fleet_ship->in_transit()) {
+        const GridPos stern = turn_step({0, 1}, focus.at.turns);
+        DrawTransitBackdrop(draw, canvas_min, canvas_max,
+                            ImVec2(static_cast<float>(stern.x), static_cast<float>(stern.y)));
+    }
     // Each ship of the group: only its cells in view get drawn, [lo, hi] on
     // each axis of its own grid.
     const GridPos canvas_lo{static_cast<int>(std::floor((canvas_min.x - view_origin.x) / cell)),

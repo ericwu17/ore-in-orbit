@@ -390,7 +390,7 @@ besides its bridge and engines, up to four times as long. A lean miner or
 hauler jumps at the map's pace; a factory of 200 buildings takes twice as
 long. The map's Jump button says how long. A ship in transit shows where it's bound and how long
 till it gets there, on its tab, on the map (moving along the link) and in a
-banner over its grid. In transit it gathers nothing, trades with no other
+banner over its grid, where stars stream past behind it, bow to stern. In transit it gathers nothing, trades with no other
 ship and makes no deliveries, but its machines and belts run on what it
 carries.
 

@@ -43,6 +43,7 @@
 #include "imgui.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -62,6 +63,11 @@ void BeginFullscreenPage(const char* id, ImGuiWindowFlags extra = 0);
 // Stars behind a full-screen page (the menus),
 // across the whole display, under every window.
 void DrawPageStarfield();
+
+// A number in [0, 1) from `i` and `salt`, the same every frame: for
+// effects drawn afresh each frame (star streaks, exhaust particles) that
+// give each of their pieces its own place, length and speed.
+float Hash01(std::uint32_t i, std::uint32_t salt);
 
 // Text centered horizontally in the current window, at the cursor's height.
 void CenteredText(const char* text, ImVec4 color);

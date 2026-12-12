@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
+#include <cstdint>
 #include <utility>
 
 namespace ui {
@@ -22,6 +23,16 @@ void DrawPageStarfield() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     theme::DrawStarfield(ImGui::GetBackgroundDrawList(), viewport->WorkPos,
                          ImVec2(viewport->WorkPos.x + viewport->WorkSize.x, viewport->WorkPos.y + viewport->WorkSize.y));
+}
+
+float Hash01(std::uint32_t i, std::uint32_t salt) {
+    std::uint32_t x = i * 0x9E3779B1u ^ salt * 0x85EBCA77u;
+    x ^= x >> 15;
+    x *= 0x2C1B3C6Du;
+    x ^= x >> 12;
+    x *= 0x297A2D39u;
+    x ^= x >> 15;
+    return static_cast<float>(x & 0xFFFFFFu) / static_cast<float>(0x1000000u);
 }
 
 void CenteredText(const char* text, ImVec4 color) {
