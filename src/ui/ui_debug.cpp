@@ -1,5 +1,6 @@
 // ui_debug.cpp — the developer windows: the debug menu (`) and the ImPlot
-// demo window (F2) (see ui.h).
+// demo window (F2) (see ui.h). Release builds leave them out: ORE_DEV_TOOLS
+// is 0 (Makefile.common's DEV_TOOLS), and the keys then do nothing.
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 
@@ -7,6 +8,8 @@
 
 #include <algorithm>
 #include <cfloat>
+
+#if ORE_DEV_TOOLS
 
 namespace ui {
 
@@ -184,3 +187,9 @@ void DrawDevWindows(Screen screen, World& world, DebugControls& debug) {
     if (show_implot_demo)
         ImPlot::ShowDemoWindow(&show_implot_demo);
 }
+
+#else  // !ORE_DEV_TOOLS
+
+void DrawDevWindows(Screen, World&, DebugControls&) {}
+
+#endif  // ORE_DEV_TOOLS

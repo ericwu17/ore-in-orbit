@@ -31,6 +31,12 @@ CXXFLAGS = -std=c++20 -g
 # does), in a separate BUILD_DIR, since objects aren't rebuilt when it changes.
 OPTFLAGS =
 CXXFLAGS += $(OPTFLAGS)
+# The developer windows (the debug menu on Accent Grave, the ImPlot demo on
+# F2): built in by default, left out of release builds, which set
+# DEV_TOOLS=0 on the command line (`make app` on macOS does). Like OPTFLAGS,
+# use a separate BUILD_DIR per setting: objects aren't rebuilt when it changes.
+DEV_TOOLS = 1
+CXXFLAGS += -DORE_DEV_TOOLS=$(DEV_TOOLS)
 # Only src/ itself: our includes name their layer ("sim/world.h").
 CXXFLAGS += -Isrc
 # Vendored headers are treated as system headers so they can't trip the
