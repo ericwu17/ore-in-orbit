@@ -80,19 +80,8 @@ void World::advance_tick() {
     ++current_tick;
 
     // Deliveries complete as the fleet ticks (its providers hand items
-    // over). Resources run out as they do (collectors gather from their sector's
-    // reserves): what was left before, to tell.
-    std::vector<std::pair<int, Reserves>> before;
-    for (const std::unique_ptr<FleetShip>& s : fleet.get_ships())
-        if (std::none_of(before.begin(), before.end(), [&](const auto& b) { return b.first == s->sector; }))
-            before.emplace_back(s->sector, map.at(s->sector).reserves);
+    // over).
     fleet.tick(current_tick, events, &map);
-    for (const auto& [sector, was] : before)
-        for (int r = 0; r < kRawResourceCount; ++r) {
-            const auto i = static_cast<std::size_t>(r);
-            if (was[i] > 0 && map.at(sector).reserves[i] == 0)
-                events.push({.kind = EventKind::ResourceRunOut, .sector = sector, .item = kRawResources[r]});
-        }
     report_engines();
 
     arrive();
@@ -184,7 +173,6 @@ void leave_stop(Route& route) {
     route.undocked_since.reset();
     route.last_count = -1;
     route.unchanged_since = 0;
-    route.stall_reported = false;
 }
 
 }  // namespace
@@ -221,16 +209,9 @@ void World::run_routes() {
             if (stop.dock_with && !dock_for_route(*s, stop)) {
                 if (!route.undocked_since)
                     route.undocked_since = current_tick;
-                if (!route.stall_reported && route_stall(s->id)) {
-                    route.stall_reported = true;
-                    events.push({.kind = EventKind::RouteStalled, .ship = s->id, .sector = stop.sector});
-                }
                 continue;
             }
-            if (route.undocked_since) {
-                route.undocked_since.reset();
-                route.stall_reported = false;
-            }
+            route.undocked_since.reset();
             if (!route.arrived)
                 route.arrived = current_tick;
             if (!may_leave(*s, stop, *route.arrived, current_tick)) {
@@ -240,12 +221,6 @@ void World::run_routes() {
                     if (n != route.last_count) {
                         route.last_count = n;
                         route.unchanged_since = current_tick;
-                        route.stall_reported = false;
-                    }
-                    if (!route.stall_reported && route_stall(s->id)) {
-                        route.stall_reported = true;
-                        events.push({.kind = EventKind::RouteStalled, .ship = s->id, .sector = stop.sector,
-                                     .item = *stop.item});
                     }
                 }
                 continue;
@@ -297,10 +272,8 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
     route.next = route.stops.empty() ? 0 : std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1);
     if (!was || route.stops.empty() || route.stops[static_cast<std::size_t>(route.next)].sector != was->sector)
         leave_stop(route);
-    else {
+    else
         route.last_count = -1;  // the condition may have changed: watch it afresh
-        route.stall_reported = false;
-    }
     return RouteResult::Ok;
 }
 

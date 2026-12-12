@@ -366,7 +366,7 @@ void test_loaded_jump_time() {
 }
 
 // A route waiting to fill up with an ore its stop's sector has run out of
-// says it's stuck (once), as does one whose count hasn't moved for a
+// is stuck, as is one whose count hasn't moved for a
 // minute; it isn't, while the count moves.
 void test_route_stall() {
     World world;
@@ -382,15 +382,8 @@ void test_route_stall() {
     assert(!world.route_stall(id));  // home still has iron: just slow
 
     world.drain_sector(0, 0);
-    (void)world.take_events();
     run(world, 6 * kTicksPerSecond);
     assert(world.route_stall(id) == RouteStall::FieldRunOut);
-    run(world, 10 * kTicksPerSecond);
-    const std::vector<Event> events = world.take_events();
-    assert(std::count_if(events.begin(), events.end(), [&](const Event& e) {
-               return e.kind == EventKind::RouteStalled && e.ship == id && e.sector == 0 &&
-                      e.item == ItemKind::IronOre;
-           }) == 1);
 
     // Ore coming aboard another way: not stuck, until it stops again.
     ship.inventory().add(ItemKind::IronOre, 10);

@@ -113,8 +113,6 @@ struct Route {
     // starts watching again.
     int last_count = -1;
     Tick unchanged_since = 0;
-    // Whether the stall there has been reported (an event), once a stop.
-    bool stall_reported = false;
     // Since when it has been at a docking stop without docking (not saved).
     std::optional<Tick> undocked_since;
 };

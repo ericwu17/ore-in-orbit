@@ -315,7 +315,7 @@ void test_launch_in_sector() {
 
 // A sector's resources run out: each catch takes one from its reserves,
 // and once a resource is gone, collectors aimed at it stall there for good
-// (and it's told, once); what else is there goes on.
+// what else is there goes on.
 void test_run_out() {
     World world;
     Ship& ship = world.flagship();
@@ -334,23 +334,13 @@ void test_run_out() {
     assert(home.left(ItemKind::IronOre) == 3 && home.left(ItemKind::Carbon) == 3);
     run(world, interval * 2);
     assert(iron->stored() == 2 && home.left(ItemKind::IronOre) == 1 && !iron->is_exhausted());
-    (void)world.take_events();
     run(world, interval * 5);
     // Three caught in all, the last of it, and no more.
     assert(iron->stored() == 3 && carbon->stored() == 3);
     assert(home.left(ItemKind::IronOre) == 0);
     assert(iron->is_exhausted() && carbon->is_exhausted());
-    const std::vector<Event> events = world.take_events();
-    const auto told = [&](ItemKind kind) {
-        return std::count_if(events.begin(), events.end(), [&](const Event& e) {
-            return e.kind == EventKind::ResourceRunOut && e.sector == 0 && e.item == kind;
-        });
-    };
-    assert(told(ItemKind::IronOre) == 1 && told(ItemKind::Carbon) == 1 && told(ItemKind::Silica) == 0);
     run(world, interval * 5);
     assert(iron->stored() == 3);
-    const std::vector<Event> later = world.take_events();
-    assert(std::none_of(later.begin(), later.end(), [](const Event& e) { return e.kind == EventKind::ResourceRunOut; }));
 
     // Re-aimed at what's still there, it gathers again.
     assert(ship.set_collector_target(kCollectorA, ItemKind::Silica));

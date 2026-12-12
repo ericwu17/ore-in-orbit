@@ -30,7 +30,7 @@ DeliveryBanner g_banner;
 
 // A banner plate centered across the grid (`grid_min`, `grid_size`): a band
 // along its top in `band` (hazard stripes when `hazard`), `title` in mono
-// in `color`, and `subtitle` under it. At the top of the grid, or with
+// in `color`, and `subtitle` under it (none when it's empty). At the top of the grid, or with
 // `bottom`, at its bottom; `offset` pixels further in (under another
 // banner). Returns its height.
 float DrawBanner(const char* title, const char* subtitle, ImVec4 color, ImVec4 band, bool hazard, ImVec2 grid_min,
@@ -41,7 +41,7 @@ float DrawBanner(const char* title, const char* subtitle, ImVec4 color, ImVec4 b
     theme::PushMono(theme::kFontTitle);
     const ImVec2 ts = ImGui::CalcTextSize(title);
     theme::PopMono();
-    const ImVec2 ss = ImGui::CalcTextSize(subtitle);
+    const ImVec2 ss = *subtitle ? ImGui::CalcTextSize(subtitle) : ImVec2(0.0f, 0.0f);
     const float w = std::max(ts.x, ss.x) + pad * 2.0f;
     const float h = band_h + ts.y + ss.y + pad * 2.0f;
     const float y = bottom ? grid_min.y + grid_size.y - h - fh * 0.6f - offset : grid_min.y + fh * 0.6f + offset;
@@ -59,7 +59,8 @@ float DrawBanner(const char* title, const char* subtitle, ImVec4 color, ImVec4 b
     theme::PushMono(theme::kFontTitle);
     draw->AddText(ImVec2(min.x + (w - ts.x) * 0.5f, min.y + band_h + pad * 0.8f), theme::U32(color), title);
     theme::PopMono();
-    draw->AddText(ImVec2(min.x + (w - ss.x) * 0.5f, max.y - pad - ss.y), theme::U32(theme::kTextDim), subtitle);
+    if (*subtitle)
+        draw->AddText(ImVec2(min.x + (w - ss.x) * 0.5f, max.y - pad - ss.y), theme::U32(theme::kTextDim), subtitle);
     return h;
 }
 
@@ -260,7 +261,7 @@ void DrawJumpBanner(const World& world, int shown, ImVec2 grid_min, ImVec2 grid_
 }
 
 // While the ship shown is in transit, a banner at the top of the grid:
-// where it's bound and how long till it arrives, `offset` under any other
+// where it's bound and how long till it arrives, in one line, `offset` under any other
 // banner there. Returns its height (0 when it's not in transit).
 float DrawTransitBanner(const World& world, const FleetShip& ship, ImVec2 grid_min, ImVec2 grid_size, float offset) {
     if (!ship.transit)
@@ -268,11 +269,9 @@ float DrawTransitBanner(const World& world, const FleetShip& ship, ImVec2 grid_m
     const Sector& to = world.get_map().at(ship.transit->to);
     const Tick now = world.get_tick();
     const Tick left = ship.transit->arrives > now ? ship.transit->arrives - now : 0;
-    const std::string title = "IN TRANSIT: " + to.name;
-    const std::string subtitle =
-        "Arrives in " + std::to_string((left + kTicksPerSecond - 1) / kTicksPerSecond) +
-        " s. Nothing to gather and no trade on the way; the machines run on what's aboard.";
-    return DrawBanner(title.c_str(), subtitle.c_str(), theme::kTeal, theme::kTeal, false, grid_min, grid_size, false,
+    const std::string title = "IN TRANSIT: " + to.name + ", arrives in " +
+                              std::to_string((left + kTicksPerSecond - 1) / kTicksPerSecond) + "s";
+    return DrawBanner(title.c_str(), "", theme::kTeal, theme::kTeal, false, grid_min, grid_size, false,
                       offset > 0.0f ? offset + ImGui::GetFrameHeight() * 0.3f : 0.0f);
 }
 
@@ -491,23 +490,6 @@ using namespace ui;
 void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesystem::path& blueprints_dir) {
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
-    // Resources running out where the fleet is, said over the grid (all
-    // of them at once, if more than one did).
-    std::string run_out;
-    for (const Event& e : events)
-        if (e.kind == EventKind::ResourceRunOut)
-            run_out += (run_out.empty() ? "" : "; ") + world.get_map().at(e.sector).name + " has run out of " +
-                       LowerItemName(e.item);
-    if (!run_out.empty())
-        SetMessage(run_out + ": find more in another sector", theme::kWarnText);
-    // A freight route stuck at a stop (said after a run-out, which is
-    // often why).
-    for (const Event& e : events)
-        if (e.kind == EventKind::RouteStalled)
-            if (const FleetShip* s = world.get_fleet().find(e.ship))
-                SetMessage(s->name + "'s freight route is stuck at " + world.get_map().at(e.sector).name +
-                               ", waiting on " + LowerItemName(e.item) + ": see its route",
-                           theme::kWarnText);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
     // it again (or, there, the settings); first, though, it puts
     // the copy / paste tool away, or the building picked to place, then
