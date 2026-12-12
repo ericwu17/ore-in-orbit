@@ -237,8 +237,9 @@ and parts. The layouts, smallest first: Skiff (from the start: 100 iron
 plates, 40 copper plates, 20 gears, 10 circuits, so the second ship is
 built at home), Hauler ("Hauler hull"), Frigate ("Frigate hull") and
 Carrier ("Carrier hull"); bigger ones have more engines. A new ship is
-named "Ship N" and comes out docked to the ship that built it (on its
-right port if that's free, else its left).
+named "Ship N" and comes out docked to the ship that built it, upright
+beside it: by the first of its right, left, bottom and top ports where the
+new ship fits (else beside another ship of its group, else undocked).
 
 Every ship keeps running while another is on screen; the tabs above the grid
 (or `[` and `]`) switch between them, and double-clicking a tab renames that
@@ -247,31 +248,51 @@ the currency is shared, and a recipe unlocked is unlocked on every ship.
 
 #### Docking
 
-Items only move between ships through docking ports. Every ship has two,
-fixed like its engines and bridge: one on the left side and one on the
-right, each 4 tiles high, level with the bridge, jutting one tile out from
-the hull so docked ships touch only port to port. A ship's right port docks
-to another's left port, in the same sector; docked ships form a row (a
-chain of more than two is fine) that shows as one tab ("Flagship + Ship 2")
-and is drawn together on the grid. Docked ships can't jump: undock first.
-Dock and undock from the Docking part of a bridge's inspector (click the
-bridge): it lists an undock button for each dock of the row, and a dock
-button for each other ship in the sector that fits on either end.
+Items only move between ships through docking ports. Every ship has four,
+fixed like its engines and bridge: on its left and right sides, level with
+the bridge, and on its top (bow) and bottom (stern), each 4 tiles across,
+jutting one tile out from the hull. Any port can dock to any port of
+another ship in the same sector, as long as the ships then fit: the two
+ports face each other, lane to lane, so the second ship turns a quarter or
+half way round unless the ports are on opposite sides (left to right, top
+to bottom), and no hull of one ship (or of the ships docked to it) may
+overlap another's. Ships differ in size, so docked ships don't form a grid.
+Docked ships form a group that shows as one tab ("Flagship + Ship 2") and
+is drawn together on the grid. Two ships of one group never dock to each
+other again: when two groups dock, any other free ports that end up face to
+face across them dock too, with their lanes closed. Docked ships can't
+jump: undock first.
 
-Each of the dock's 4 lanes is closed, or an express belt running left to
-right or right to left: inspect a docking port tile to set its lane. A lane
-takes items belted into the port tile on one ship and puts them out of the
-matching tile on the other. Lane settings belong to the dock and are
-forgotten on undocking.
+To dock, click a free docking port on the grid (with nothing picked to
+build): it pulses, and a picker lists every other ship in the sector,
+drawn small and upright with its four ports, green where it fits and red
+where it doesn't (hover one for why). Hovering a port shows where that
+ship (and its group) would go; clicking it docks. Right-click or Esc lets
+go of the port. Click a docked port to open its lanes, or to undock.
+
+Each of the dock's 4 lanes is closed, or an express belt running one way
+or the other: inspect a docking port tile to set its lane (out of that
+ship, or into it). A lane takes items belted into the port tile on one ship
+and puts them out of the facing tile on the other. Lane settings belong to
+the dock and are forgotten on undocking.
 
 Each bridge keeps its own contents (inspect one to see them). The active
 bridge is the one hand-crafting and building take from, on any ship of the
-row: that's how a new ship gets its first buildings. Clicking a bridge makes
-it the active one; on the grid it's outlined in yellow.
+group: that's how a new ship gets its first buildings. Clicking a bridge
+makes it the active one; on the grid it's outlined in yellow.
 
 Zoomed out, each ship's name shows over its bridge (the active one's in
 yellow). A docking port's tile points the way its lane carries items, and
-up while the lane is closed.
+out of the hull while the lane is closed.
+
+The view of a ship or docked group turns a quarter either way with `,` and
+`.` (or the arrow buttons at the grid's top-right corner). Only the view
+turns: building, copying and pasting work as seen on screen, and a
+blueprint copied from a turned ship pastes the way it looked. Sprites don't
+turn with the view, except for the buildings that face a way (belts,
+tunnels, unloaders, docking lanes); a building that isn't square (the ion
+thruster) has sideways sprites for a quarter-turned view, one for each way
+its bow can point.
 
 #### Freight routes
 
@@ -281,10 +302,10 @@ stops in sectors on the map, each with a condition for leaving it: wait so
 many seconds, wait until the ship holds at least so many of an item, or
 until it holds at most so many. What it holds is counted in its bridge and
 cargo holds. A stop can also dock: pick a ship to dock with there, which
-of this ship's ports to use, and how each of the 4 lanes runs (out, in or
-closed). On arriving, the ship docks before it starts waiting out the
+of this ship's ports to use and which of the other ship's ports it docks
+to, and how each of the 4 lanes runs (out, in or closed). On arriving, the ship docks before it starts waiting out the
 stop, and undocks when it leaves. If it can't dock (the other ship isn't
-there, or its port is taken), it waits, and after 5 seconds its route
+there, a port is taken, or the ships wouldn't fit), it waits, and after 5 seconds its route
 shows amber and says so. Started, it runs round them on its own, like a train: it waits
 out each stop, then heads for the next, jump by jump through the sectors
 between (the fewest jumps), each as soon as its thrusters are charged, on
@@ -422,6 +443,8 @@ the recipe book.
   to build**: pan the grid. With an item selected, a left drag builds.
 - **M**: the star map; click a sector for its details, and to jump the
   ship shown there. W A S D or drag to pan, mouse wheel to zoom.
+- **, / .**: turn the view of the ship (or docked group) shown a quarter
+  left / right (or the arrow buttons at the grid's top-right corner).
 - **[ / ]**: show the previous / next ship of the fleet (or click its tab
   above the grid; double-click a tab to rename the ship).
 - **1–9**: pick the item to build. The palette lists every building
@@ -509,7 +532,9 @@ read stays in the list, greyed out, with the reason in its tooltip. That
 goes for saves from an older save format too (`kSaveVersion`): format 13
 came with the war effort, format 14 took enemies, weapons and combat
 out of the game, and format 15 brought docking (and took requesters, cargo
-pods and suppliers out): saves from before it no longer load. Items and recipes the game no longer knows don't
+pods and suppliers out): saves from before it no longer load. Format 16
+docks any port to any port, and gave every ship top and bottom ports; a
+format 15 save still loads, its docks all left to right. Items and recipes the game no longer knows don't
 make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).
@@ -537,6 +562,14 @@ Every building and item is drawn from a PNG in `assets/sprites/`:
   Its shape is the building's footprint (2:3 for the 2x3 ion thruster, 1:1
   for a 2x2 collector), drawn facing **North**; the game turns belts to face
   the way they point.
+- `buildings/<ItemId>Sideways.png` and `<ItemId>SidewaysWest.png` — a
+  building that isn't square, as it looks with its ship turned a quarter,
+  its bow pointing East or West (3:2 for the ion thruster, whose bells flare
+  toward the stern either way).
+  The game never turns the sprite of a building that doesn't face a way
+  (only belts, tunnels, unloaders and docking lanes turn), so a turned view
+  shows the same art, and a non-square one needs this second drawing; half
+  turned, it shows the upright one again.
 
 `<ItemId>` is the item's enumerator in `src/sim/game_types.h`, as saves
 write it (`IronPlate`, `AsteroidCollector`). Any resolution works as long

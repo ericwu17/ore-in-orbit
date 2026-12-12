@@ -140,6 +140,11 @@ void DrawBuilding(ImDrawList* draw, ImVec2 min, float cell, GridSize size,
     if (kind && belt_shape != sprites::BeltShape::Straight)
         if (const sprites::Sprite* shaped = sprites::Belt(*kind, belt_shape))
             sprite = shaped;
+    // One that isn't square, on a ship seen turned a quarter: its sideways
+    // drawing for the way its ship's bow points, which `facing` (its North,
+    // as seen) gives (the sprite itself never turns).
+    if (kind && !is_rotatable(*kind) && size != footprint_of(*kind))
+        sprite = sprites::BuildingSideways(*kind, facing);
     if (sprite) {
         // Docking ports can't be turned, but face the way their lane goes.
         const bool turned = kind && (is_rotatable(*kind) || *kind == ItemKind::DockingPort);
@@ -258,11 +263,11 @@ void DrawItem(ImDrawList* draw, ImVec2 c, float r, ItemKind kind) {
     }
 }
 
-void DrawBeltItems(ImDrawList* draw, const Conveyor& belt, ImVec2 min, float cell) {
+void DrawBeltItems(ImDrawList* draw, const Conveyor& belt, ImVec2 min, float cell, Direction facing) {
     // The belt's own frame, in cells from the middle of its cell: `ahead`
     // the way it goes, `right` to its right.
-    const ImVec2 ahead = DirectionVector(belt.facing());
-    const ImVec2 right = DirectionVector(rotated_cw(belt.facing()));
+    const ImVec2 ahead = DirectionVector(facing);
+    const ImVec2 right = DirectionVector(rotated_cw(facing));
     const ImVec2 mid(min.x + cell * 0.5f, min.y + cell * 0.5f);
     const auto at = [&](float x, float y) {
         return ImVec2(mid.x + (right.x * x + ahead.x * y) * cell, mid.y + (right.y * x + ahead.y * y) * cell);
@@ -312,9 +317,9 @@ void DrawCollectorStatus(ImDrawList* draw, const Collector& collector, ImVec2 mi
         DrawBufferGauge(draw, min, max, cell, collector.catch_progress());
 }
 
-void DrawJunctionItems(ImDrawList* draw, const Junction& junction, ImVec2 min, float cell) {
+void DrawJunctionItems(ImDrawList* draw, const Junction& junction, ImVec2 min, float cell, int turns) {
     for (const Direction travel : {Direction::North, Direction::East, Direction::South, Direction::West}) {
-        const ImVec2 d = DirectionVector(travel);
+        const ImVec2 d = DirectionVector(turn_direction(travel, turns));
         const ImVec2 back(min.x + cell * 0.5f - d.x * cell * 0.5f, min.y + cell * 0.5f - d.y * cell * 0.5f);
         for (const JunctionItem& item : junction.lane(travel)) {
             const float t = cell * static_cast<float>(item.elapsed) / static_cast<float>(kJunctionTicks);

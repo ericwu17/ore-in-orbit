@@ -118,19 +118,43 @@ PortMode load_port_mode(const Json& j) {
 
 const char* lane_id(Lane l) {
     switch (l) {
-    case Lane::Off:     return "off";
-    case Lane::ToRight: return "to_right";
-    case Lane::ToLeft:  return "to_left";
+    case Lane::Off:  return "off";
+    case Lane::AToB: return "a_to_b";
+    case Lane::BToA: return "b_to_a";
     }
     return "off";
 }
 
+// A dock's lane; also as version 15 had it, a dock's left ship its `a`
+// ("to_right", "to_left").
 Lane load_lane(const Json& j) {
     const std::string id = load_string(j, "a dock lane");
-    for (const Lane l : {Lane::Off, Lane::ToRight, Lane::ToLeft})
+    for (const Lane l : {Lane::Off, Lane::AToB, Lane::BToA})
         if (id == lane_id(l))
             return l;
+    if (id == "to_right")
+        return Lane::AToB;
+    if (id == "to_left")
+        return Lane::BToA;
     throw LoadError("unknown dock lane \"" + id + "\"");
+}
+
+const char* dock_side_id(DockSide side) {
+    switch (side) {
+    case DockSide::Left:   return "left";
+    case DockSide::Right:  return "right";
+    case DockSide::Top:    return "top";
+    case DockSide::Bottom: return "bottom";
+    }
+    return "left";
+}
+
+DockSide load_dock_side(const Json& j) {
+    const std::string id = load_string(j, "a docking port side");
+    for (const DockSide side : kDockSides)
+        if (id == dock_side_id(side))
+            return side;
+    throw LoadError("unknown docking port side " + id);
 }
 
 }  // namespace
@@ -621,16 +645,24 @@ struct SaveAccess {
                 throw LoadError("an engine missing from where the ship's layout has it");
         if (ship.thrusters().size() != layout->engines.size())
             throw LoadError("more engines than the ship's layout has");
+        // A save from before ships had bow and stern ports has none there:
+        // they go in, every lane Off (their cells were outside the hull).
+        bool bow_or_stern_port = false;
+        for (const DockSide side : {DockSide::Top, DockSide::Bottom})
+            for (int lane = 0; lane < kDockLanes; ++lane)
+                bow_or_stern_port |= ship.building_anchored_at(ship.port_cell(side, lane)) != nullptr;
+        if (!bow_or_stern_port)
+            ship.add_ports();
         int ports = 0;
         for (const GridPos p : ship.placed)
             ports += dynamic_cast<const DockPort*>(ship.building_anchored_at(p)) != nullptr;
-        for (const DockSide side : {DockSide::Left, DockSide::Right})
+        for (const DockSide side : kDockSides)
             for (int lane = 0; lane < kDockLanes; ++lane) {
                 const auto* port = dynamic_cast<const DockPort*>(ship.building_anchored_at(ship.port_cell(side, lane)));
-                if (!port || port->get_outward() != (side == DockSide::Left ? Direction::West : Direction::East))
+                if (!port || port->get_outward() != outward_of(side))
                     throw LoadError("a docking port missing from where the ship's layout has it");
             }
-        if (ports != 2 * kDockLanes)
+        if (ports != 4 * kDockLanes)
             throw LoadError("more docking ports than the ship's layout has");
         ship.inventory().add(held.stacks());
         return ship;
@@ -713,7 +745,8 @@ struct SaveAccess {
                     // Only for a docking stop.
                     if (stop.dock_with) {
                         js["dock_with"] = *stop.dock_with;
-                        js["port"] = stop.port == DockSide::Left ? "left" : "right";
+                        js["port"] = dock_side_id(stop.port);
+                        js["their_port"] = dock_side_id(stop.their_port);
                         Json lanes = Json::array();
                         for (const PortMode m : stop.lanes)
                             lanes.push_back(port_mode_id(m));
@@ -733,7 +766,11 @@ struct SaveAccess {
             Json lanes = Json::array();
             for (const Lane l : d.lanes)
                 lanes.push_back(lane_id(l));
-            docks.push_back({{"left", d.left}, {"right", d.right}, {"lanes", std::move(lanes)}});
+            docks.push_back({{"a", d.a},
+                             {"a_side", dock_side_id(d.a_side)},
+                             {"b", d.b},
+                             {"b_side", dock_side_id(d.b_side)},
+                             {"lanes", std::move(lanes)}});
         }
         Json j = {
             {"next_ship_id", fleet.next_id},
@@ -799,10 +836,14 @@ struct SaveAccess {
                         stop.item = load_item(*item);
                     if (const auto dock = js.find("dock_with"); dock != js.end()) {
                         stop.dock_with = static_cast<int>(load_int(*dock, 1, fleet.next_id - 1));
-                        const std::string port = load_string(js.at("port"), "a docking port side");
-                        if (port != "left" && port != "right")
-                            throw LoadError("unknown docking port side " + port);
-                        stop.port = port == "left" ? DockSide::Left : DockSide::Right;
+                        stop.port = load_dock_side(js.at("port"));
+                        // Version 15 docked only left to right.
+                        if (const auto theirs = js.find("their_port"); theirs != js.end())
+                            stop.their_port = load_dock_side(*theirs);
+                        else if (stop.port == DockSide::Left || stop.port == DockSide::Right)
+                            stop.their_port = stop.port == DockSide::Left ? DockSide::Right : DockSide::Left;
+                        else
+                            throw LoadError("a route stop docking by a bow or stern port to no port");
                         const Json& lanes = load_array(js.at("lanes"), "route stop lanes");
                         if (lanes.size() != stop.lanes.size())
                             throw LoadError("a route stop without a mode for each docking lane");
@@ -833,36 +874,49 @@ struct SaveAccess {
         for (const std::unique_ptr<FleetShip>& s : fleet.ships)
             active.emplace_back(s->id, s->active);
         for (const Json& d : load_array(j.at("docks"), "docks")) {
-            const int left = static_cast<int>(load_int(d.at("left"), 1, fleet.next_id - 1));
-            const int right = static_cast<int>(load_int(d.at("right"), 1, fleet.next_id - 1));
+            Dock dock;
+            // Version 15 named the ship on the left and the one on the right.
+            if (d.contains("left")) {
+                dock.a = static_cast<int>(load_int(d.at("left"), 1, fleet.next_id - 1));
+                dock.b = static_cast<int>(load_int(d.at("right"), 1, fleet.next_id - 1));
+            } else {
+                dock.a = static_cast<int>(load_int(d.at("a"), 1, fleet.next_id - 1));
+                dock.a_side = load_dock_side(d.at("a_side"));
+                dock.b = static_cast<int>(load_int(d.at("b"), 1, fleet.next_id - 1));
+                dock.b_side = load_dock_side(d.at("b_side"));
+            }
             const Json& lanes_json = load_array(d.at("lanes"), "dock lanes");
-            std::array<Lane, kDockLanes> lanes{};
-            if (lanes_json.size() != lanes.size())
+            if (lanes_json.size() != dock.lanes.size())
                 throw LoadError("a dock without a mode for each lane");
-            for (std::size_t i = 0; i < lanes.size(); ++i)
-                lanes[i] = load_lane(lanes_json[i]);
-            const FleetResult docked = fleet.dock(left, right, lanes);
+            for (std::size_t i = 0; i < dock.lanes.size(); ++i)
+                dock.lanes[i] = load_lane(lanes_json[i]);
+            // One docking where it could, or one closing a ring of ships
+            // whose ports already face each other (docked with the rest).
+            FleetResult docked = fleet.can_dock(dock.a, dock.a_side, dock.b, dock.b_side);
+            if (docked == FleetResult::SameGroup && !fleet.dock_on(dock.a, dock.a_side) &&
+                !fleet.dock_on(dock.b, dock.b_side)) {
+                const std::vector<GroupMember> view = fleet.group_view(dock.a);
+                const auto at = [&](int id) {
+                    return std::find_if(view.begin(), view.end(), [&](const GroupMember& m) { return m.id == id; })->at;
+                };
+                for (const GroupMember& m : fleet.mated_view(dock.a, dock.a_side, dock.b, dock.b_side))
+                    if (m.id == dock.b && m.at == at(dock.b))
+                        docked = FleetResult::Ok;
+            }
             if (docked != FleetResult::Ok)
                 throw LoadError(std::string("a dock that can't be: ") + describe(docked));
+            fleet.add_dock(dock);
+            fleet.settle_groups();
         }
         for (const auto& [id, on] : active)
             fleet.find(id)->active = on;
         fleet.settle_groups();
         // Every lane as its dock has it, and every port undocked closed.
         for (const std::unique_ptr<FleetShip>& s : fleet.ships)
-            for (const DockSide side : {DockSide::Left, DockSide::Right}) {
-                const Dock* d = fleet.dock_on(s->id, side);
-                for (int lane = 0; lane < kDockLanes; ++lane) {
-                    PortMode want = PortMode::Off;
-                    if (d) {
-                        const Lane l = d->lanes[static_cast<std::size_t>(lane)];
-                        const bool sends = (l == Lane::ToRight) == (side == DockSide::Right);
-                        want = l == Lane::Off ? PortMode::Off : sends ? PortMode::Out : PortMode::In;
-                    }
-                    if (s->ship.port(side, lane).get_mode() != want)
+            for (const DockSide side : kDockSides)
+                for (int lane = 0; lane < kDockLanes; ++lane)
+                    if (s->ship.port(side, lane).get_mode() != fleet.port_lane(s->id, side, lane))
                         throw LoadError("a docking lane not as its dock has it");
-                }
-            }
         return fleet;
     }
 

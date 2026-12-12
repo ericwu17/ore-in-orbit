@@ -5,7 +5,7 @@
 //
 //   {
 //     "format": "ore-in-orbit-save",
-//     "version": 15,               (kSaveVersion)
+//     "version": 16,               (kSaveVersion)
 //     "name": "Ship 1",
 //     "saved_at": 1760000000,      (Unix seconds)
 //     "played": 3600,              (ticks: a copy of the World's, for the list)
@@ -44,9 +44,12 @@
 // is renamed with that item's display name). A new key whose absence means
 // what older saves meant (none, off) can be optional instead, read with
 // that default.
-constexpr int kSaveVersion = 15;
+constexpr int kSaveVersion = 16;
 // The oldest version read_save() still reads: 15, since docking took the
 // place of cargo pods and requesters, and every layout got docking ports.
+// Version 16 docks any port to any port (a dock names both ships and both
+// sides), and gave every layout bow and stern ports: a version 15 save's
+// docks are all left to right, and its ships get those ports, closed.
 // Saves from before then aren't read: the save list shows them as made by
 // another version.
 constexpr int kOldestSaveVersion = 15;

@@ -5,13 +5,42 @@
 
 #include <algorithm>
 
+namespace {
+
+// The column a bow or stern port's leftmost lane stands on, centered on the
+// layout `width` cells wide (the layouts are symmetric), `shift` cells right.
+int centered_port_x(int width, int shift) {
+    return (width - kDockLanes) / 2 + shift;
+}
+
+// `layouts` as drawn, each moved down a row to make room for a row of hull
+// kDockLanes wide jutting out above its bow, and given another below its
+// stern: where its bow and stern ports stand.
+std::vector<ShipLayout> with_bow_and_stern_ports(std::vector<ShipLayout> layouts) {
+    for (ShipLayout& layout : layouts) {
+        const GridSize drawn = layout_bounds(layout);
+        for (HullRect& r : layout.hull)
+            ++r.at.y;
+        layout.bridge.y += 1;
+        for (GridPos& e : layout.engines)
+            ++e.y;
+        layout.hull.push_back({{centered_port_x(drawn.w, 0), 0}, {kDockLanes, 1}});
+        layout.hull.push_back({{centered_port_x(drawn.w, layout.stern_port_shift), drawn.h + 1}, {kDockLanes, 1}});
+    }
+    return layouts;
+}
+
+}  // namespace
+
 const std::vector<ShipLayout>& all_layouts() {
     using enum ItemKind;
     // Each one: a bow tapering to the top, a wide body with the bridge in
     // its middle, and the engines along the stern, symmetric about the
     // middle. A column of hull kDockLanes high juts out from each side,
-    // level with the bridge, for a docking port.
-    static const std::vector<ShipLayout> layouts = {
+    // level with the bridge, for a docking port. (with_bow_and_stern_ports
+    // adds the row of hull jutting out from the bow and the stern for the
+    // other two.)
+    static const std::vector<ShipLayout> layouts = with_bow_and_stern_ports({
         {"skiff",
          "Skiff",
          "A small, simple hull: room for a first factory.",
@@ -20,7 +49,8 @@ const std::vector<ShipLayout>& all_layouts() {
          {18, 15},
          {{11, 33}, {29, 33}},
          {{IronPlate, 100}, {CopperPlate, 40}, {Gear, 20}, {Circuit, 10}},
-         std::nullopt},
+         std::nullopt,
+         0},
         {"hauler",
          "Hauler",
          "Long and roomy, for long production lines.",
@@ -29,7 +59,10 @@ const std::vector<ShipLayout>& all_layouts() {
          {22, 24},
          {{12, 77}, {24, 77}, {36, 77}},
          {{IronPlate, 200}, {Steel, 60}, {Gear, 40}, {Circuit, 20}},
-         tech_index("Hauler hull")},
+         tech_index("Hauler hull"),
+         // Its middle engine stands where a centered stern port would: the
+         // port goes between it and the right one instead.
+         6},
         {"frigate",
          "Frigate",
          "A broad arrowhead with room for a big factory.",
@@ -38,7 +71,8 @@ const std::vector<ShipLayout>& all_layouts() {
          {34, 36},
          {{15, 69}, {27, 69}, {45, 69}, {57, 69}},
          {{Steel, 150}, {Circuit, 40}, {StructuralFrame, 30}, {AdvancedCircuit, 15}},
-         tech_index("Frigate hull")},
+         tech_index("Frigate hull"),
+         0},
         {"carrier",
          "Carrier",
          "A capital ship: nearly the whole build grid.",
@@ -47,16 +81,43 @@ const std::vector<ShipLayout>& all_layouts() {
          {54, 44},
          {{19, 93}, {35, 93}, {51, 93}, {61, 93}, {77, 93}, {93, 93}},
          {{Steel, 250}, {StructuralFrame, 60}, {IridiumPlate, 40}, {Processor, 10}},
-         tech_index("Carrier hull")},
-    };
+         tech_index("Carrier hull"),
+         0},
+    });
     return layouts;
 }
 
 GridPos layout_port(const ShipLayout& layout, DockSide side) {
+    const GridSize size = layout_bounds(layout);
     const int y = layout.bridge.y + (kBridgeSize - kDockLanes) / 2;
-    if (side == DockSide::Left)
-        return {0, y};
-    return {layout_bounds(layout).w - 1, y};
+    switch (side) {
+    case DockSide::Left:   return {0, y};
+    case DockSide::Right:  return {size.w - 1, y};
+    case DockSide::Top:    return {centered_port_x(size.w, 0), 0};
+    case DockSide::Bottom: return {centered_port_x(size.w, layout.stern_port_shift), size.h - 1};
+    }
+    return {0, y};
+}
+
+Direction outward_of(DockSide side) {
+    switch (side) {
+    case DockSide::Left:   return Direction::West;
+    case DockSide::Right:  return Direction::East;
+    case DockSide::Top:    return Direction::North;
+    case DockSide::Bottom: return Direction::South;
+    }
+    return Direction::West;
+}
+
+DockSide dock_side_facing(Direction outward) {
+    for (const DockSide side : kDockSides)
+        if (outward_of(side) == outward)
+            return side;
+    return DockSide::Left;
+}
+
+GridPos port_lane_step(DockSide side) {
+    return side == DockSide::Left || side == DockSide::Right ? GridPos{0, 1} : GridPos{1, 0};
 }
 
 const ShipLayout& starter_layout() {

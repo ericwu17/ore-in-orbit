@@ -12,8 +12,9 @@
 // heads for its next stop, jumping as soon as it can, or, there, docks with
 // the stop's ship (if it names one) and waits until its condition is met,
 // then undocks from every ship and leaves (run_routes). It docks by the
-// port the stop names, to the other ship's port on the far side; while that
-// isn't free, or the other ship isn't there, it waits.
+// port the stop names, to the other ship's port it names; while either
+// isn't free, the ships wouldn't fit, or the other ship isn't there, it
+// waits.
 //
 // Collectors gather from their sector's reserves (see sector.h), and what
 // runs out there is gone for good.

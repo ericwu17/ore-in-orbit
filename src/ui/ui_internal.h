@@ -108,6 +108,8 @@ enum class Action {
     Encyclopedia,
     WarLog,
     KeysList,
+    TurnViewLeft,  // the ship view a quarter turn
+    TurnViewRight,
     PanUp,  // the pan keys are held down
     PanLeft,
     PanDown,
@@ -157,6 +159,9 @@ struct BuildUiState {
     // the ship it's on (of a docked group).
     std::optional<GridPos> hover_cell;
     int hover_ship = 0;
+    // How many quarters clockwise that ship is turned on screen (`facing` is
+    // as seen on screen: a building placed there faces it turned back).
+    int hover_turns = 0;
     // The current left drag: the last cell it went over, and the cells it
     // built on, which a belt drawn round a corner turns to face the new way.
     std::optional<GridPos> drag_last;
@@ -165,6 +170,16 @@ struct BuildUiState {
     bool show_keys = false;  // the keys overlay (?)
 };
 extern BuildUiState g_build;
+
+// Docking by clicking ports: the free port clicked first (armed), and the
+// port of another ship the mouse is on in the picker, whose ship's group
+// shows where it would go.
+struct DockUiState {
+    std::optional<int> ship;  // armed: this ship's port on `side`
+    DockSide side = DockSide::Left;
+    std::optional<std::pair<int, DockSide>> preview;  // set each frame by the picker
+};
+extern DockUiState g_dock;
 
 // Each ship's undo history (Ctrl/Cmd+Z), by ship id; not saved. A change
 // the player makes to a ship's buildings touch()es its history first (see
@@ -211,6 +226,8 @@ struct Camera {
     float cell = 0.0f;    // screen pixels per grid cell
     ImVec2 offset;        // the grid's top-left corner, relative to the canvas's
     bool left_pans = false;   // the current left press, with nothing to build, turned into a drag: it pans
+    int turns = 0;        // the view turned this many quarters clockwise (not saved)
+    int turn_request = 0; // quarters clockwise to turn it by next frame (keys, buttons)
 };
 extern Camera g_camera;
 
@@ -391,7 +408,9 @@ void DrawSprite(ImDrawList* draw, const sprites::Sprite& sprite, ImVec2 min, ImV
 // (cells of side `cell`): its sprite, or a stand-in when it has none. `kind`
 // is nullopt for the bridge. `alpha` fades the placement ghost. A belt tunnel
 // looks like its entrance unless `tunnel_exit`; a transport or express belt
-// takes `belt_shape`.
+// takes `belt_shape`. `size` and `facing` are as seen on screen: a building
+// that isn't square, its size swapped (its ship's view turned a quarter),
+// takes its sideways sprite for its bow pointing `facing` (East or West).
 void DrawBuilding(ImDrawList* draw, ImVec2 min, float cell, GridSize size,
                   std::optional<ItemKind> kind, Direction facing, float alpha, bool tunnel_exit = false,
                   sprites::BeltShape belt_shape = sprites::BeltShape::Straight);
@@ -416,7 +435,8 @@ void DrawItem(ImDrawList* draw, ImVec2 c, float r, ItemKind kind);
 // down the middle; one in from the side (at the back edge, as every item
 // comes on) along a quarter circle, from the middle of that side to the
 // middle of the front. Each starts where it left the cell it came from, so none jumps.
-void DrawBeltItems(ImDrawList* draw, const Conveyor& belt, ImVec2 min, float cell);
+// `facing`: the belt's, as seen on screen.
+void DrawBeltItems(ImDrawList* draw, const Conveyor& belt, ImVec2 min, float cell, Direction facing);
 // One item in the top-right corner of a building's footprint: the setting
 // the building is working to. Skipped when too far out to read.
 void DrawCornerItem(ImDrawList* draw, ImVec2 min, ImVec2 max, float cell, ItemKind kind);
@@ -428,7 +448,8 @@ void DrawMachineStatus(ImDrawList* draw, const Machine& machine, ImVec2 min, ImV
 void DrawCollectorStatus(ImDrawList* draw, const Collector& collector, ImVec2 min, ImVec2 max, float cell);
 // The items crossing a junction whose cell's top-left corner is `min`, each
 // as far across as it has got.
-void DrawJunctionItems(ImDrawList* draw, const Junction& junction, ImVec2 min, float cell);
+// `turns`: its ship's turned that many quarters clockwise on screen.
+void DrawJunctionItems(ImDrawList* draw, const Junction& junction, ImVec2 min, float cell, int turns);
 // The item a router holds, in the middle of its tile.
 void DrawRouterItem(ImDrawList* draw, const Router& router, ImVec2 min, float cell);
 // A sorter's or unloader's filter item (if any), in the middle of its tile.
@@ -594,6 +615,8 @@ void DrawFleetSection(World& world, const FleetShip& current);
 // whether its bridge is the active one, undocking each pair, and docking
 // another ship in its sector on either end.
 void DrawDocking(Fleet& fleet, const FleetShip& ship);
+// A docking port's side, for the player: "left", "right", "top", "bottom".
+const char* PortName(DockSide side);
 // The Route window: the stops of the ship shown's freight route, to edit,
 // start and stop.
 void DrawRouteWindow(World& world, FleetShip& current);

@@ -9,13 +9,19 @@
 // that built it.
 //
 // Docking is the only way items go from one ship to another. Every ship has
-// a docking port on its left and right edges (see ship_layout.h), each
-// kDockLanes lanes high; a ship's right port docks to another's left port,
-// in the same sector, neither in transit, so docked ships stand in a row
-// (a group), left to right. Each lane of a dock is closed, or carries items
-// one way across it as an express belt (see DockPort, building.h): the
-// lane's end on the sending ship takes items from the belts there, and the
-// fleet passes its front item over to the other ship's end each tick.
+// a docking port on each of its four sides (see ship_layout.h), each
+// kDockLanes lanes wide. Any port can dock to any port of another ship in the
+// same sector, neither in transit, as long as the ships then fit together:
+// the two ports face each other, lane to lane, which turns the second ship
+// (and its group) a quarter, half or three quarters about if the ports
+// aren't on opposite sides (left to right, bow to stern), and no hull of the
+// one group overlaps any of the other. Docked ships make a group, laid out
+// in one frame (group_view). Two ships of one group never dock again: when
+// two groups dock, every other pair of free ports that ends up face to face
+// across them docks too, closed. Each lane of a dock is closed, or carries
+// items one way across it as an express belt (see DockPort, building.h):
+// the lane's end on the sending ship takes items from the belts there, and
+// the fleet passes its front item over to the other ship's end each tick.
 // Undocking closes every lane, refunding what was on them to their bridges.
 // Docked ships can't jump (see World::jump).
 //
@@ -90,9 +96,10 @@ struct RouteStop {
     // condition; none: no docking. Its lanes, as seen from the ship on the
     // route: In carries items aboard it, Out off it.
     std::optional<int> dock_with = std::nullopt;
-    // Which of its own ports it docks by (to the other ship's port on the
-    // far side): the one its belts there run to.
+    // Which of its own ports it docks by (the one its belts there run to),
+    // and to which of the other ship's.
     DockSide port = DockSide::Left;
+    DockSide their_port = DockSide::Right;
     std::array<PortMode, kDockLanes> lanes{};
 
     bool operator==(const RouteStop&) const = default;
@@ -135,22 +142,65 @@ struct FleetShip {
 // Which way a dock's lane carries items.
 enum class Lane : std::uint8_t {
     Off,
-    ToRight,  // from the left ship to the right one
-    ToLeft,   // from the right ship to the left one
+    AToB,  // from ship `a` to ship `b`
+    BToA,
 };
 
-// Ship `left`'s right port docked to ship `right`'s left port.
+// Ship `a`'s port on `a_side` docked to ship `b`'s on `b_side`. Its lanes are
+// numbered as `a`'s port numbers them (see port_lane_step); `b`'s lane facing
+// lane i is dock_lane_across(a_side, b_side, i).
 struct Dock {
-    int left = 0;  // ship ids
-    int right = 0;
+    int a = 0;  // ship ids
+    DockSide a_side = DockSide::Right;
+    int b = 0;
+    DockSide b_side = DockSide::Left;
     std::array<Lane, kDockLanes> lanes{};
+
+    // Whether it's on ship `id`'s port on `side`.
+    bool on(int id, DockSide side) const { return (a == id && a_side == side) || (b == id && b_side == side); }
+    // The ship across it from ship `id` (one of its two).
+    int other(int id) const { return id == a ? b : a; }
 };
 
-// A ship of a docked group, and where its grid's (0, 0) is in the group's
-// view, the leftmost ship's grid (see Fleet::group_view).
+// The lane of a port on `to` facing lane `lane` of a port on `from` docked to
+// it: the same one, or the other way along (kDockLanes - 1 - lane), as the
+// two ports' lanes run the same way or not once they face each other.
+int dock_lane_across(DockSide from, DockSide to, int lane);
+
+// Turns of a quarter clockwise, 0 to 3.
+// The cell `p` becomes when the plane is turned `turns` quarters clockwise
+// about the origin (the corner of cell (0, 0)).
+GridPos turn_cell(GridPos p, int turns);
+// The step `v` turned so.
+GridPos turn_step(GridPos v, int turns);
+// The direction `d` turned so.
+Direction turn_direction(Direction d, int turns);
+
+// Where a ship's grid goes in a frame (a docked group's): turned `turns`
+// quarters clockwise, then moved by `offset`.
+struct Placement {
+    int turns = 0;
+    GridPos offset{0, 0};
+
+    // Where the ship's cell `p` is in the frame.
+    GridPos cell(GridPos p) const;
+    // The ship's cell at the frame's cell `v`.
+    GridPos local(GridPos v) const;
+    // Which way the ship's `d` points in the frame.
+    Direction direction(Direction d) const { return turn_direction(d, turns); }
+    // The ship's direction pointing the frame's way `d`.
+    Direction local_direction(Direction d) const { return turn_direction(d, 4 - turns); }
+    // This placement, followed by `then` (from this frame into another).
+    Placement then(const Placement& next) const;
+
+    bool operator==(const Placement&) const = default;
+};
+
+// A ship of a docked group, and where its grid goes in the group's frame
+// (see Fleet::group_view).
 struct GroupMember {
     int id = 0;
-    GridPos offset{0, 0};
+    Placement at;
 };
 
 // Why a launch or a dock did (or didn't) happen.
@@ -164,6 +214,7 @@ enum class FleetResult {
     InTransit,      // a ship is between sectors
     PortTaken,      // something is docked there already
     SameGroup,      // already docked together, through others
+    Collides,       // the ships would overlap
 };
 
 // A short player-facing explanation ("Not every thruster is charged", ...).
@@ -197,6 +248,14 @@ private:
     // Keeps exactly one active bridge in every group, and points every
     // ship's stock at its group's.
     void settle_groups();
+    // Ship `b`'s group laid out in the frame of ship `a`'s group_view so
+    // that `b`'s port on `b_side` faces `a`'s on `a_side`, lane to lane.
+    std::vector<GroupMember> mated_view(int a, DockSide a_side, int b, DockSide b_side) const;
+    // Whether any hull of the ships in `one` overlaps any in `other` (both
+    // laid out in one frame).
+    bool overlap(const std::vector<GroupMember>& one, const std::vector<GroupMember>& other) const;
+    // Adds the dock (whose ports must be free), setting its lanes.
+    void add_dock(const Dock& dock);
 
 public:
     // No ships yet (loading fills it in). Games start from new_game().
@@ -222,33 +281,59 @@ public:
     FleetResult can_launch(int from, const ShipLayout& layout) const;
     // Takes `layout`'s cost from ship `from`'s stock (its group's active
     // bridge) and launches a new ship in that layout (Ship::from_layout) into
-    // the same sector, named "Ship <id>", docked to ship `from` (on its right
-    // if that port is free, else its left; with neither free, to the right
-    // end of its group). On success, `launched` (if given) is set to its id.
+    // the same sector, named "Ship <id>", docked to ship `from` by the first
+    // of its right, left, stern and bow ports where it fits (by its own port
+    // on the far side, so it stands upright beside it); where none do, to
+    // another ship of the group so; where none of those, undocked. On
+    // success, `launched` (if given) is set to its id.
     FleetResult launch(int from, const ShipLayout& layout, int* launched = nullptr);
 
-    // Whether dock(left, right) would succeed.
-    FleetResult can_dock(int left, int right) const;
-    // Docks ship `left`'s right port to ship `right`'s left port, its lanes
-    // set to `lanes`.
-    FleetResult dock(int left, int right, std::array<Lane, kDockLanes> lanes = {});
-    // Undocks ships `a` and `b` (either way round); false if they aren't
-    // docked to each other.
+    // Whether dock(a, a_side, b, b_side) would succeed.
+    FleetResult can_dock(int a, DockSide a_side, int b, DockSide b_side) const;
+    // Docks ship `a`'s port on `a_side` to ship `b`'s on `b_side`, its lanes
+    // set to `lanes` (numbered as `a`'s port numbers them), then every other
+    // pair of free ports facing each other across the two groups, closed.
+    // The two groups become one, whose active bridge is `a`'s group's.
+    FleetResult dock(int a, DockSide a_side, int b, DockSide b_side, std::array<Lane, kDockLanes> lanes = {});
+    // The same, `left`'s right port to `right`'s left one.
+    FleetResult can_dock(int left, int right) const { return can_dock(left, DockSide::Right, right, DockSide::Left); }
+    FleetResult dock(int left, int right, std::array<Lane, kDockLanes> lanes = {}) {
+        return dock(left, DockSide::Right, right, DockSide::Left, lanes);
+    }
+    // Where ship `b`'s group would go in the frame of ship `a`'s group_view,
+    // docked so (whether or not it can be).
+    std::vector<GroupMember> dock_preview(int a, DockSide a_side, int b, DockSide b_side) const {
+        return mated_view(a, a_side, b, b_side);
+    }
+    // Undocks the dock on ship `id`'s port on `side`; false if there's none.
+    bool undock(int id, DockSide side);
+    // Undocks ships `a` and `b` (every dock between them); false if they
+    // aren't docked to each other.
     bool undock(int a, int b);
     // Undocks ship `id` from every ship it's docked to.
     void undock_all(int id);
-    // Sets lane `lane` of the dock between `left` and `right`; false if
-    // there's no such dock or lane.
-    bool set_lane(int left, int right, int lane, Lane mode);
+    // Sets lane `lane` of the dock between `a` and `b` (`a` its ship `a`,
+    // numbered as `a`'s port numbers it); false if there's no such dock or
+    // lane.
+    bool set_lane(int a, int b, int lane, Lane mode);
+    // Sets lane `lane` (numbered as its port numbers it) of the dock on
+    // ship `id`'s port on `side` to carry items out of it, into it, or
+    // neither; false if there's no such dock or lane.
+    bool set_port_lane(int id, DockSide side, int lane, PortMode mode);
+    // How lane `lane` of ship `id`'s port on `side` carries items, as its
+    // dock has it (Off undocked).
+    PortMode port_lane(int id, DockSide side, int lane) const;
     const std::vector<Dock>& get_docks() const { return docks; }
     // The dock on ship `id`'s `side`, if any.
     const Dock* dock_on(int id, DockSide side) const;
     // Whether ship `id` is docked to any other.
     bool docked(int id) const;
-    // Ship `id`'s docked group, left to right (just itself, undocked).
+    // Ship `id`'s docked group (just itself, undocked): its oldest ship
+    // first, then the ships docked to those already listed, in turn.
     std::vector<int> group(int id) const;
-    // The same, with where each ship's grid sits in the group's view: the
-    // first one's at (0, 0), each next one's to its right, port to port.
+    // The same, with where each ship's grid goes in the group's frame: the
+    // first one's upright at (0, 0), each next one's port to port with a
+    // ship before it.
     std::vector<GroupMember> group_view(int id) const;
     // The ship whose bridge is the active one in ship `id`'s group.
     int active_of(int id) const;

@@ -35,6 +35,7 @@ bool ShortcutPressed(ImGuiKey key) {
 }
 
 BuildUiState g_build;
+DockUiState g_dock;
 
 std::unordered_map<int, BuildHistory> g_undo;
 
@@ -124,6 +125,7 @@ void SwitchToShip(int id, bool same_view) {
         f.cameras.erase(id);
         g_build.inspected.reset();
         g_build.inspected_building = nullptr;
+        g_dock = {};
     }
     f.current = id;
     f.renaming.reset();

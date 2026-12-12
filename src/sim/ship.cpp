@@ -85,15 +85,16 @@ Ship Ship::from_layout(const ShipLayout& ship_layout) {
 }
 
 void Ship::add_ports() {
-    for (const DockSide side : {DockSide::Left, DockSide::Right})
+    for (const DockSide side : kDockSides)
         for (int lane = 0; lane < kDockLanes; ++lane)
-            add_building(port_cell(side, lane),
-                         make_building(ItemKind::DockingPort, side == DockSide::Left ? Direction::West : Direction::East));
+            if (!building_anchored_at(port_cell(side, lane)))
+                add_building(port_cell(side, lane), make_building(ItemKind::DockingPort, outward_of(side)));
 }
 
 GridPos Ship::port_cell(DockSide side, int lane) const {
-    const GridPos top = layout_to_grid(*layout, layout_port(*layout, side));
-    return {top.x, top.y + lane};
+    const GridPos first = layout_to_grid(*layout, layout_port(*layout, side));
+    const GridPos step = port_lane_step(side);
+    return {first.x + step.x * lane, first.y + step.y * lane};
 }
 
 DockPort& Ship::port(DockSide side, int lane) {
@@ -200,7 +201,7 @@ TunnelPreview Ship::tunnel_preview(GridPos p, Direction facing) const {
 }
 
 int Ship::built_count() const {
-    const int fixed = layout ? 1 + static_cast<int>(layout->engines.size()) + 2 * kDockLanes : 0;
+    const int fixed = layout ? 1 + static_cast<int>(layout->engines.size()) + 4 * kDockLanes : 0;
     return std::max(0, static_cast<int>(placed.size()) - fixed);
 }
 

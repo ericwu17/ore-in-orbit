@@ -69,12 +69,19 @@ void test_new_game() {
 void test_ports() {
     for (const ShipLayout& layout : all_layouts()) {
         Ship ship = Ship::from_layout(layout);
-        for (const DockSide side : {DockSide::Left, DockSide::Right})
+        for (const DockSide side : kDockSides)
             for (int lane = 0; lane < kDockLanes; ++lane) {
                 const GridPos p = ship.port_cell(side, lane);
                 assert(ship.has_hull(p));
-                // On the edge: no hull beyond it.
-                assert(!ship.has_hull(neighbor(p, side == DockSide::Left ? Direction::West : Direction::East)));
+                // On the edge: no hull beyond it, nor to either side of the
+                // jutting port, beyond its ends.
+                assert(!ship.has_hull(neighbor(p, outward_of(side))));
+                const Direction along = side == DockSide::Left || side == DockSide::Right ? Direction::South : Direction::East;
+                if (lane == 0)
+                    assert(!ship.has_hull(neighbor(p, rotated_cw(rotated_cw(along)))));
+                if (lane == kDockLanes - 1)
+                    assert(!ship.has_hull(neighbor(p, along)));
+                assert(ship.port(side, lane).get_outward() == outward_of(side));
                 assert(ship.port(side, lane).get_mode() == PortMode::Off);
                 assert(ship.remove_building(p) == BuildResult::NotRemovable);
             }
@@ -111,22 +118,30 @@ void test_launch() {
     assert(ship.hull_count() == layout_hull_count(skiff));
     assert(ship.building_anchored_at(bridge_pos()) == &ship.get_bridge());
     assert(ship.thrusters().size() == skiff.engines.size());
-    assert(ship.placement_order().size() == 1 + skiff.engines.size() + 2 * kDockLanes);
+    assert(ship.placement_order().size() == 1 + skiff.engines.size() + 4 * kDockLanes);
     assert(ship.inventory().total() == 0);
 
     // Docked to the right of the ship that built it, whose bridge stays the
     // active one.
     const Dock* dock = fleet.dock_on(flagship, DockSide::Right);
-    assert(dock && dock->left == flagship && dock->right == id);
+    assert(dock && dock->a == flagship && dock->b == id);
     assert(fleet.group(id) == (std::vector<int>{flagship, id}));
     assert(fleet.active_of(id) == flagship && !launched->active);
 
-    // The next one goes on its left, and the one after at the right end.
+    // The next ones go on its left, below it, then above it, each upright;
+    // with all four of its ports taken, beside another of the group.
     const int third = launch_from(world);
     assert(third != id && third != flagship);
-    assert(fleet.group(flagship) == (std::vector<int>{third, flagship, id}));
+    assert(fleet.dock_on(flagship, DockSide::Left)->on(third, DockSide::Right));
     const int fourth = launch_from(world);
-    assert(fleet.group(flagship) == (std::vector<int>{third, flagship, id, fourth}));
+    assert(fleet.dock_on(flagship, DockSide::Bottom)->on(fourth, DockSide::Top));
+    const int fifth = launch_from(world);
+    assert(fleet.dock_on(flagship, DockSide::Top)->on(fifth, DockSide::Bottom));
+    const int sixth = launch_from(world);
+    assert(fleet.docked(sixth) && fleet.group(flagship).size() == 6);
+    for (const GroupMember& m : fleet.group_view(flagship))
+        assert(m.at.turns == 0);
+    assert(fleet.group(flagship).front() == flagship);
     assert(fleet.active_of(fourth) == flagship);
 }
 
@@ -164,13 +179,14 @@ void test_dock_rules() {
 
     // Either way round, a right port to a left one.
     assert(fleet.dock(b, a) == FleetResult::Ok);
-    assert(fleet.group(a) == (std::vector<int>{b, a}));
+    // The oldest ship comes first, upright.
+    assert(fleet.group(a) == (std::vector<int>{a, b}));
     assert(fleet.can_dock(b, a) == FleetResult::PortTaken);
-    // A ring isn't a row.
+    // Two ships of one group never dock again.
     assert(fleet.can_dock(a, b) == FleetResult::SameGroup);
-    // A third one can join at either end, but not where a port is taken.
+    // A third one can join, but not where a port is taken.
     const int c = launch_from(world, a);  // goes on a's right, free
-    assert(fleet.group(a) == (std::vector<int>{b, a, c}));
+    assert(fleet.group(a) == (std::vector<int>{a, b, c}));
     assert(fleet.can_dock(c, b) == FleetResult::SameGroup);
     fleet.undock_all(a);
     assert(!fleet.docked(a) && !fleet.docked(b) && !fleet.docked(c));
@@ -191,12 +207,145 @@ void test_group_view() {
     assert(fleet.launch(a, *find_layout("hauler"), &b) == FleetResult::Ok);
     const std::vector<GroupMember> view = fleet.group_view(b);
     assert(view.size() == 2 && view[0].id == a && view[1].id == b);
-    assert(view[0].offset.x == 0 && view[0].offset.y == 0);
+    assert(view[0].at == Placement{} && view[1].at.turns == 0);
     for (int lane = 0; lane < kDockLanes; ++lane) {
         const GridPos l = fleet.find(a)->ship.port_cell(DockSide::Right, lane);
         const GridPos r = fleet.find(b)->ship.port_cell(DockSide::Left, lane);
-        assert(r.x + view[1].offset.x == l.x + 1 && r.y + view[1].offset.y == l.y);
+        assert(view[1].at.cell(r) == neighbor(l, Direction::East));
     }
+}
+
+// Launches a ship in layout `id` from the flagship, then undocks it; returns
+// its id.
+int launch_loose(World& world, const char* id) {
+    Fleet& fleet = world.get_fleet();
+    for (std::size_t t = 0; t < all_techs().size(); ++t)
+        fleet.get_progress().grant(t);
+    const ShipLayout& layout = *find_layout(id);
+    fleet.flagship().ship.stock().add(layout.cost);
+    int launched = 0;
+    assert(fleet.launch(fleet.flagship().id, layout, &launched) == FleetResult::Ok);
+    fleet.undock_all(launched);
+    return launched;
+}
+
+// Where ship `id` goes in its group's frame.
+Placement placed(const Fleet& fleet, int id) {
+    for (const GroupMember& m : fleet.group_view(id))
+        if (m.id == id)
+            return m.at;
+    assert(false);
+    return {};
+}
+
+// Turning cells, steps and directions, and placements, undo and compose.
+void test_turns() {
+    for (int t = 0; t < 4; ++t) {
+        const Placement p{t, {5, -7}};
+        for (const GridPos c : {GridPos{0, 0}, GridPos{3, 9}, GridPos{-2, 4}}) {
+            assert(p.local(p.cell(c)) == c);
+            // A cell's neighbor turns with it.
+            for (const Direction d : {Direction::North, Direction::East, Direction::South, Direction::West})
+                assert(p.cell(neighbor(c, d)) == neighbor(p.cell(c), p.direction(d)));
+        }
+        assert(p.local_direction(p.direction(Direction::East)) == Direction::East);
+        const Placement q{(t + 1) % 4, {-3, 2}};
+        const GridPos c{4, 1};
+        assert(p.then(q).cell(c) == q.cell(p.cell(c)));
+    }
+    assert(turn_cell({0, 0}, 1) == (GridPos{-1, 0}));
+    assert(turn_direction(Direction::North, 1) == Direction::East);
+    // Facing ports on opposite sides number their lanes the same way; a right
+    // port facing a bow port, the other way along.
+    assert(dock_lane_across(DockSide::Right, DockSide::Left, 1) == 1);
+    assert(dock_lane_across(DockSide::Bottom, DockSide::Top, 0) == 0);
+    assert(dock_lane_across(DockSide::Right, DockSide::Top, 0) == kDockLanes - 1);
+    assert(dock_lane_across(DockSide::Right, DockSide::Right, 1) == kDockLanes - 2);
+}
+
+// Any port docks to any other: the second ship turns so the two face each
+// other, lane to lane, and its lanes carry items across.
+void test_turned_dock() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int a = fleet.flagship().id;
+    const int b = launch_loose(world, "skiff");
+    assert(!fleet.docked(a) && !fleet.docked(b));
+    assert(fleet.dock(a, DockSide::Right, b, DockSide::Top) == FleetResult::Ok);
+    // b's bow faces west, toward a: turned three quarters.
+    const Placement pb = placed(fleet, b);
+    assert(placed(fleet, a) == Placement{} && pb.turns == 3);
+    const Ship& sa = fleet.find(a)->ship;
+    const Ship& sb = fleet.find(b)->ship;
+    for (int lane = 0; lane < kDockLanes; ++lane)
+        assert(pb.cell(sb.port_cell(DockSide::Top, kDockLanes - 1 - lane)) ==
+               neighbor(sa.port_cell(DockSide::Right, lane), Direction::East));
+    assert(fleet.dock_on(b, DockSide::Top) == fleet.dock_on(a, DockSide::Right));
+    // Lanes as each ship's port numbers them.
+    assert(fleet.set_port_lane(a, DockSide::Right, 0, PortMode::Out));
+    assert(fleet.port_lane(a, DockSide::Right, 0) == PortMode::Out);
+    assert(fleet.port_lane(b, DockSide::Top, kDockLanes - 1) == PortMode::In);
+    assert(sb.port(DockSide::Top, kDockLanes - 1).get_mode() == PortMode::In);
+    assert(sb.port(DockSide::Top, 0).get_mode() == PortMode::Off);
+    assert(fleet.set_port_lane(b, DockSide::Top, 1, PortMode::Out));
+    assert(sa.port(DockSide::Right, kDockLanes - 2).get_mode() == PortMode::In);
+
+    // An item put on a's sending lane ends up on b's lane facing it (with
+    // nothing past it, it waits there).
+    Ship& ma = fleet.find(a)->ship;
+    DockPort& from = ma.port(DockSide::Right, 0);
+    assert(from.has_room_at(0));
+    from.insert(ItemKind::IronPlate, 0);
+    run(world, kTicksPerSecond);
+    assert(from.get_items().empty());
+    assert(sb.port(DockSide::Top, kDockLanes - 1).get_items().size() == 1);
+
+    // Undocking by either end.
+    assert(fleet.undock(b, DockSide::Top) && !fleet.docked(a) && !fleet.docked(b));
+}
+
+// Ships that would overlap don't dock; when two groups dock, every other
+// pair of free ports facing each other docks too, and two ships of one group
+// never dock again.
+void test_dock_geometry() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int a = fleet.flagship().id;
+    const int b = launch_loose(world, "skiff");
+    const int c = launch_loose(world, "skiff");
+    const int d = launch_loose(world, "skiff");
+    // a b
+    // c d
+    assert(fleet.dock(a, b) == FleetResult::Ok);
+    assert(fleet.dock(a, DockSide::Bottom, c, DockSide::Top) == FleetResult::Ok);
+    assert(fleet.dock(c, d) == FleetResult::Ok);
+    // b's stern and d's bow met: docked, closed.
+    const Dock* closing = fleet.dock_on(b, DockSide::Bottom);
+    assert(closing && closing->on(d, DockSide::Top));
+    for (const Lane l : closing->lanes)
+        assert(l == Lane::Off);
+    assert(fleet.group(a).size() == 4);
+    assert(fleet.can_dock(b, DockSide::Left, c, DockSide::Right) == FleetResult::PortTaken);
+    assert(fleet.can_dock(b, DockSide::Right, c, DockSide::Left) == FleetResult::SameGroup);
+    // Undocking one of a ring leaves the group whole.
+    assert(fleet.undock(b, DockSide::Bottom));
+    assert(fleet.group(d).size() == 4);
+
+    // A frigate docked above a, a skiff above b: their sterns would overlap.
+    World other;
+    Fleet& f2 = other.get_fleet();
+    const int p = f2.flagship().id;
+    const int q = launch_loose(other, "skiff");
+    const int frigate = launch_loose(other, "frigate");
+    const int r = launch_loose(other, "skiff");
+    assert(f2.dock(p, q) == FleetResult::Ok);
+    assert(f2.dock(q, DockSide::Top, r, DockSide::Bottom) == FleetResult::Ok);
+    assert(f2.can_dock(p, DockSide::Top, frigate, DockSide::Bottom) == FleetResult::Collides);
+    assert(f2.dock(p, DockSide::Top, frigate, DockSide::Bottom) == FleetResult::Collides);
+    assert(!f2.docked(frigate));
+    // Once the skiff leaves, it fits.
+    assert(f2.undock(q, r));
+    assert(f2.dock(p, DockSide::Top, frigate, DockSide::Bottom) == FleetResult::Ok);
 }
 
 // Docked ships can't jump.
@@ -274,7 +423,7 @@ void test_lane_moves_items() {
     // The belts into a closed port's end don't feed it.
     assert(second.port(DockSide::Left, 0).get_items().empty());
 
-    assert(fleet.set_lane(a, b, 0, Lane::ToRight));
+    assert(fleet.set_lane(a, b, 0, Lane::AToB));
     assert(flag.port(DockSide::Right, 0).get_mode() == PortMode::Out);
     assert(second.port(DockSide::Left, 0).get_mode() == PortMode::In);
     run(world, 30 * kTicksPerSecond);
@@ -357,6 +506,9 @@ int main() {
     test_layout_unlocks();
     test_dock_rules();
     test_group_view();
+    test_turns();
+    test_turned_dock();
+    test_dock_geometry();
     test_docked_no_jump();
     test_active_bridge();
     test_lane_moves_items();

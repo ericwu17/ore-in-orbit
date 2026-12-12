@@ -53,6 +53,67 @@ def ion_thruster(c):
         c.hline(int(cx) - 10, int(cx) + 10, bottom + 3, ION[1])
 
 
+# The same thruster seen with its ship turned a quarter (the game never turns
+# a sprite that isn't square): 3 cells wide, 2 high, its bells flaring toward
+# the stern. Lit from the top left like every sprite, so it's drawn, not
+# rotated or mirrored. Sideways: the bow points East, the bells flare West;
+# SidewaysWest: the bow points West, the bells flare East.
+def ion_thruster_sideways(c, bells_west):
+    # x as drawn for bells flaring West; mirrored about the middle otherwise.
+    W = 96
+
+    def X(x):
+        return x if bells_west else W - 1 - x
+
+    def rect(x0, y0, x1, y1, col):
+        c.rect(min(X(x0), X(x1)), y0, max(X(x0), X(x1)), y1, col)
+
+    base_plate(c, GUNMETAL)
+    # Fuel feed and coils at the bow end.
+    rect(62, 10, 87, 53, OUTLINE)
+    c.plate(min(X(63), X(86)), 11, max(X(63), X(86)), 52, (70, 78, 92), edge=1, outline=None)
+    for y in range(14, 50, 4):
+        rect(66, y, 83, y + 2, (176, 110, 60))
+        c.hline(min(X(66), X(83)), max(X(66), X(83)), y, (220, 160, 100))
+        c.hline(min(X(66), X(83)), max(X(66), X(83)), y + 2, (120, 66, 36))
+    rect(51, 28, 61, 35, OUTLINE)
+    rect(51, 29, 61, 34, STEEL[2])
+    for cy in (18.5, 45.5):
+        top, bottom = 51, 7  # the bell's narrow end, and its mouth
+        rect(50, int(cy) - 6, 57, int(cy) + 7, OUTLINE)
+        c.plate(min(X(51), X(56)), int(cy) - 5, max(X(51), X(56)), int(cy) + 6, (110, 120, 136), edge=1,
+                outline=None)
+        for x in range(bottom, top + 1):
+            t = (top - x) / (top - bottom)
+            half = 4 + 9 * t ** 1.6
+            y0, y1 = int(round(cy - half)), int(round(cy + half)) - 1
+            c.set(X(x), y0 - 1, OUTLINE)
+            c.set(X(x), y1 + 1, OUTLINE)
+            for y in range(y0, y1 + 1):
+                u = (y + 0.5 - (cy - half)) / (2 * half)  # 0 top .. 1 bottom: lit from above
+                v = 0.85 - 0.75 * u
+                if (top - x) % 9 == 8:
+                    v -= 0.25  # cooling bands
+                c.set(X(x), y, dither_pick(STEEL, v, X(x), y))
+        # The mouth, glowing.
+        for x in range(bottom - 3, bottom + 3):
+            for y in range(int(cy) - 14, int(cy) + 15):
+                dx, dy = (x + 0.5 - bottom) / 2.6, (y + 0.5 - cy) / 12.5
+                if dx * dx + dy * dy <= 1:
+                    c.set(X(x), y, dither_pick(ION, 1 - (dx * dx + dy * dy), X(x), y))
+        c.vline(X(bottom - 3), int(cy) - 10, int(cy) + 10, ION[1])
+
+
+@building("IonThrusterSideways", 3, 2)
+def ion_thruster_sideways_east(c):
+    ion_thruster_sideways(c, bells_west=True)
+
+
+@building("IonThrusterSidewaysWest", 3, 2)
+def ion_thruster_sideways_west(c):
+    ion_thruster_sideways(c, bells_west=False)
+
+
 DOCK_AMBER = (232, 176, 52)
 
 

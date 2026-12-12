@@ -377,6 +377,10 @@ void DrawHintBar(ImVec2 min, float width) {
         Hint(PanKeys().c_str(), "pan");
         Hint("Wheel", "zoom");
         Hint(KeyName(Action::StarMap), "back to the ship");
+    } else if (g_dock.ship) {
+        Hint("LMB", "a port in the picker: dock to it");
+        Hint("RMB", "let go of the port");
+        Hint(KeyName(Action::Pause), "let go");
     } else if (bp.tool == Tool::Copy) {
         Hint("Drag", "box over what to copy");
         Hint("RMB", "stop");
@@ -403,8 +407,10 @@ void DrawHintBar(ImVec2 min, float width) {
         Hint(KeyName(Action::Pick), "pick / build nothing");
         Hint("Shift", "settings");
     } else {
-        Hint("LMB", "inspect");
+        Hint("LMB", "inspect (a free docking port: dock)");
         Hint("RMB", "remove");
+        Hint((std::string(KeyName(Action::TurnViewLeft)) + " " + KeyName(Action::TurnViewRight)).c_str(),
+             "turn the view");
         Hint(KeyName(Action::Pick), "pick the building under the mouse");
         Hint(BuildKeys().c_str(), "build");
         Hint(("Drag, " + PanKeys()).c_str(), "pan");
@@ -491,8 +497,9 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
-    // it again (or, there, the settings); first, though, it puts
-    // the copy / paste tool away, or the building picked to place, then
+    // it again (or, there, the settings); first, though, it lets go of
+    // the docking port armed, or puts the copy / paste tool away, or the
+    // building picked to place, then
     // closes what's open, one at a time:
     // the Build a new ship window, the Shop, the
     // encyclopedia, the inspector, the keys overlay, the star map, the
@@ -512,7 +519,9 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         } else if (paused) {
             paused = false;
             PlayUi(audio::Sound::UiPanelClose);
-        } else if (bp.tool != Tool::Build)
+        } else if (g_dock.ship)
+            g_dock = {};
+        else if (bp.tool != Tool::Build)
             LeaveBlueprintTool();
         else if (g_build.selected)
             g_build.selected.reset();
@@ -571,7 +580,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             if (kind && is_placeable(*kind)) {
                 g_build.selected = kind;
                 if (is_rotatable(*kind))
-                    g_build.facing = b->facing();
+                    g_build.facing = turn_direction(b->facing(), g_build.hover_turns);  // as seen
                 if (const std::optional<BuildingSettings> settings = SettingsOf(*b))
                     RememberSettings(*settings);
             } else {
@@ -580,6 +589,10 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         }
         if (ActionPressed(Action::KeysList))
             g_build.show_keys = !g_build.show_keys;
+        if (ActionPressed(Action::TurnViewLeft) && !g_map.shown)
+            g_camera.turn_request -= 1;
+        if (ActionPressed(Action::TurnViewRight) && !g_map.shown)
+            g_camera.turn_request += 1;
         if (ActionPressed(Action::Rotate)) {
             // Shift turns it back the other way: three quarter turns, for a
             // blueprint.
