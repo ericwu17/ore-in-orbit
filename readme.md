@@ -447,7 +447,8 @@ the recipe book.
 - **W A S D** (hold), **middle drag**, or **left drag with nothing selected
   to build**: pan the grid. With an item selected, a left drag builds.
 - **M**: the star map; click a sector for its details, and to jump the
-  ship shown there. W A S D or drag to pan, mouse wheel to zoom.
+  ship shown there; hover a ship's marker for its name, and click it to
+  switch to that ship. W A S D or drag to pan, mouse wheel to zoom.
 - **, / .**: turn the view of the ship (or docked group) shown a quarter
   left / right (or the arrow buttons at the grid's top-right corner).
 - **[ / ]**: show the previous / next ship of the fleet (or click its tab

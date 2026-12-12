@@ -365,7 +365,7 @@ void DrawHintBar(ImVec2 min, float width) {
         Hint("RMB", "cancel");
         Hint(KeyName(Action::Pause), "cancel");
     } else if (g_map.shown) {
-        Hint("LMB", "sector details");
+        Hint("LMB", "sector details, or switch to a ship");
         Hint("Drag", "pan");
         Hint(PanKeys().c_str(), "pan");
         Hint("Wheel", "zoom");
