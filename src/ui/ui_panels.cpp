@@ -518,9 +518,22 @@ bool HasSettings(const Building& b) {
     return settings && settings->has_filter;
 }
 
-// The dock on ship `ship`'s port on `side`: who it's docked with, and which
-// way each lane carries items (a combo per lane), and undocking.
-void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side) {
+// Which way `d` points on screen, as an arrow: >, <, v or ^.
+char ArrowOf(Direction d) {
+    switch (d) {
+    case Direction::North: return '^';
+    case Direction::East:  return '>';
+    case Direction::South: return 'v';
+    case Direction::West:  return '<';
+    }
+    return '>';
+}
+
+// The dock on ship `ship`'s port on `side`, which points `outward` (the
+// ship's own way): who it's docked with, and which way each lane carries
+// items (a combo per lane, each way an arrow as seen on screen), and
+// undocking.
+void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side, Direction outward) {
     const Dock* dock = fleet.dock_on(ship.id, side);
     ImGui::SeparatorText("Docking lanes");
     if (!dock) {
@@ -531,10 +544,19 @@ void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side) {
     const FleetShip& other = *fleet.find(dock->other(ship.id));
     ImGui::TextColored(theme::kTextDim, "The %s port, docked with %s. Each lane is an express belt, either way:",
                        PortName(side), other.name.c_str());
-    const auto name = [](PortMode m) -> const char* {
+    // The ship turned as it's seen on screen (its place in its group's
+    // view, turned as the camera is), and so which way Out and In go there.
+    int turns = 0;
+    for (const GroupMember& m : fleet.group_view(ship.id))
+        if (m.id == ship.id)
+            turns = m.at.then(Placement{g_camera.turns, {0, 0}}).turns;
+    const Direction out_way = turn_direction(outward, turns);
+    const char out_arrow[2] = {ArrowOf(out_way), '\0'};
+    const char in_arrow[2] = {ArrowOf(rotated_cw(rotated_cw(out_way))), '\0'};
+    const auto name = [&](PortMode m) -> const char* {
         switch (m) {
-        case PortMode::Out: return "Out";
-        case PortMode::In:  return "In";
+        case PortMode::Out: return out_arrow;
+        case PortMode::In:  return in_arrow;
         case PortMode::Off: return "Closed";
         }
         return "Closed";
@@ -554,8 +576,8 @@ void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side) {
                 }
             ImGui::EndCombo();
         }
-        ImGui::SetItemTooltip("Out carries items off %s, onto %s; In the other way", ship.name.c_str(),
-                              other.name.c_str());
+        ImGui::SetItemTooltip("%s carries items off %s, onto %s; %s the other way", out_arrow, ship.name.c_str(),
+                              other.name.c_str(), in_arrow);
         ImGui::PopID();
     }
     if (ImGui::Button(("Undock " + other.name).c_str(), ImVec2(-FLT_MIN, 0.0f))) {
@@ -579,7 +601,7 @@ void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
         return;
     }
     if (const auto* port = dynamic_cast<const DockPort*>(&b)) {
-        DrawDockLanes(fleet, shown, dock_side_facing(port->get_outward()));
+        DrawDockLanes(fleet, shown, dock_side_facing(port->get_outward()), port->get_outward());
         return;
     }
     ImGui::SeparatorText("Settings");
