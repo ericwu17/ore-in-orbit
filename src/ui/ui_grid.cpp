@@ -525,8 +525,9 @@ void OutlinePort(ImDrawList* draw, const Ship& ship, DockSide side, const Placem
 }
 
 // The picker of ports to dock the armed port to (see DockUiState): each
-// other ship in its sector, not docked with it, drawn small and upright,
-// its ports to click. Sets g_dock.preview to the port the mouse is on.
+// other docked group in its sector (a ship on its own is a group of one),
+// drawn small as it's laid out (group_view), its free ports to click. Sets
+// g_dock.preview to the port the mouse is on.
 void DrawDockPicker(Fleet& fleet, const FleetShip& armed, ImVec2 at) {
     DockUiState& dock = g_dock;
     dock.preview.reset();
@@ -543,70 +544,116 @@ void DrawDockPicker(Fleet& fleet, const FleetShip& armed, ImVec2 at) {
     ImGui::Text("Dock %s's %s port to...", armed.name.c_str(), PortName(dock.side));
     ImGui::TextColored(theme::kTextDim, "Click a port of another ship here. Right-click or %s to cancel.",
                        KeyName(Action::Pause));
-    const std::vector<int> group = fleet.group(armed.id);
+    // Ships already shown (as part of a group listed before), the armed
+    // ship's group among them.
+    std::vector<int> seen = fleet.group(armed.id);
     bool any = false;
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
-        if (std::find(group.begin(), group.end(), s->id) != group.end() || s->sector != armed.sector ||
+        if (std::find(seen.begin(), seen.end(), s->id) != seen.end() || s->sector != armed.sector ||
             s->in_transit() || armed.in_transit())
             continue;
-        const ShipLayout* layout = s->ship.get_layout();
-        if (!layout)
+        const std::vector<GroupMember> members = fleet.group_view(s->id);
+        for (const GroupMember& m : members)
+            seen.push_back(m.id);
+        // The group's hull, in its frame: the box holding it all.
+        GridPos lo{1 << 30, 1 << 30};
+        GridPos hi{-(1 << 30), -(1 << 30)};
+        std::string title;
+        for (const GroupMember& m : members) {
+            const FleetShip* fs = fleet.find(m.id);
+            const ShipLayout* layout = fs ? fs->ship.get_layout() : nullptr;
+            if (!layout)
+                continue;
+            title += (title.empty() ? "" : " + ") + fs->name;
+            for (const HullRect& r : layout->hull) {
+                const auto [v, size] = ViewRect(m.at, layout_to_grid(*layout, r.at), r.size);
+                lo = {std::min(lo.x, v.x), std::min(lo.y, v.y)};
+                hi = {std::max(hi.x, v.x + size.w), std::max(hi.y, v.y + size.h)};
+            }
+        }
+        if (title.empty())
             continue;
         any = true;
         ImGui::PushID(s->id);
-        ImGui::SeparatorText(s->name.c_str());
-        // The ship, upright, `scale` pixels a cell, with a margin for its ports.
-        const GridSize bounds = layout_bounds(*layout);
-        const float box = fh * 5.0f;
-        const float scale = box / static_cast<float>(std::max(bounds.w, bounds.h));
+        ImGui::SeparatorText(title.c_str());
+        // The group, `scale` pixels a cell, at most `box_w` by `box_h`, with
+        // a margin for its ports.
+        const float w = static_cast<float>(hi.x - lo.x);
+        const float h = static_cast<float>(hi.y - lo.y);
+        const float box_w = fh * 9.0f;
+        const float box_h = fh * 5.0f;
+        const float scale = std::min(box_w / w, box_h / h);
         const float margin = fh * 0.4f;
         const ImVec2 origin(ImGui::GetCursorScreenPos().x + margin, ImGui::GetCursorScreenPos().y + margin);
+        const auto to_screen = [&](GridPos v) {
+            return ImVec2(origin.x + static_cast<float>(v.x - lo.x) * scale,
+                          origin.y + static_cast<float>(v.y - lo.y) * scale);
+        };
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        for (const HullRect& r : layout->hull)
-            draw->AddRectFilled(ImVec2(origin.x + static_cast<float>(r.at.x) * scale, origin.y + static_cast<float>(r.at.y) * scale),
-                                ImVec2(origin.x + static_cast<float>(r.at.x + r.size.w) * scale,
-                                       origin.y + static_cast<float>(r.at.y + r.size.h) * scale),
-                                theme::U32(theme::kTileHull));
-        const ImVec2 after(ImGui::GetCursorScreenPos().x,
-                           origin.y + static_cast<float>(bounds.h) * scale + margin + ImGui::GetStyle().ItemSpacing.y);
-        for (const DockSide side : kDockSides) {
-            const GridPos first = layout_port(*layout, side);
-            const GridPos step = port_lane_step(side);
-            ImVec2 min(origin.x + static_cast<float>(first.x) * scale, origin.y + static_cast<float>(first.y) * scale);
-            ImVec2 max(origin.x + static_cast<float>(first.x + 1 + step.x * (kDockLanes - 1)) * scale,
-                       origin.y + static_cast<float>(first.y + 1 + step.y * (kDockLanes - 1)) * scale);
-            // Big enough to click: grown about its middle.
-            const float grow = std::max(0.0f, fh * 0.45f - std::min(max.x - min.x, max.y - min.y)) * 0.5f;
-            min = ImVec2(min.x - grow, min.y - grow);
-            max = ImVec2(max.x + grow, max.y + grow);
-            const FleetResult result = fleet.can_dock(armed.id, dock.side, s->id, side);
-            ImGui::SetCursorScreenPos(min);
-            ImGui::PushID(static_cast<int>(side));
-            const bool clicked = ImGui::InvisibleButton("##port", ImVec2(max.x - min.x, max.y - min.y));
-            const bool hovered = ImGui::IsItemHovered();
-            ImGui::PopID();
-            const ImVec4 color = result == FleetResult::Ok ? theme::kGood : theme::kBad;
-            draw->AddRectFilled(min, max, theme::U32(color, hovered ? 1.0f : 0.6f));
-            if (hovered) {
-                dock.preview = std::pair{s->id, side};
-                if (result == FleetResult::Ok)
-                    ImGui::SetTooltip("Dock to %s's %s port", s->name.c_str(), PortName(side));
-                else
-                    ImGui::SetTooltip("%s's %s port: %s", s->name.c_str(), PortName(side), describe(result));
+        for (const GroupMember& m : members) {
+            const ShipLayout* layout = fleet.find(m.id)->ship.get_layout();
+            if (!layout)
+                continue;
+            for (const HullRect& r : layout->hull) {
+                const auto [v, size] = ViewRect(m.at, layout_to_grid(*layout, r.at), r.size);
+                draw->AddRectFilled(to_screen(v), to_screen({v.x + size.w, v.y + size.h}),
+                                    theme::U32(theme::kTileHull));
             }
-            if (clicked) {
-                if (result == FleetResult::Ok) {
-                    fleet.dock(armed.id, dock.side, s->id, side);
-                    PlayUi(audio::Sound::GameCargoLand);
-                    SetMessage("Docked with " + s->name + ": click a docking port to open its lanes", theme::kGood);
-                    dock = {};
-                } else {
+        }
+        const ImVec2 after(ImGui::GetCursorScreenPos().x,
+                           origin.y + h * scale + margin + ImGui::GetStyle().ItemSpacing.y);
+        for (const GroupMember& m : members) {
+            const FleetShip* target = fleet.find(m.id);
+            if (!target->ship.get_layout())
+                continue;
+            ImGui::PushID(m.id);
+            for (const DockSide side : kDockSides) {
+                if (fleet.dock_on(m.id, side))
+                    continue;  // docked within the group
+                const GridPos first = target->ship.port_cell(side, 0);
+                const GridPos step = port_lane_step(side);
+                const auto [v, size] =
+                    ViewRect(m.at, first, {1 + step.x * (kDockLanes - 1), 1 + step.y * (kDockLanes - 1)});
+                ImVec2 min = to_screen(v);
+                ImVec2 max = to_screen({v.x + size.w, v.y + size.h});
+                // Big enough to click: grown about its middle.
+                const float grow = std::max(0.0f, fh * 0.45f - std::min(max.x - min.x, max.y - min.y)) * 0.5f;
+                min = ImVec2(min.x - grow, min.y - grow);
+                max = ImVec2(max.x + grow, max.y + grow);
+                const FleetResult result = fleet.can_dock(armed.id, dock.side, m.id, side);
+                ImGui::SetCursorScreenPos(min);
+                ImGui::PushID(static_cast<int>(side));
+                const bool clicked = ImGui::InvisibleButton("##port", ImVec2(max.x - min.x, max.y - min.y));
+                const bool hovered = ImGui::IsItemHovered();
+                ImGui::PopID();
+                const ImVec4 color = result == FleetResult::Ok ? theme::kGood : theme::kBad;
+                draw->AddRectFilled(min, max, theme::U32(color, hovered ? 1.0f : 0.6f));
+                if (hovered) {
+                    dock.preview = std::pair{m.id, side};
+                    if (result == FleetResult::Ok)
+                        ImGui::SetTooltip("Dock to %s's %s port", target->name.c_str(), PortName(side));
+                    else
+                        ImGui::SetTooltip("%s's %s port: %s", target->name.c_str(), PortName(side),
+                                          describe(result));
+                }
+                if (clicked) {
+                    if (result == FleetResult::Ok) {
+                        const std::string name = target->name;
+                        fleet.dock(armed.id, dock.side, m.id, side);
+                        PlayUi(audio::Sound::GameCargoLand);
+                        SetMessage("Docked with " + name + ": click a docking port to open its lanes", theme::kGood);
+                        dock = {};
+                        break;
+                    }
                     SetMessage(describe(result));
                 }
             }
+            ImGui::PopID();
+            if (!dock.ship)
+                break;  // docked: the group is out of date
         }
         ImGui::SetCursorScreenPos(after);
-        ImGui::Dummy(ImVec2(box + margin * 2.0f, 0.0f));
+        ImGui::Dummy(ImVec2(box_w + margin * 2.0f, 0.0f));
         ImGui::PopID();
         if (!dock.ship)
             break;  // docked: the list is out of date

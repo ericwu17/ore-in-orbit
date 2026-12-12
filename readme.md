@@ -264,10 +264,11 @@ face across them dock too, with their lanes closed. Docked ships can't
 jump: undock first.
 
 To dock, click a free docking port on the grid (with nothing picked to
-build): it pulses, and a picker lists every other ship in the sector,
-drawn small and upright with its four ports, green where it fits and red
-where it doesn't (hover one for why). Hovering a port shows where that
-ship (and its group) would go; clicking it docks. Right-click or Esc lets
+build): it pulses, and a picker lists every other docked group in the
+sector (a ship on its own is a group of one), drawn small as it's laid out
+with its free ports, green where it fits and red where it doesn't (hover
+one for why). Hovering a port shows where that group would go; clicking
+it docks. Right-click or Esc lets
 go of the port. Click a docked port to open its lanes, or to undock.
 
 Each of the dock's 4 lanes is closed, or an express belt running one way
