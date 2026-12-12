@@ -621,16 +621,24 @@ struct SaveAccess {
                 throw LoadError("an engine missing from where the ship's layout has it");
         if (ship.thrusters().size() != layout->engines.size())
             throw LoadError("more engines than the ship's layout has");
+        // A save from before ships had bow and stern ports has none there:
+        // they go in, every lane Off (their cells were outside the hull).
+        bool bow_or_stern_port = false;
+        for (const DockSide side : {DockSide::Top, DockSide::Bottom})
+            for (int lane = 0; lane < kDockLanes; ++lane)
+                bow_or_stern_port |= ship.building_anchored_at(ship.port_cell(side, lane)) != nullptr;
+        if (!bow_or_stern_port)
+            ship.add_ports();
         int ports = 0;
         for (const GridPos p : ship.placed)
             ports += dynamic_cast<const DockPort*>(ship.building_anchored_at(p)) != nullptr;
-        for (const DockSide side : {DockSide::Left, DockSide::Right})
+        for (const DockSide side : kDockSides)
             for (int lane = 0; lane < kDockLanes; ++lane) {
                 const auto* port = dynamic_cast<const DockPort*>(ship.building_anchored_at(ship.port_cell(side, lane)));
-                if (!port || port->get_outward() != (side == DockSide::Left ? Direction::West : Direction::East))
+                if (!port || port->get_outward() != outward_of(side))
                     throw LoadError("a docking port missing from where the ship's layout has it");
             }
-        if (ports != 2 * kDockLanes)
+        if (ports != 4 * kDockLanes)
             throw LoadError("more docking ports than the ship's layout has");
         ship.inventory().add(held.stacks());
         return ship;

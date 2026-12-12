@@ -357,6 +357,20 @@ void refused_after(const Json& save, const char* what, Edit edit) {
     refused(changed.dump(), what);
 }
 
+// A save from before ships had bow and stern docking ports (only the left
+// and right ones in it) loads with them added, closed.
+void test_bow_and_stern_ports_added() {
+    std::string error;
+    const std::optional<LoadedSave> loaded = load_text(minimal().dump(), error);
+    assert(loaded);
+    const Ship& ship = loaded->world.flagship();
+    for (const DockSide side : kDockSides)
+        for (int lane = 0; lane < kDockLanes; ++lane)
+            assert(ship.port(side, lane).get_mode() == PortMode::Off &&
+                   ship.port(side, lane).get_outward() == outward_of(side));
+    assert(ship.built_count() == 0);
+}
+
 void test_refused() {
     assert(loads(minimal().dump()));
 
@@ -889,6 +903,7 @@ int main() {
     test_determinism();
     test_header_only();
     test_refused();
+    test_bow_and_stern_ports_added();
     test_machine_refused();
     test_skips_unknown();
     std::puts("test_save_file: all passed");

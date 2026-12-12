@@ -69,12 +69,19 @@ void test_new_game() {
 void test_ports() {
     for (const ShipLayout& layout : all_layouts()) {
         Ship ship = Ship::from_layout(layout);
-        for (const DockSide side : {DockSide::Left, DockSide::Right})
+        for (const DockSide side : kDockSides)
             for (int lane = 0; lane < kDockLanes; ++lane) {
                 const GridPos p = ship.port_cell(side, lane);
                 assert(ship.has_hull(p));
-                // On the edge: no hull beyond it.
-                assert(!ship.has_hull(neighbor(p, side == DockSide::Left ? Direction::West : Direction::East)));
+                // On the edge: no hull beyond it, nor to either side of the
+                // jutting port, beyond its ends.
+                assert(!ship.has_hull(neighbor(p, outward_of(side))));
+                const Direction along = side == DockSide::Left || side == DockSide::Right ? Direction::South : Direction::East;
+                if (lane == 0)
+                    assert(!ship.has_hull(neighbor(p, rotated_cw(rotated_cw(along)))));
+                if (lane == kDockLanes - 1)
+                    assert(!ship.has_hull(neighbor(p, along)));
+                assert(ship.port(side, lane).get_outward() == outward_of(side));
                 assert(ship.port(side, lane).get_mode() == PortMode::Off);
                 assert(ship.remove_building(p) == BuildResult::NotRemovable);
             }
@@ -111,7 +118,7 @@ void test_launch() {
     assert(ship.hull_count() == layout_hull_count(skiff));
     assert(ship.building_anchored_at(bridge_pos()) == &ship.get_bridge());
     assert(ship.thrusters().size() == skiff.engines.size());
-    assert(ship.placement_order().size() == 1 + skiff.engines.size() + 2 * kDockLanes);
+    assert(ship.placement_order().size() == 1 + skiff.engines.size() + 4 * kDockLanes);
     assert(ship.inventory().total() == 0);
 
     // Docked to the right of the ship that built it, whose bridge stays the
