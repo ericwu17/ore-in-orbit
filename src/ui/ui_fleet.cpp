@@ -905,7 +905,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         theme::DrawHaloText(draw, ImVec2(c.x - ts.x * 0.5f, c.y + r + 3.0f), ink, halo, label);
     }
 
-    // Ships: a marker per ship beside its sector, the one shown in amber.
+    // Ships: a marker per docked group (or lone ship) beside its sector, the
+    // shown ship's in amber.
     // The shown ship's route: a line through its stops, the way it flies.
     if (current.route.stops.size() >= 2) {
         const ImU32 color = theme::U32(theme::kTeal, current.route.running ? 0.9f : 0.45f);
@@ -932,11 +933,17 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         }
     }
 
-    // Ship markers: bigger than the sector dots, with a dark halo and a light
-    // edge so they stand out from the dots, links and stars behind them.
+    // Ship markers: one per docked group (drawn at its active bridge's ship;
+    // a lone ship is its own), bigger than the sector dots, with a dark halo
+    // and a light edge so they stand out from the dots, links and stars
+    // behind them.
     const float h = r * 1.5f;
+    const Fleet& fleet = world.get_fleet();
+    const int shown_group = fleet.active_of(current.id);
     std::vector<int> drawn(static_cast<std::size_t>(map.size()), 0);
-    for (const std::unique_ptr<FleetShip>& ship : world.get_fleet().get_ships()) {
+    for (const std::unique_ptr<FleetShip>& ship : fleet.get_ships()) {
+        if (fleet.active_of(ship->id) != ship->id)
+            continue;  // another ship of its group stands for it
         ImVec2 p;
         if (ship->transit) {
             // Along the link, as far as it's come.
@@ -954,7 +961,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         }
         const ImVec2 tip(p.x, p.y - h * 0.6f), right(p.x + h * 0.5f, p.y + h * 0.5f),
             left(p.x - h * 0.5f, p.y + h * 0.5f);
-        const bool shown = ship->id == current.id;
+        const bool shown = ship->id == shown_group;
         draw->AddTriangle(tip, right, left, halo, 4.0f);
         draw->AddTriangleFilled(tip, right, left, theme::U32(shown ? theme::kAccent : theme::kSteelHover));
         draw->AddTriangle(tip, right, left, theme::U32(theme::kText, shown ? 0.95f : 0.7f), 1.25f);
