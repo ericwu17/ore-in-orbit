@@ -901,6 +901,9 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         }
     }
 
+    // Ship markers: bigger than the sector dots, with a dark halo and a light
+    // edge so they stand out from the dots, links and stars behind them.
+    const float h = r * 1.5f;
     std::vector<int> drawn(static_cast<std::size_t>(map.size()), 0);
     for (const std::unique_ptr<FleetShip>& ship : world.get_fleet().get_ships()) {
         ImVec2 p;
@@ -915,13 +918,15 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         } else {
             const ImVec2 c = screen(map.at(ship->sector));
             int& k = drawn[static_cast<std::size_t>(ship->sector)];
-            p = ImVec2(c.x + r + 6.0f + static_cast<float>(k) * r * 1.1f, c.y - r);
+            p = ImVec2(c.x + r + 4.0f + h * 0.5f + static_cast<float>(k) * h * 1.15f, c.y - r);
             ++k;
         }
-        const float h = r * 0.9f;
-        draw->AddTriangleFilled(ImVec2(p.x, p.y - h * 0.6f), ImVec2(p.x + h * 0.5f, p.y + h * 0.5f),
-                                ImVec2(p.x - h * 0.5f, p.y + h * 0.5f),
-                                theme::U32(ship->id == current.id ? theme::kAccent : theme::kSteel));
+        const ImVec2 tip(p.x, p.y - h * 0.6f), right(p.x + h * 0.5f, p.y + h * 0.5f),
+            left(p.x - h * 0.5f, p.y + h * 0.5f);
+        const bool shown = ship->id == current.id;
+        draw->AddTriangle(tip, right, left, halo, 4.0f);
+        draw->AddTriangleFilled(tip, right, left, theme::U32(shown ? theme::kAccent : theme::kSteelHover));
+        draw->AddTriangle(tip, right, left, theme::U32(theme::kText, shown ? 0.95f : 0.7f), 1.25f);
     }
     if (hovered) {
         // The sector's name, and the delivery it asks for now, if any.
