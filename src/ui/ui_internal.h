@@ -234,6 +234,11 @@ struct Camera {
     bool left_pans = false;   // the current left press, with nothing to build, turned into a drag: it pans
     int turns = 0;        // the view turned this many quarters clockwise (not saved)
     int turn_request = 0; // quarters clockwise to turn it by next frame (keys, buttons)
+    // The turn's animation: the view is drawn turned back by `turn_from`
+    // (radians, clockwise on screen) when it turns, at `turn_at`
+    // (ImGui::GetTime()), easing to where it now is over kTurnSeconds.
+    float turn_from = 0.0f;
+    double turn_at = -1.0e9;
 };
 extern Camera g_camera;
 

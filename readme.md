@@ -451,7 +451,8 @@ the recipe book.
   ship shown there; hover a ship's marker for its name, and click it to
   switch to that ship. W A S D or drag to pan, mouse wheel to zoom.
 - **, / .**: turn the view of the ship (or docked group) shown a quarter
-  left / right (or the arrow buttons at the grid's top-right corner).
+  left / right (or the arrow buttons at the grid's top-right corner); it
+  swings round in a quick animation.
 - **[ / ]**: show the previous / next ship of the fleet (or click its tab
   above the grid; double-click a tab to rename the ship).
 - **1–9**: pick the item to build. The palette lists every building

@@ -776,6 +776,38 @@ void DrawTransitBackdrop(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 flow) 
     }
 }
 
+// How long turning the view takes to play out, in seconds.
+constexpr double kTurnSeconds = 0.22;
+
+// How far the view is drawn turned back from where it is (radians,
+// clockwise on screen), as a turn eases in; 0 once it's done.
+float TurnAngle(const Camera& cam) {
+    const double age = ImGui::GetTime() - cam.turn_at;
+    if (age >= kTurnSeconds || age < 0.0)
+        return 0.0f;
+    const float u = static_cast<float>(age / kTurnSeconds);
+    const float left = 1.0f - u;
+    return cam.turn_from * left * left * left;  // eases out: fast, then settling
+}
+
+// `v` turned `angle` radians clockwise on screen (y down).
+ImVec2 Rotated(ImVec2 v, float angle) {
+    const float c = std::cos(angle), s = std::sin(angle);
+    return ImVec2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
+
+// Turns everything drawn into `draw` since its vertex `first` by `angle`
+// radians clockwise about `center`.
+void RotateDrawn(ImDrawList* draw, int first, ImVec2 center, float angle) {
+    if (angle == 0.0f)
+        return;
+    for (int i = first; i < draw->VtxBuffer.Size; ++i) {
+        ImVec2& p = draw->VtxBuffer[i].pos;
+        const ImVec2 r = Rotated(ImVec2(p.x - center.x, p.y - center.y), angle);
+        p = ImVec2(center.x + r.x, center.y + r.y);
+    }
+}
+
 // The point `p` (in cells, not a cell) turned `turns` quarters clockwise
 // about the origin, as turn_cell turns cells.
 ImVec2 TurnPoint(ImVec2 p, int turns) {
@@ -829,6 +861,10 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
         view = layout_view(g_camera.turns, &shift, &extent);
         g_camera.offset = ImVec2(canvas_size.x * 0.5f - (turned.x + static_cast<float>(shift.x)) * cell,
                                  canvas_size.y * 0.5f - (turned.y + static_cast<float>(shift.y)) * cell);
+        // Drawn turned back to where it was (and any turn still easing in),
+        // easing round to the new way.
+        g_camera.turn_from = TurnAngle(g_camera) - static_cast<float>(turn) * 1.5707963f;
+        g_camera.turn_at = ImGui::GetTime();
         PlayUi(audio::Sound::BuildRotate);
     }
     g_camera.turn_request = 0;
@@ -1072,17 +1108,25 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
     draw->PushClipRect(canvas_min, canvas_max, true);
     // In transit, space streams past behind the ship, from its bow to its
     // stern as it's seen on screen.
+    const float turn_angle = TurnAngle(g_camera);
     if (focus.fleet_ship->in_transit()) {
         const GridPos stern = turn_step({0, 1}, focus.at.turns);
         DrawTransitBackdrop(draw, canvas_min, canvas_max,
-                            ImVec2(static_cast<float>(stern.x), static_cast<float>(stern.y)));
+                            Rotated(ImVec2(static_cast<float>(stern.x), static_cast<float>(stern.y)), turn_angle));
     }
+    // What's drawn from here on turns with the view while a turn eases in.
+    const int turning_from = draw->VtxBuffer.Size;
     // Each ship of the group: only its cells in view get drawn, [lo, hi] on
-    // each axis of its own grid.
-    const GridPos canvas_lo{static_cast<int>(std::floor((canvas_min.x - view_origin.x) / cell)),
-                            static_cast<int>(std::floor((canvas_min.y - view_origin.y) / cell))};
-    const GridPos canvas_hi{static_cast<int>(std::floor((canvas_max.x - view_origin.x) / cell)),
-                            static_cast<int>(std::floor((canvas_max.y - view_origin.y) / cell))};
+    // each axis of its own grid (while the view turns, every cell that
+    // could swing into view: those within half the canvas's diagonal of
+    // its middle).
+    const float swing = turn_angle == 0.0f ? 0.0f
+                                           : (std::hypot(canvas_size.x, canvas_size.y) -
+                                              std::min(canvas_size.x, canvas_size.y)) * 0.5f;
+    const GridPos canvas_lo{static_cast<int>(std::floor((canvas_min.x - swing - view_origin.x) / cell)),
+                            static_cast<int>(std::floor((canvas_min.y - swing - view_origin.y) / cell))};
+    const GridPos canvas_hi{static_cast<int>(std::floor((canvas_max.x + swing - view_origin.x) / cell)),
+                            static_cast<int>(std::floor((canvas_max.y + swing - view_origin.y) / cell))};
     for (const Shown& s : view) {
         const GridPos a = s.at.local(canvas_lo);
         const GridPos b = s.at.local(canvas_hi);
@@ -1094,20 +1138,6 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
                         s.fleet_ship->id == ship_id && g_build.selected == ItemKind::BeltTunnel, s.at, view_origin,
                         cell);
     }
-    // Zoomed out, each ship's name over its bridge (the active one's in the
-    // highlight's yellow, docked).
-    if (cell < MinCell(extent, canvas_size) * kNameZoom)
-        for (const Shown& s : view) {
-            const ShipLayout* layout = s.fleet_ship->ship.get_layout();
-            if (!layout)
-                continue;
-            const auto [v, size] = ViewRect(s.at, layout_to_grid(*layout, layout->bridge), {kBridgeSize, kBridgeSize});
-            const ImVec2 bmin = CellMin(view_origin, cell, v);
-            const float half = cell * static_cast<float>(kBridgeSize) * 0.5f;
-            DrawShipName(draw, ImVec2(bmin.x + half, bmin.y + half), s.fleet_ship->name,
-                         view.size() > 1 && s.fleet_ship->active);
-        }
-
     // Docking: the armed port, and where the ship (and its group) whose port
     // the mouse is on in the picker would go.
     if (armed) {
@@ -1195,6 +1225,25 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
             draw->AddRect(min, max, theme::U32(r == BuildResult::Ok ? theme::kGood : theme::kBad), 0.0f, 0, 2.0f);
         }
     }
+
+    RotateDrawn(draw, turning_from, ImVec2((canvas_min.x + canvas_max.x) * 0.5f, (canvas_min.y + canvas_max.y) * 0.5f),
+                turn_angle);
+    // Zoomed out, each ship's name over its bridge (the active one's in the
+    // highlight's yellow, docked).
+    if (cell < MinCell(extent, canvas_size) * kNameZoom)
+        for (const Shown& s : view) {
+            const ShipLayout* layout = s.fleet_ship->ship.get_layout();
+            if (!layout)
+                continue;
+            const auto [v, size] = ViewRect(s.at, layout_to_grid(*layout, layout->bridge), {kBridgeSize, kBridgeSize});
+            const ImVec2 bmin = CellMin(view_origin, cell, v);
+            const float half = cell * static_cast<float>(kBridgeSize) * 0.5f;
+            // Upright, but where the bridge is while the view turns.
+            const ImVec2 middle((canvas_min.x + canvas_max.x) * 0.5f, (canvas_min.y + canvas_max.y) * 0.5f);
+            const ImVec2 r = Rotated(ImVec2(bmin.x + half - middle.x, bmin.y + half - middle.y), turn_angle);
+            DrawShipName(draw, ImVec2(middle.x + r.x, middle.y + r.y), s.fleet_ship->name,
+                         view.size() > 1 && s.fleet_ship->active);
+        }
 
     // The tooltip of the building under the mouse, once it has rested there
     // a moment with no button down (not while building past it).
