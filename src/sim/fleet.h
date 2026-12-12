@@ -217,6 +217,16 @@ enum class FleetResult {
     Collides,       // the ships would overlap
 };
 
+// Where a new ship goes as it's launched: docked by its own port on `side`
+// to ship `to`'s port on `to_side` (`to` one of the launching ship's group).
+struct LaunchSpot {
+    int to = 0;
+    DockSide to_side = DockSide::Right;
+    DockSide side = DockSide::Left;
+
+    bool operator==(const LaunchSpot&) const = default;
+};
+
 // A short player-facing explanation ("Not every thruster is charged", ...).
 const char* describe(FleetResult result);
 
@@ -254,6 +264,15 @@ private:
     // Whether any hull of the ships in `one` overlaps any in `other` (both
     // laid out in one frame).
     bool overlap(const std::vector<GroupMember>& one, const std::vector<GroupMember>& other) const;
+    // Whether a ship `ship` placed at `at` in the frame of `view` (a
+    // group_view) would overlap any of its ships' hulls.
+    bool overlaps(const std::vector<GroupMember>& view, const Ship& ship, const Placement& at) const;
+    // Where `ship` would go docked at `spot`, in the frame of `view` (a
+    // group_view), or none if `spot.to` isn't in it; and whether it fits
+    // there, `to`'s port free.
+    std::optional<Placement> spot_placement(const std::vector<GroupMember>& view, const Ship& ship,
+                                            const LaunchSpot& spot) const;
+    FleetResult can_place(const std::vector<GroupMember>& view, const Ship& ship, const LaunchSpot& spot) const;
     // Adds the dock (whose ports must be free), setting its lanes.
     void add_dock(const Dock& dock);
 
@@ -281,12 +300,24 @@ public:
     FleetResult can_launch(int from, const ShipLayout& layout) const;
     // Takes `layout`'s cost from ship `from`'s stock (its group's active
     // bridge) and launches a new ship in that layout (Ship::from_layout) into
-    // the same sector, named "Ship <id>", docked to ship `from` by the first
-    // of its right, left, stern and bow ports where it fits (by its own port
-    // on the far side, so it stands upright beside it); where none do, to
-    // another ship of the group so; where none of those, undocked. On
-    // success, `launched` (if given) is set to its id.
-    FleetResult launch(int from, const ShipLayout& layout, int* launched = nullptr);
+    // the same sector, named "Ship <id>". With `at`, docked there (which
+    // must be one of launch_spots(from, layout)). Without, docked to ship
+    // `from` by the first of its right, left, stern and bow ports where it
+    // fits (by its own port on the far side, so it stands upright beside
+    // it); where none do, to another ship of the group so; where none of
+    // those, undocked. On success, `launched` (if given) is set to its id.
+    FleetResult launch(int from, const ShipLayout& layout, int* launched = nullptr,
+                       std::optional<LaunchSpot> at = std::nullopt);
+    // Every spot a new ship in `layout` could be launched from ship `from`
+    // into, docked (whether or not its cost is there): each free port of a
+    // ship of `from`'s group, by each of the new ship's own ports, where it
+    // fits without overlapping the group. Ship by ship (as group_view lists
+    // them), then port by port.
+    std::vector<LaunchSpot> launch_spots(int from, const ShipLayout& layout) const;
+    // Where a new ship in `layout` launched at `spot` would go, in the frame
+    // of ship `from`'s group_view (whether or not it fits), or none if
+    // `spot.to` isn't of that group.
+    std::optional<Placement> launch_preview(int from, const ShipLayout& layout, const LaunchSpot& spot) const;
 
     // Whether dock(a, a_side, b, b_side) would succeed.
     FleetResult can_dock(int a, DockSide a_side, int b, DockSide b_side) const;

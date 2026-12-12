@@ -124,7 +124,7 @@ turns to the factory-ship for everything the Navy needs out there. No
 fighting ever reaches the map. Every delivery is taken at Home, and every
 one is shipped on to the front; Home is
 marked on the star map with a green diamond while it has a delivery open (a
-hollow one while every one there waits on a tech). Hover it on the map to
+hollow one while every one there waits on a tech). Click it on the map to
 see what it asks for, how much is in, and what it pays. Mining elsewhere
 means hauling the goods home.
 
@@ -142,7 +142,11 @@ the right panel:
   than the one before (about 5, 10, 16, 24, 35 and 50 currency a
   requisition); one asking for something locked waits for its tech. Once
   every requisition of an act is made, its report comes in and
-  the next act opens, announced in a banner over the grid.
+  the next act opens, told on a full-screen story screen (the game waits
+  while it's up): the act's after-action report, then the next act's
+  briefing. The last act's screen is the victory screen: the game is won,
+  with the War Office's last word (kept in the War log too), and the
+  quotas go on for as long as the player keeps playing.
 - Standing quotas, from the start and for good: each line of goods asks for
   one quota at a time, the next posted as soon as the last is made. Fleet
   yards takes iron and what's made from it (plates, gears, steel, frames)
@@ -237,9 +241,12 @@ and parts. The layouts, smallest first: Skiff (from the start: 100 iron
 plates, 40 copper plates, 20 gears, 10 circuits, so the second ship is
 built at home), Hauler ("Hauler hull"), Frigate ("Frigate hull") and
 Carrier ("Carrier hull"); bigger ones have more engines. A new ship is
-named "Ship N" and comes out docked to the ship that built it, upright
-beside it: by the first of its right, left, bottom and top ports where the
-new ship fits (else beside another ship of its group, else undocked).
+named "Ship N". "Place it..." puts it on the grid to place, like a
+building: it snaps to the free docking port of the ship's group nearest
+the mouse (every port it fits on is outlined), docked port to port, and
+R / Shift+R turns it through the ways it fits there, upright first. A click
+launches it there; right click or Esc puts it away. Where no free port
+fits it, it's launched undocked.
 
 Every ship keeps running while another is on screen; the tabs above the grid
 (or `[` and `]`) switch between them, and double-clicking a tab renames that
@@ -352,8 +359,9 @@ it has a minor ore beside it, at the usual reserves (10,500, 1,800, 1,650,
 stalls there. Iron and copper never share a sector, so a circuit takes ore
 from two places. The six sectors nearest home (its neighbors, then theirs) have a field each of iron, copper, silica
 and carbon between them (and a second iron and carbon); iridium fields lie
-further out, two at least on every map. The map card
-and the sector's tooltip name its field.
+further out, two at least on every map. The map card names its field.
+Hovering a sector on the map shows its name and how much is left of each
+raw resource there (leaving out those it has none of).
 
 So a factory has to bring ore together from several places, and the way to
 do that, and to grow it, is freight: ships that run routes between the
@@ -390,7 +398,8 @@ besides its bridge and engines, up to four times as long. A lean miner or
 hauler jumps at the map's pace; a factory of 200 buildings takes twice as
 long. The map's Jump button says how long. A ship in transit shows where it's bound and how long
 till it gets there, on its tab, on the map (moving along the link) and in a
-banner over its grid. In transit it gathers nothing, trades with no other
+banner over its grid, where stars stream past behind it, bow to stern, and
+its ion thrusters trail plumes of glowing exhaust. In transit it gathers nothing, trades with no other
 ship and makes no deliveries, but its machines and belts run on what it
 carries.
 
@@ -444,9 +453,11 @@ the recipe book.
 - **W A S D** (hold), **middle drag**, or **left drag with nothing selected
   to build**: pan the grid. With an item selected, a left drag builds.
 - **M**: the star map; click a sector for its details, and to jump the
-  ship shown there. W A S D or drag to pan, mouse wheel to zoom.
+  ship shown there; hover a ship's marker for its name, and click it to
+  switch to that ship. W A S D or drag to pan, mouse wheel to zoom.
 - **, / .**: turn the view of the ship (or docked group) shown a quarter
-  left / right (or the arrow buttons at the grid's top-right corner).
+  left / right (or the arrow buttons at the grid's top-right corner); it
+  swings round in a quick animation.
 - **[ / ]**: show the previous / next ship of the fleet (or click its tab
   above the grid; double-click a tab to rename the ship).
 - **1–9**: pick the item to build. The palette lists every building

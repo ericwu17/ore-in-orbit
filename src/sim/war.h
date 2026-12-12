@@ -57,6 +57,9 @@ struct WarAct {
 // Every act, in order.
 const std::vector<WarAct>& war_acts();
 int war_act_count();
+// What the War Office writes once the last act is done, after its report:
+// the end of the story, and the game won.
+const char* war_epilogue();
 
 // A line of standing quotas: its name ("Fleet yards"), what it's for, the
 // goods it may ask for (least advanced first: left to itself, a quota asks

@@ -621,21 +621,33 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
         AmountLine(ItemIcon(s.kind), Fraction(have, s.count), have >= s.count ? theme::kText : theme::kBad, true);
     }
 
+    // Placed on the grid, docked to a free port of this ship's group the
+    // player picks; where none fits it, launched undocked at once.
     const FleetResult result = fleet.can_launch(current.id, layout);
+    const bool fits = !fleet.launch_spots(current.id, layout).empty();
     ImGui::BeginDisabled(result != FleetResult::Ok);
-    if (theme::PrimaryButton("Build", ImVec2(-1.0f, 0.0f))) {
-        int id = 0;
-        if (fleet.launch(current.id, layout, &id) == FleetResult::Ok) {
-            PlayUi(audio::Sound::GameShipBuilt);
-            SetMessage("Built " + fleet.find(id)->name + ", a " + layout.name +
-                           ", docked beside you: belt it what it needs through a docking port",
-                       theme::kGood);
-            f.show_build = false;
+    if (theme::PrimaryButton(fits ? "Place it..." : "Build (undocked)", ImVec2(-1.0f, 0.0f))) {
+        if (fits) {
+            StartPlacingShip(current.id, f.build_layout);
+        } else {
+            int id = 0;
+            if (fleet.launch(current.id, layout, &id) == FleetResult::Ok) {
+                PlayUi(audio::Sound::GameShipBuilt);
+                SetMessage("Built " + fleet.find(id)->name + ", a " + layout.name +
+                               ": no free docking port fits it, so it's undocked",
+                           theme::kGood);
+                f.show_build = false;
+            }
         }
     }
     ImGui::EndDisabled();
     if (result != FleetResult::Ok)
         ImGui::TextColored(theme::kTextDim, "%s", describe(result));
+    else if (fits)
+        ImGui::TextColored(theme::kTextDim, "Then pick the docking port it goes on, on the grid (%s turns it)",
+                           KeyName(Action::Rotate));
+    else
+        ImGui::TextColored(theme::kWarnText, "No free docking port of this ship's group fits it");
     ImGui::End();
 }
 
@@ -817,14 +829,61 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const float fh = ImGui::GetFrameHeight();
     const float r = std::max(fh * 0.35f, 6.0f);
 
-    // The sector under the mouse, among those shown.
-    std::optional<int> hovered;
-    if (ImGui::IsItemHovered())
-        for (int i = 0; i < map.size(); ++i) {
-            const ImVec2 c = screen(map.at(i));
-            if (world.shown(i) && std::hypot(io.MousePos.x - c.x, io.MousePos.y - c.y) <= r * 1.6f)
-                hovered = i;
+    // Ships: a marker per docked group (drawn at its active bridge's ship;
+    // a lone ship is its own), beside its sector, or along the link it's
+    // jumping down, as far as it's come.
+    struct Marker {
+        int ship;  // the active bridge's
+        ImVec2 at;
+    };
+    const float h = r * 1.5f;
+    const Fleet& fleet = world.get_fleet();
+    std::vector<Marker> markers;
+    {
+        std::vector<int> drawn(static_cast<std::size_t>(map.size()), 0);
+        for (const std::unique_ptr<FleetShip>& ship : fleet.get_ships()) {
+            if (fleet.active_of(ship->id) != ship->id)
+                continue;  // another ship of its group stands for it
+            ImVec2 p;
+            if (ship->transit) {
+                const Transit& t = *ship->transit;
+                const ImVec2 a = screen(map.at(t.from)), b = screen(map.at(t.to));
+                const float span = static_cast<float>(t.arrives - t.departed);
+                const float u =
+                    span > 0.0f ? std::clamp(static_cast<float>(world.get_tick() - t.departed) / span, 0.0f, 1.0f)
+                                : 1.0f;
+                p = ImVec2(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - r * 0.6f);
+            } else {
+                const ImVec2 c = screen(map.at(ship->sector));
+                int& k = drawn[static_cast<std::size_t>(ship->sector)];
+                p = ImVec2(c.x + r + 4.0f + h * 0.5f + static_cast<float>(k) * h * 1.15f, c.y - r);
+                ++k;
+            }
+            markers.push_back({ship->id, p});
         }
+    }
+
+    // The ship marker under the mouse, if any (they're drawn over the
+    // sectors, so they come first); else the sector under it, among those
+    // shown.
+    std::optional<int> hovered_ship;
+    std::optional<int> hovered;
+    if (ImGui::IsItemHovered()) {
+        float best = h * 0.75f;
+        for (const Marker& mk : markers) {
+            const float d = std::hypot(io.MousePos.x - mk.at.x, io.MousePos.y - mk.at.y);
+            if (d <= best) {
+                best = d;
+                hovered_ship = mk.ship;
+            }
+        }
+        if (!hovered_ship)
+            for (int i = 0; i < map.size(); ++i) {
+                const ImVec2 c = screen(map.at(i));
+                if (world.shown(i) && std::hypot(io.MousePos.x - c.x, io.MousePos.y - c.y) <= r * 1.6f)
+                    hovered = i;
+            }
+    }
     const ImVec2 keys = KeyPanDelta();
     m.offset.x += keys.x;
     m.offset.y += keys.y;
@@ -837,7 +896,10 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         m.offset.y += io.MouseDelta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     } else if (ImGui::IsItemDeactivated() && !m.dragged) {
-        m.selected = hovered;  // a click: pick a sector, or nothing
+        if (hovered_ship)
+            SwitchToShip(*hovered_ship);  // a click on a ship: show it
+        else
+            m.selected = hovered;  // a click: pick a sector, or nothing
     }
     if (m.selected && (*m.selected >= map.size() || !world.shown(*m.selected)))
         m.selected.reset();
@@ -886,8 +948,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         draw->AddCircle(c, r, s.visited ? ink : theme::U32(theme::kTextDim), 0, s.visited ? 2.0f : 1.0f);
         if (const bool open = takes_delivery(i); open || awaits_tech(i)) {
             const ImVec2 d(c.x, c.y - r * 2.1f);
-            const float h = r * 0.6f;
-            const ImVec2 top(d.x, d.y - h), right(d.x + h, d.y), bottom(d.x, d.y + h), left(d.x - h, d.y);
+            const float dh = r * 0.6f;
+            const ImVec2 top(d.x, d.y - dh), right(d.x + dh, d.y), bottom(d.x, d.y + dh), left(d.x - dh, d.y);
             if (open) {
                 draw->AddQuadFilled(top, right, bottom, left, theme::U32(theme::kGood));
                 draw->AddQuad(top, right, bottom, left, halo, 1.5f);
@@ -933,46 +995,47 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         }
     }
 
-    // Ship markers: one per docked group (drawn at its active bridge's ship;
-    // a lone ship is its own), bigger than the sector dots, with a dark halo
-    // and a light edge so they stand out from the dots, links and stars
-    // behind them.
-    const float h = r * 1.5f;
-    const Fleet& fleet = world.get_fleet();
+    // Ship markers: bigger than the sector dots, with a dark halo and a
+    // light edge so they stand out from the dots, links and stars behind
+    // them; the shown ship's in amber, the one under the mouse ringed.
     const int shown_group = fleet.active_of(current.id);
-    std::vector<int> drawn(static_cast<std::size_t>(map.size()), 0);
-    for (const std::unique_ptr<FleetShip>& ship : fleet.get_ships()) {
-        if (fleet.active_of(ship->id) != ship->id)
-            continue;  // another ship of its group stands for it
-        ImVec2 p;
-        if (ship->transit) {
-            // Along the link, as far as it's come.
-            const Transit& t = *ship->transit;
-            const ImVec2 a = screen(map.at(t.from)), b = screen(map.at(t.to));
-            const float span = static_cast<float>(t.arrives - t.departed);
-            const float u = span > 0.0f ? std::clamp(static_cast<float>(world.get_tick() - t.departed) / span, 0.0f, 1.0f)
-                                        : 1.0f;
-            p = ImVec2(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - r * 0.6f);
-        } else {
-            const ImVec2 c = screen(map.at(ship->sector));
-            int& k = drawn[static_cast<std::size_t>(ship->sector)];
-            p = ImVec2(c.x + r + 4.0f + h * 0.5f + static_cast<float>(k) * h * 1.15f, c.y - r);
-            ++k;
-        }
+    for (const Marker& mk : markers) {
+        const ImVec2 p = mk.at;
         const ImVec2 tip(p.x, p.y - h * 0.6f), right(p.x + h * 0.5f, p.y + h * 0.5f),
             left(p.x - h * 0.5f, p.y + h * 0.5f);
-        const bool shown = ship->id == shown_group;
+        const bool shown = mk.ship == shown_group;
         draw->AddTriangle(tip, right, left, halo, 4.0f);
         draw->AddTriangleFilled(tip, right, left, theme::U32(shown ? theme::kAccent : theme::kSteelHover));
         draw->AddTriangle(tip, right, left, theme::U32(theme::kText, shown ? 0.95f : 0.7f), 1.25f);
+        if (hovered_ship == mk.ship)
+            draw->AddCircle(ImVec2(p.x, p.y), h * 0.95f, theme::U32(theme::kAccent, 0.8f), 0, 1.5f);
+    }
+    if (hovered_ship) {
+        // The ship's name (each of its group's, docked), and that a click
+        // shows it.
+        std::string names;
+        for (const int id : fleet.group(*hovered_ship))
+            names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
+        ImGui::BeginTooltip();
+        ImGui::TextUnformatted(names.c_str());
+        if (const FleetShip* s = fleet.find(*hovered_ship); s && s->transit)
+            ImGui::TextColored(theme::kTextDim, "%s", WhereLabel(world, *s).c_str());
+        ImGui::EndTooltip();
     }
     if (hovered) {
-        // The sector's name, and the delivery it asks for now, if any.
+        // The sector's name, and how much of each raw resource is left to
+        // gather there (none of those run out).
+        const Sector& s = map.at(*hovered);
         ImGui::BeginTooltip();
-        ImGui::TextUnformatted(map.at(*hovered).name.c_str());
-        if (const std::optional<ItemKind> field = map.at(*hovered).field)
-            ImGui::TextColored(theme::kAccent, "%s field", item_name(*field));
-        DrawSectorRequest(progress, *hovered);
+        ImGui::TextUnformatted(s.name.c_str());
+        bool any = false;
+        for (int i = 0; i < kRawResourceCount; ++i)
+            if (const int left = s.reserves[static_cast<std::size_t>(i)]; left > 0) {
+                AmountLine(ItemIcon(kRawResources[i]), Thousands(left), theme::kText, true);
+                any = true;
+            }
+        if (!any)
+            ImGui::TextColored(theme::kTextDim, "Nothing left to gather");
         ImGui::EndTooltip();
     }
     draw->PopClipRect();
@@ -981,7 +1044,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     ImGui::SetCursorScreenPos(ImVec2(canvas_min.x + pad, canvas_max.y - ImGui::GetTextLineHeight() - pad));
     ImGui::TextColored(theme::kTextDim,
                        "Green diamond: Home, where deliveries are taken (hollow: waiting on a tech). Teal: this ship's route. "
-                       "Click a sector for details");
+                       "Click a sector for details, a ship to switch to it");
     if (m.selected)
         DrawSectorPanel(world, current, *m.selected, ImVec2(canvas_min.x + pad, canvas_min.y + pad));
 }

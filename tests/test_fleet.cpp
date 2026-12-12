@@ -145,6 +145,61 @@ void test_launch() {
     assert(fleet.active_of(fourth) == flagship);
 }
 
+// Launching at a spot the player picked: every free port of the group, by
+// each of the new ship's ports where it fits, and docking there.
+void test_launch_spots() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int flagship = fleet.flagship().id;
+    const ShipLayout& skiff = starter_layout();
+    // A lone ship: each of its four ports, by each of the new one's.
+    std::vector<LaunchSpot> spots = fleet.launch_spots(flagship, skiff);
+    assert(!spots.empty());
+    for (const LaunchSpot& spot : spots) {
+        assert(spot.to == flagship);
+        // The preview puts the new ship's port face to face with the one
+        // it docks to.
+        const std::optional<Placement> at = fleet.launch_preview(flagship, skiff, spot);
+        assert(at);
+        const Ship ship = Ship::from_layout(skiff);
+        const Direction out = outward_of(spot.to_side);
+        const GridPos facing = neighbor(fleet.flagship().ship.port_cell(spot.to_side, 0), out);
+        bool any = false;
+        for (int lane = 0; lane < kDockLanes; ++lane)
+            any = any || at->cell(ship.port_cell(spot.side, lane)) == facing;
+        assert(any);
+    }
+    // Upright on its left (its own right port to the flagship's left) is one.
+    const LaunchSpot left{flagship, DockSide::Left, DockSide::Right};
+    assert(std::find(spots.begin(), spots.end(), left) != spots.end());
+    assert(fleet.launch_preview(flagship, skiff, left)->turns == 0);
+    // Turned (its bow port to the flagship's left) is another.
+    const LaunchSpot turned{flagship, DockSide::Left, DockSide::Top};
+    assert(std::find(spots.begin(), spots.end(), turned) != spots.end());
+    assert(fleet.launch_preview(flagship, skiff, turned)->turns != 0);
+
+    fleet.flagship().ship.stock().add(skiff.cost);
+    int id = 0;
+    assert(fleet.launch(flagship, skiff, &id, turned) == FleetResult::Ok);
+    const Dock* dock = fleet.dock_on(flagship, DockSide::Left);
+    assert(dock && dock->on(id, DockSide::Top));
+    assert(fleet.active_of(id) == flagship);
+    // That port is taken now: no spot there, and launching there fails
+    // without taking the cost.
+    spots = fleet.launch_spots(flagship, skiff);
+    for (const LaunchSpot& spot : spots)
+        assert(!(spot.to == flagship && spot.to_side == DockSide::Left) && !(spot.to == id && spot.to_side == DockSide::Top));
+    // The new ship's free ports are spots too.
+    assert(std::any_of(spots.begin(), spots.end(), [&](const LaunchSpot& s) { return s.to == id; }));
+    fleet.flagship().ship.stock().add(skiff.cost);
+    assert(fleet.launch(flagship, skiff, nullptr, left) == FleetResult::PortTaken);
+    assert(fleet.flagship().ship.stock().has(skiff.cost));
+    assert(fleet.get_ships().size() == 2);
+    // A spot on a ship outside the group is no spot.
+    assert(fleet.launch(flagship, skiff, nullptr, LaunchSpot{99, DockSide::Left, DockSide::Right}) ==
+           FleetResult::NoSuchShip);
+}
+
 // Bigger layouts unlock with the techs.
 void test_layout_unlocks() {
     World world;
@@ -503,6 +558,7 @@ int main() {
     test_new_game();
     test_ports();
     test_launch();
+    test_launch_spots();
     test_layout_unlocks();
     test_dock_rules();
     test_group_view();

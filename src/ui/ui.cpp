@@ -115,8 +115,9 @@ struct DispatchBanner {
 DispatchBanner g_dispatch_banner;
 
 // Announces new dispatches in the War log, as DrawDeliveryBanner does a
-// delivery, `offset` under it: an act done (and the next one's orders), or
-// a new game's first orders. Returns its height (0 when there's none).
+// delivery, `offset` under it: a new game's first orders (an act done, and
+// the next one's orders, have a story screen of their own instead).
+// Returns its height (0 when there's none).
 float DrawDispatchBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_size, bool over_map, float offset) {
     const std::vector<Dispatch> log = war_log(progress);
     DispatchBanner& banner = g_dispatch_banner;
@@ -125,24 +126,18 @@ float DrawDispatchBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
         banner = {&progress, progress.done_count() == 0 ? 0 : log.size(), "", "", 0.0};
     }
     if (log.size() > banner.seen) {
-        const Dispatch& last = log.back();
+        // An act's report among them: its story screen tells it all, and
+        // the next act's orders (see DrawStoryScreen).
         bool report = false;
-        int done_act = -1;
         for (std::size_t i = banner.seen; i < log.size(); ++i)
-            if (log[i].report) {
-                report = true;
-                done_act = log[i].act;
-            }
-        const std::string see = std::string("Read it in the War log (") + KeyName(Action::WarLog) + ")";
+            report = report || log[i].report;
         if (report) {
-            banner.title = std::string("ACT COMPLETE: ") + war_acts()[static_cast<std::size_t>(done_act)].name;
-            banner.subtitle = last.report ? "The war goes on through the quotas. " + see
-                                          : std::string("New orders from Home: ") + last.title() + ". " + see;
+            banner.until = 0.0;
         } else {
-            banner.title = std::string("ORDERS FROM HOME: ") + last.title();
-            banner.subtitle = see;
+            banner.title = std::string("ORDERS FROM HOME: ") + log.back().title();
+            banner.subtitle = std::string("Read it in the War log (") + KeyName(Action::WarLog) + ")";
+            banner.until = ImGui::GetTime() + 7.0;
         }
-        banner.until = ImGui::GetTime() + 7.0;
     }
     banner.seen = log.size();
     if (ImGui::GetTime() >= banner.until)
@@ -170,18 +165,6 @@ JumpTransition g_jump;
 constexpr double kJumpFlash = 0.45;
 constexpr double kJumpEnd = 0.95;
 constexpr double kJumpBannerEnd = 3.2;
-
-// A number in [0, 1) from `i` and `salt`, the same every frame: where a
-// streak runs, how long and how fast it is.
-float Hash01(std::uint32_t i, std::uint32_t salt) {
-    std::uint32_t x = i * 0x9E3779B1u ^ salt * 0x85EBCA77u;
-    x ^= x >> 15;
-    x *= 0x2C1B3C6Du;
-    x ^= x >> 12;
-    x *= 0x297A2D39u;
-    x ^= x >> 15;
-    return static_cast<float>(x & 0xFFFFFFu) / static_cast<float>(0x1000000u);
-}
 
 // Starts the jump transition when the ship shown (`shown`) has just
 // come out of a jump, and closes the star map so the player sees it.
@@ -313,6 +296,7 @@ void LeaveGame(Screen& screen) {
     g_banner = {};
     g_dispatch_banner = {};
     g_war = {};
+    g_story = {};
     g_jump = {};
     g_build.inspected.reset();
     g_build.inspected_building = nullptr;
@@ -371,8 +355,13 @@ void DrawHintBar(ImVec2 min, float width) {
     const float keys_w = ImGui::CalcTextSize(keys_label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
     ImGui::PushClipRect(min, ImVec2(min.x + width - keys_w - ImGui::GetStyle().ItemSpacing.x, min.y + fh), true);
     ImGui::SetCursorPosY((fh - ImGui::GetTextLineHeight()) * 0.5f);
-    if (g_map.shown) {
-        Hint("LMB", "sector details");
+    if (g_fleet.placing && !g_map.shown) {
+        Hint("LMB", "launch it on the docking port nearest the mouse");
+        Hint(TurnKeys().c_str(), "turn it");
+        Hint("RMB", "cancel");
+        Hint(KeyName(Action::Pause), "cancel");
+    } else if (g_map.shown) {
+        Hint("LMB", "sector details, or switch to a ship");
         Hint("Drag", "pan");
         Hint(PanKeys().c_str(), "pan");
         Hint("Wheel", "zoom");
@@ -519,7 +508,9 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         } else if (paused) {
             paused = false;
             PlayUi(audio::Sound::UiPanelClose);
-        } else if (g_dock.ship)
+        } else if (g_fleet.placing)
+            g_fleet.placing.reset();
+        else if (g_dock.ship)
             g_dock = {};
         else if (bp.tool != Tool::Build)
             LeaveBlueprintTool();
@@ -559,7 +550,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         hovered_ship = &current;
     Ship& hovered = hovered_ship->ship;
     StartJumpTransition(events, current.id);
-    if (!paused) {
+    FollowActs(world.get_fleet().get_progress());
+    if (!paused && !StoryScreenShowing()) {
         if (ActionPressed(Action::PreviousShip))
             CycleShip(world.get_fleet(), -1);
         if (ActionPressed(Action::NextShip))
@@ -597,7 +589,9 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             // Shift turns it back the other way: three quarter turns, for a
             // blueprint.
             const bool back = ImGui::GetIO().KeyShift;
-            if (bp.tool != Tool::Paste || !bp.held) {
+            if (g_fleet.placing) {
+                g_fleet.placing_turn += back ? -1 : 1;
+            } else if (bp.tool != Tool::Paste || !bp.held) {
                 g_build.facing = back ? rotated_ccw(g_build.facing) : rotated_cw(g_build.facing);
             } else {
                 for (int turns = back ? 3 : 1; turns > 0; --turns)
@@ -673,6 +667,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         DrawInspectorWindow(world.get_fleet(), shown);
         DrawKeysWindow();
     }
+    // An act just done: its story, over everything.
+    DrawStoryScreen();
     popup_was_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     // Close the undo actions made this frame, unless something is still
     // held down (a drag on the grid, a field being typed in): that goes on

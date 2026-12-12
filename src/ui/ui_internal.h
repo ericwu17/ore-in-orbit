@@ -43,6 +43,7 @@
 #include "imgui.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -62,6 +63,11 @@ void BeginFullscreenPage(const char* id, ImGuiWindowFlags extra = 0);
 // Stars behind a full-screen page (the menus),
 // across the whole display, under every window.
 void DrawPageStarfield();
+
+// A number in [0, 1) from `i` and `salt`, the same every frame: for
+// effects drawn afresh each frame (star streaks, exhaust particles) that
+// give each of their pieces its own place, length and speed.
+float Hash01(std::uint32_t i, std::uint32_t salt);
 
 // Text centered horizontally in the current window, at the cursor's height.
 void CenteredText(const char* text, ImVec4 color);
@@ -228,6 +234,11 @@ struct Camera {
     bool left_pans = false;   // the current left press, with nothing to build, turned into a drag: it pans
     int turns = 0;        // the view turned this many quarters clockwise (not saved)
     int turn_request = 0; // quarters clockwise to turn it by next frame (keys, buttons)
+    // The turn's animation: the view is drawn turned back by `turn_from`
+    // (radians, clockwise on screen) when it turns, at `turn_at`
+    // (ImGui::GetTime()), easing to where it now is over kTurnSeconds.
+    float turn_from = 0.0f;
+    double turn_at = -1.0e9;
 };
 extern Camera g_camera;
 
@@ -278,6 +289,13 @@ struct FleetUiState {
     // into all_layouts()).
     bool show_build = false;
     std::size_t build_layout = 0;
+    // Placing the new ship on the grid (the window's "Place it"), like a
+    // building: the layout (an index into all_layouts()), the ship building
+    // it, and how many times the turn key has turned it at the port the
+    // mouse is nearest (0: upright, as its group is seen).
+    std::optional<std::size_t> placing;
+    int placing_from = 0;
+    int placing_turn = 0;
     // The Shop window, where points buy techs.
     bool show_shop = false;
     // The ship tabs' scrolling, as of the last frame: whether they're too
@@ -366,6 +384,11 @@ void ToggleSelected(ItemKind kind);
 // Shows ship `id` (its own camera, nothing inspected), with a sound. One in
 // the same docked group as the ship shown (`same_view`) keeps the view.
 void SwitchToShip(int id, bool same_view = false);
+// Starts placing a new ship in layout `layout` (an index into
+// all_layouts()), built by ship `from`, on the grid (see FleetUiState):
+// closes the Build a new ship window and the star map, and puts away what
+// was in hand.
+void StartPlacingShip(int from, std::size_t layout);
 // The ship the game screen shows: the one picked, or the flagship; of a
 // docked group, the one whose bridge is active.
 FleetShip& CurrentShip(Fleet& fleet);
@@ -672,6 +695,25 @@ std::size_t WarLogUnread(const Progress& progress);
 // The War log window, while it's open: the dispatches received so far,
 // the latest first.
 void DrawWarLogWindow(const World& world);
+
+// The acts done that haven't had their story screen yet (war_acts
+// indices, oldest first), and the game they follow: a new or loaded game
+// shows none for the acts done before it started.
+struct StoryUiState {
+    const Progress* progress = nullptr;
+    int seen_act = 0;  // Progress::act() as last seen
+    std::vector<int> queue;
+    double shown_at = 0.0;  // when the one at the front came up (ImGui::GetTime())
+};
+extern StoryUiState g_story;
+// Queues a story screen for each act just done (since last called).
+void FollowActs(const Progress& progress);
+// The story screen of the act at the front of the queue, over the whole
+// game screen (a modal: nothing else takes the mouse): ACT COMPLETE, its
+// report, and the next act's briefing; after the last act, VICTORY, that
+// the game is won, and the epilogue. Continue (or Enter, Space or Escape)
+// takes it away.
+void DrawStoryScreen();
 
 // ui_grid.cpp
 

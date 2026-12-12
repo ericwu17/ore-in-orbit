@@ -91,6 +91,15 @@ int war_act_count() {
     return static_cast<int>(war_acts().size());
 }
 
+const char* war_epilogue() {
+    return "War Office, Home, to the factory-ship. It began with one skiff and a starter stock of ore. It ends with "
+           "a supply fleet that runs itself, a line of depots lit from Home to the front, and a flagship in iridium "
+           "commanding all of it. Every plate of it came out of your holds. The Navy holds the front because you "
+           "kept it supplied, and Home will never go short of what it needs to hold it. Your name goes in the "
+           "record of the war, at the top. The quotas keep coming, for as long as you care to keep the yards "
+           "busy: the front is grateful for every crate.";
+}
+
 const std::vector<QuotaLine>& quota_lines() {
     using enum ItemKind;
     // Two lines from the start, drawing mostly on different ores: the
