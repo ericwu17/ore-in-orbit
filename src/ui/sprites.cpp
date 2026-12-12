@@ -38,6 +38,7 @@ struct Atlas {
     std::array<std::optional<Sprite>, kItemKindCount> buildings;
     std::array<std::optional<Sprite>, kItemKindCount> sideways;       // bow East
     std::array<std::optional<Sprite>, kItemKindCount> sideways_west;  // bow West
+    std::array<std::optional<Sprite>, kItemKindCount> upside_down;    // bow South
     std::optional<Sprite> bridge;
     std::optional<Sprite> hull;
     std::optional<Sprite> tunnel_entrance;
@@ -167,6 +168,8 @@ void Load() {
                    {size.h, size.w});
             Decode(decoded, g_atlas.sideways_west[static_cast<std::size_t>(i)],
                    "buildings/" + id + "SidewaysWest.png", {size.h, size.w});
+            Decode(decoded, g_atlas.upside_down[static_cast<std::size_t>(i)], "buildings/" + id + "UpsideDown.png",
+                   size);
         }
     }
     Decode(decoded, g_atlas.bridge, "buildings/Bridge.png", {kBridgeSize, kBridgeSize});
@@ -222,6 +225,11 @@ const Sprite* Building(ItemKind kind) {
 
 const Sprite* BuildingSideways(ItemKind kind, Direction bow) {
     const std::optional<Sprite>& s = (bow == Direction::West ? g_atlas.sideways_west : g_atlas.sideways)[static_cast<std::size_t>(kind)];
+    return s ? &*s : nullptr;
+}
+
+const Sprite* BuildingUpsideDown(ItemKind kind) {
+    const std::optional<Sprite>& s = g_atlas.upside_down[static_cast<std::size_t>(kind)];
     return s ? &*s : nullptr;
 }
 

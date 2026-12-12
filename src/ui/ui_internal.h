@@ -410,7 +410,8 @@ void DrawSprite(ImDrawList* draw, const sprites::Sprite& sprite, ImVec2 min, ImV
 // looks like its entrance unless `tunnel_exit`; a transport or express belt
 // takes `belt_shape`. `size` and `facing` are as seen on screen: a building
 // that isn't square, its size swapped (its ship's view turned a quarter),
-// takes its sideways sprite for its bow pointing `facing` (East or West).
+// takes its sideways sprite for its bow pointing `facing` (East or West), and
+// one whose bow points South (`facing`), its upside-down sprite.
 void DrawBuilding(ImDrawList* draw, ImVec2 min, float cell, GridSize size,
                   std::optional<ItemKind> kind, Direction facing, float alpha, bool tunnel_exit = false,
                   sprites::BeltShape belt_shape = sprites::BeltShape::Straight);

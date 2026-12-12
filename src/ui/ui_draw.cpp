@@ -145,6 +145,9 @@ void DrawBuilding(ImDrawList* draw, ImVec2 min, float cell, GridSize size,
     // as seen) gives (the sprite itself never turns).
     if (kind && !is_rotatable(*kind) && size != footprint_of(*kind))
         sprite = sprites::BuildingSideways(*kind, facing);
+    // And half turned, its upside-down drawing.
+    else if (kind && !is_rotatable(*kind) && size.w != size.h && facing == Direction::South)
+        sprite = sprites::BuildingUpsideDown(*kind);
     if (sprite) {
         // Docking ports can't be turned, but face the way their lane goes.
         const bool turned = kind && (is_rotatable(*kind) || *kind == ItemKind::DockingPort);

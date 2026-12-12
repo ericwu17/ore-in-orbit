@@ -14,6 +14,9 @@
 //                            (its footprint's aspect ratio, swapped)
 //   buildings/<ItemId>SidewaysWest.png
 //                            the same, the bow pointing West
+//   buildings/<ItemId>UpsideDown.png
+//                            the same, its ship half turned: the bow
+//                            pointing South (its footprint's aspect ratio)
 //   buildings/Bridge.png     the bridge
 //   buildings/Hull.png       one cell of hull (the deck plating)
 //   buildings/BeltTunnelEntrance.png
@@ -73,6 +76,9 @@ const Sprite* Building(ItemKind kind);   // a building, built (facing North)
 // A building that isn't square, built, seen with its ship turned a quarter
 // so its bow points `bow` (East or West); null for square ones.
 const Sprite* BuildingSideways(ItemKind kind, Direction bow);
+// The same with its ship half turned (the bow pointing South); null for
+// square ones.
+const Sprite* BuildingUpsideDown(ItemKind kind);
 const Sprite* Bridge();                  // the bridge, built
 const Sprite* Hull();                    // one cell of hull
 const Sprite* TunnelEntrance();          // a belt tunnel's entrance (facing North)
