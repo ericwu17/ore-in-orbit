@@ -1,5 +1,8 @@
 .DS_Store
 
+TODO*
+todo*
+
 # build artifacts (one build dir per platform makefile)
 build/
 build-linux/
