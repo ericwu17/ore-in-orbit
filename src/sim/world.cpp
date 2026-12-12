@@ -179,19 +179,18 @@ void leave_stop(Route& route) {
 
 bool World::dock_for_route(const FleetShip& s, const RouteStop& stop) {
     const int other = *stop.dock_with;
-    // By its left port, it's the right one of the pair.
-    const bool on_left = stop.port == DockSide::Right;
-    if (const Dock* d = fleet.dock_on(s.id, stop.port); d && (on_left ? d->right : d->left) == other)
+    if (const Dock* d = fleet.dock_on(s.id, stop.port); d && d->on(other, stop.their_port))
         return true;
-    // The stop's lanes, from this ship's side, as the dock's.
+    // The stop's lanes, from this ship's side, as the dock's (this ship its
+    // ship `a`).
     std::array<Lane, kDockLanes> lanes{};
     for (std::size_t i = 0; i < lanes.size(); ++i) {
         const PortMode m = stop.lanes[i];
-        lanes[i] = m == PortMode::Off ? Lane::Off : (m == PortMode::Out) == on_left ? Lane::ToRight : Lane::ToLeft;
+        lanes[i] = m == PortMode::Off ? Lane::Off : m == PortMode::Out ? Lane::AToB : Lane::BToA;
     }
     // The other ship's group keeps its active bridge.
     const int active = fleet.active_of(other);
-    if ((on_left ? fleet.dock(s.id, other, lanes) : fleet.dock(other, s.id, lanes)) != FleetResult::Ok)
+    if (fleet.dock(s.id, stop.port, other, stop.their_port, lanes) != FleetResult::Ok)
         return false;
     fleet.set_active(active);
     return true;

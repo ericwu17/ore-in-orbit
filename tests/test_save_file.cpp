@@ -152,8 +152,8 @@ World busy_world() {
     int launched = 0;
     assert(fleet.launch(fleet.flagship().id, starter_layout(), &launched) == FleetResult::Ok);
     assert(fleet.rename(launched, "Tender"));
-    assert(fleet.set_lane(fleet.flagship().id, launched, 1, Lane::ToRight));
-    assert(fleet.set_lane(fleet.flagship().id, launched, 3, Lane::ToLeft));
+    assert(fleet.set_lane(fleet.flagship().id, launched, 1, Lane::AToB));
+    assert(fleet.set_lane(fleet.flagship().id, launched, 3, Lane::BToA));
     assert(fleet.set_active(launched));
     const GridPos port = ship.port_cell(DockSide::Right, 1);
     fleet.find(launched)->ship.inventory().add(ItemKind::TransportBelt, 1);
@@ -355,6 +355,79 @@ void refused_after(const Json& save, const char* what, Edit edit) {
     Json changed = save;
     edit(changed);
     refused(changed.dump(), what);
+}
+
+// Docks by any port, turned ships and a ring closed by ports that met,
+// load back as saved; so does a version 15 dock (left ship to right one).
+void test_turned_docks() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int a = fleet.flagship().id;
+    std::vector<int> ids;
+    for (int i = 0; i < 3; ++i) {
+        fleet.flagship().ship.stock().add(starter_layout().cost);
+        int id = 0;
+        assert(fleet.launch(a, starter_layout(), &id) == FleetResult::Ok);
+        fleet.undock_all(id);
+        ids.push_back(id);
+    }
+    // a b / c d, with c turned: docked by its left port to a's stern.
+    assert(fleet.dock(a, ids[0]) == FleetResult::Ok);
+    assert(fleet.dock(a, DockSide::Bottom, ids[1], DockSide::Left) == FleetResult::Ok);
+    assert(fleet.set_port_lane(ids[1], DockSide::Left, 0, PortMode::Out));
+    assert(fleet.dock(ids[0], DockSide::Top, ids[2], DockSide::Top) == FleetResult::Ok);
+    std::string error;
+    const std::optional<LoadedSave> loaded = load_text(save_text(world), error);
+    assert(loaded && error.empty());
+    const Fleet& back = loaded->world.get_fleet();
+    assert(back.get_docks().size() == fleet.get_docks().size());
+    for (std::size_t i = 0; i < fleet.get_docks().size(); ++i) {
+        const Dock& x = fleet.get_docks()[i];
+        const Dock& y = back.get_docks()[i];
+        assert(x.a == y.a && x.b == y.b && x.a_side == y.a_side && x.b_side == y.b_side && x.lanes == y.lanes);
+    }
+    const std::vector<GroupMember> was = fleet.group_view(a);
+    const std::vector<GroupMember> is = back.group_view(a);
+    assert(was.size() == is.size());
+    for (std::size_t i = 0; i < was.size(); ++i)
+        assert(was[i].id == is[i].id && was[i].at == is[i].at);
+    assert(back.port_lane(ids[1], DockSide::Left, 0) == PortMode::Out);
+
+    // A version 15 dock.
+    nlohmann::ordered_json old = nlohmann::ordered_json::parse(save_text(world));
+    old["version"] = 15;
+    old["world"]["fleet"]["docks"] = nlohmann::ordered_json::parse(
+        "[{\"left\": " + std::to_string(a) + ", \"right\": " + std::to_string(ids[0]) +
+        ", \"lanes\": [\"to_right\", \"off\", \"off\", \"to_left\"]}]");
+    // Its lanes' ends as that dock has them; every other port closed.
+    for (auto& ship : old["world"]["fleet"]["ships"])
+        for (auto& b : ship["ship"]["buildings"])
+            if (b["kind"] == "DockingPort") {
+                b["mode"] = "off";
+                b["facing"] = b["outward"];
+                b["items"] = nlohmann::ordered_json::array();
+            }
+    const auto set_mode = [&](int id, DockSide side, int lane, const char* mode) {
+        const Ship& ship = fleet.find(id)->ship;
+        const GridPos p = ship.port_cell(side, lane);
+        for (auto& sj : old["world"]["fleet"]["ships"])
+            if (sj["id"] == id)
+                for (auto& b : sj["ship"]["buildings"])
+                    if (b["kind"] == "DockingPort" && b["x"] == p.x && b["y"] == p.y) {
+                        b["mode"] = mode;
+                        if (std::string(mode) == "in")
+                            b["facing"] = side == DockSide::Right ? "West" : "East";
+                    }
+    };
+    set_mode(a, DockSide::Right, 0, "out");
+    set_mode(ids[0], DockSide::Left, 0, "in");
+    set_mode(a, DockSide::Right, 3, "in");
+    set_mode(ids[0], DockSide::Left, 3, "out");
+    const std::optional<LoadedSave> v15 = load_text(old.dump(), error);
+    assert(v15 && error.empty());
+    const Dock& d = v15->world.get_fleet().get_docks().front();
+    assert(d.a == a && d.a_side == DockSide::Right && d.b == ids[0] && d.b_side == DockSide::Left);
+    assert(d.lanes[0] == Lane::AToB && d.lanes[3] == Lane::BToA);
 }
 
 // A save from before ships had bow and stern docking ports (only the left
@@ -904,6 +977,7 @@ int main() {
     test_header_only();
     test_refused();
     test_bow_and_stern_ports_added();
+    test_turned_docks();
     test_machine_refused();
     test_skips_unknown();
     std::puts("test_save_file: all passed");

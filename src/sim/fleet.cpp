@@ -20,6 +20,7 @@ const char* describe(FleetResult result) {
     case FleetResult::InTransit:      return "Not while in transit between sectors";
     case FleetResult::PortTaken:      return "That docking port is taken";
     case FleetResult::SameGroup:      return "Already docked together";
+    case FleetResult::Collides:       return "The ships would overlap";
     }
     return "?";
 }
@@ -65,6 +66,84 @@ FleetResult Fleet::can_launch(int from, const ShipLayout& layout) const {
     return FleetResult::Ok;
 }
 
+namespace {
+
+// The direction opposite `d`.
+Direction opposite(Direction d) {
+    return rotated_cw(rotated_cw(d));
+}
+
+int wrap_turns(int turns) {
+    return ((turns % 4) + 4) % 4;
+}
+
+GridPos plus(GridPos p, GridPos q) {
+    return {p.x + q.x, p.y + q.y};
+}
+
+GridPos minus(GridPos p, GridPos q) {
+    return {p.x - q.x, p.y - q.y};
+}
+
+// How many quarters clockwise turn `from` into `to`.
+int turns_between(Direction from, Direction to) {
+    return wrap_turns(static_cast<int>(to) - static_cast<int>(from));
+}
+
+// Where ship `b` goes (its port on `b_side` facing ship `a`'s on `a_side`,
+// lane to lane), `a` placed at `pa`.
+Placement mate(const Placement& pa, const Ship& a, DockSide a_side, const Ship& b, DockSide b_side) {
+    const Direction out_a = pa.direction(outward_of(a_side));
+    Placement pb;
+    pb.turns = turns_between(outward_of(b_side), opposite(out_a));
+    const int across = dock_lane_across(a_side, b_side, 0);
+    const GridPos target = neighbor(pa.cell(a.port_cell(a_side, 0)), out_a);
+    pb.offset = minus(target, turn_cell(b.port_cell(b_side, across), pb.turns));
+    return pb;
+}
+
+}  // namespace
+
+int dock_lane_across(DockSide from, DockSide to, int lane) {
+    const int turns = turns_between(outward_of(to), opposite(outward_of(from)));
+    const bool same = turn_step(port_lane_step(to), turns) == port_lane_step(from);
+    return same ? lane : kDockLanes - 1 - lane;
+}
+
+GridPos turn_cell(GridPos p, int turns) {
+    switch (wrap_turns(turns)) {
+    case 1:  return {-1 - p.y, p.x};
+    case 2:  return {-1 - p.x, -1 - p.y};
+    case 3:  return {p.y, -1 - p.x};
+    default: return p;
+    }
+}
+
+GridPos turn_step(GridPos v, int turns) {
+    switch (wrap_turns(turns)) {
+    case 1:  return {-v.y, v.x};
+    case 2:  return {-v.x, -v.y};
+    case 3:  return {v.y, -v.x};
+    default: return v;
+    }
+}
+
+Direction turn_direction(Direction d, int turns) {
+    return static_cast<Direction>(wrap_turns(static_cast<int>(d) + turns));
+}
+
+GridPos Placement::cell(GridPos p) const {
+    return plus(turn_cell(p, turns), offset);
+}
+
+GridPos Placement::local(GridPos v) const {
+    return turn_cell(minus(v, offset), 4 - turns);
+}
+
+Placement Placement::then(const Placement& next) const {
+    return {wrap_turns(turns + next.turns), plus(turn_step(offset, next.turns), next.offset)};
+}
+
 FleetResult Fleet::launch(int from, const ShipLayout& layout, int* launched) {
     const FleetResult result = can_launch(from, layout);
     if (result != FleetResult::Ok)
@@ -75,57 +154,127 @@ FleetResult Fleet::launch(int from, const ShipLayout& layout, int* launched) {
     (void)taken;
     const int sector = source.sector;
     const int builder = active_of(from);
+    std::vector<int> beside = group(from);
+    beside.erase(std::find(beside.begin(), beside.end(), from));
+    beside.insert(beside.begin(), from);
     const int id = add("Ship " + std::to_string(next_id), Ship::from_layout(layout), sector).id;
-    // Beside the ship that built it, or at the right end of its group.
-    if (!dock_on(from, DockSide::Right))
-        dock(from, id);
-    else if (!dock_on(from, DockSide::Left))
-        dock(id, from);
-    else
-        dock(group(from).back(), id);
+    // Beside the ship that built it, upright, where it fits; else beside
+    // another of its group.
+    constexpr std::pair<DockSide, DockSide> kTries[] = {{DockSide::Right, DockSide::Left},
+                                                        {DockSide::Left, DockSide::Right},
+                                                        {DockSide::Bottom, DockSide::Top},
+                                                        {DockSide::Top, DockSide::Bottom}};
+    bool done = false;
+    for (const int ship : beside)
+        for (const auto& [side, theirs] : kTries)
+            if (!done && dock(ship, side, id, theirs) == FleetResult::Ok)
+                done = true;
     set_active(builder);
     if (launched)
         *launched = id;
     return FleetResult::Ok;
 }
 
-FleetResult Fleet::can_dock(int left, int right) const {
-    const FleetShip* a = find(left);
-    const FleetShip* b = find(right);
-    if (!a || !b)
+std::vector<GroupMember> Fleet::mated_view(int a, DockSide a_side, int b, DockSide b_side) const {
+    const std::vector<GroupMember> view_a = group_view(a);
+    const std::vector<GroupMember> view_b = group_view(b);
+    const auto placed = [](const std::vector<GroupMember>& view, int id) {
+        return std::find_if(view.begin(), view.end(), [&](const GroupMember& m) { return m.id == id; })->at;
+    };
+    const Placement pa = placed(view_a, a);
+    const Placement pb = placed(view_b, b);
+    const Placement want = mate(pa, find(a)->ship, a_side, find(b)->ship, b_side);
+    // The move taking b's group frame into a's: pb, then it, is `want`.
+    Placement move;
+    move.turns = wrap_turns(want.turns - pb.turns);
+    move.offset = minus(want.offset, turn_step(pb.offset, move.turns));
+    std::vector<GroupMember> mated;
+    for (const GroupMember& m : view_b)
+        mated.push_back({m.id, m.at.then(move)});
+    return mated;
+}
+
+bool Fleet::overlap(const std::vector<GroupMember>& one, const std::vector<GroupMember>& other) const {
+    // Each ship's hull box in the frame.
+    const auto box = [&](const GroupMember& m) {
+        const auto [min, size] = find(m.id)->ship.hull_bounds();
+        const GridPos c1 = m.at.cell(min);
+        const GridPos c2 = m.at.cell({min.x + size.w - 1, min.y + size.h - 1});
+        return std::pair<GridPos, GridPos>{{std::min(c1.x, c2.x), std::min(c1.y, c2.y)},
+                                           {std::max(c1.x, c2.x), std::max(c1.y, c2.y)}};
+    };
+    for (const GroupMember& x : one) {
+        const auto [xlo, xhi] = box(x);
+        const Ship& xs = find(x.id)->ship;
+        for (const GroupMember& y : other) {
+            const auto [ylo, yhi] = box(y);
+            const GridPos lo{std::max(xlo.x, ylo.x), std::max(xlo.y, ylo.y)};
+            const GridPos hi{std::min(xhi.x, yhi.x), std::min(xhi.y, yhi.y)};
+            if (lo.x > hi.x || lo.y > hi.y)
+                continue;
+            const Ship& ys = find(y.id)->ship;
+            for (int vy = lo.y; vy <= hi.y; ++vy)
+                for (int vx = lo.x; vx <= hi.x; ++vx)
+                    if (xs.has_hull(x.at.local({vx, vy})) && ys.has_hull(y.at.local({vx, vy})))
+                        return true;
+        }
+    }
+    return false;
+}
+
+FleetResult Fleet::can_dock(int a, DockSide a_side, int b, DockSide b_side) const {
+    const FleetShip* sa = find(a);
+    const FleetShip* sb = find(b);
+    if (!sa || !sb)
         return FleetResult::NoSuchShip;
-    if (left == right)
+    if (a == b)
         return FleetResult::SameShip;
-    if (a->in_transit() || b->in_transit())
+    if (sa->in_transit() || sb->in_transit())
         return FleetResult::InTransit;
-    if (a->sector != b->sector)
+    if (sa->sector != sb->sector)
         return FleetResult::OtherSector;
-    if (dock_on(left, DockSide::Right) || dock_on(right, DockSide::Left))
+    if (dock_on(a, a_side) || dock_on(b, b_side))
         return FleetResult::PortTaken;
-    const std::vector<int> together = group(left);
-    if (std::find(together.begin(), together.end(), right) != together.end())
+    const std::vector<int> together = group(a);
+    if (std::find(together.begin(), together.end(), b) != together.end())
         return FleetResult::SameGroup;
+    if (overlap(group_view(a), mated_view(a, a_side, b, b_side)))
+        return FleetResult::Collides;
     return FleetResult::Ok;
 }
 
-FleetResult Fleet::dock(int left, int right, std::array<Lane, kDockLanes> lanes) {
-    const FleetResult result = can_dock(left, right);
+void Fleet::add_dock(const Dock& dock) {
+    docks.push_back(dock);
+    apply_lanes(docks.back());
+}
+
+FleetResult Fleet::dock(int a, DockSide a_side, int b, DockSide b_side, std::array<Lane, kDockLanes> lanes) {
+    const FleetResult result = can_dock(a, a_side, b, b_side);
     if (result != FleetResult::Ok)
         return result;
-    // The two groups become one: the left one's active bridge stays so.
-    const int keep = active_of(left);
-    docks.push_back({left, right, lanes});
-    for (const int id : group(left))
+    // The two groups become one: a's group's active bridge stays so.
+    const int keep = active_of(a);
+    const std::vector<GroupMember> view_a = group_view(a);
+    const std::vector<GroupMember> view_b = mated_view(a, a_side, b, b_side);
+    add_dock({a, a_side, b, b_side, lanes});
+    // Every other pair of free ports now face to face across them, closed.
+    for (const GroupMember& x : view_a)
+        for (const GroupMember& y : view_b)
+            for (const DockSide xs : kDockSides)
+                for (const DockSide ys : kDockSides) {
+                    if (dock_on(x.id, xs) || dock_on(y.id, ys))
+                        continue;
+                    if (mate(x.at, find(x.id)->ship, xs, find(y.id)->ship, ys) == y.at)
+                        add_dock({x.id, xs, y.id, ys, {}});
+                }
+    for (const int id : group(a))
         find(id)->active = id == keep;
-    apply_lanes(docks.back());
     settle_groups();
     return FleetResult::Ok;
 }
 
-bool Fleet::undock(int a, int b) {
-    const auto it = std::find_if(docks.begin(), docks.end(), [&](const Dock& d) {
-        return (d.left == a && d.right == b) || (d.left == b && d.right == a);
-    });
+bool Fleet::undock(int id, DockSide side) {
+    const auto it = std::find_if(docks.begin(), docks.end(), [&](const Dock& d) { return d.on(id, side); });
     if (it == docks.end())
         return false;
     Dock closed = *it;
@@ -136,18 +285,24 @@ bool Fleet::undock(int a, int b) {
     return true;
 }
 
-void Fleet::undock_all(int id) {
-    while (const Dock* d = dock_on(id, DockSide::Left))
-        undock(d->left, d->right);
-    while (const Dock* d = dock_on(id, DockSide::Right))
-        undock(d->left, d->right);
+bool Fleet::undock(int a, int b) {
+    bool any = false;
+    for (const DockSide side : kDockSides)
+        if (const Dock* d = dock_on(a, side); d && d->other(a) == b)
+            any = undock(a, side) || any;
+    return any;
 }
 
-bool Fleet::set_lane(int left, int right, int lane, Lane mode) {
+void Fleet::undock_all(int id) {
+    for (const DockSide side : kDockSides)
+        undock(id, side);
+}
+
+bool Fleet::set_lane(int a, int b, int lane, Lane mode) {
     if (lane < 0 || lane >= kDockLanes)
         return false;
     for (Dock& d : docks)
-        if (d.left == left && d.right == right) {
+        if (d.a == a && d.b == b) {
             d.lanes[static_cast<std::size_t>(lane)] = mode;
             apply_lanes(d);
             return true;
@@ -155,43 +310,85 @@ bool Fleet::set_lane(int left, int right, int lane, Lane mode) {
     return false;
 }
 
+bool Fleet::set_port_lane(int id, DockSide side, int lane, PortMode mode) {
+    if (lane < 0 || lane >= kDockLanes)
+        return false;
+    for (Dock& d : docks) {
+        if (!d.on(id, side))
+            continue;
+        const bool is_a = d.a == id && d.a_side == side;
+        const int index = is_a ? lane : dock_lane_across(d.b_side, d.a_side, lane);
+        const Lane out = is_a ? Lane::AToB : Lane::BToA;
+        const Lane in = is_a ? Lane::BToA : Lane::AToB;
+        d.lanes[static_cast<std::size_t>(index)] = mode == PortMode::Off ? Lane::Off : mode == PortMode::Out ? out : in;
+        apply_lanes(d);
+        return true;
+    }
+    return false;
+}
+
+PortMode Fleet::port_lane(int id, DockSide side, int lane) const {
+    const Dock* d = dock_on(id, side);
+    if (!d || lane < 0 || lane >= kDockLanes)
+        return PortMode::Off;
+    const bool is_a = d->a == id && d->a_side == side;
+    const int index = is_a ? lane : dock_lane_across(d->b_side, d->a_side, lane);
+    const Lane l = d->lanes[static_cast<std::size_t>(index)];
+    if (l == Lane::Off)
+        return PortMode::Off;
+    return (l == Lane::AToB) == is_a ? PortMode::Out : PortMode::In;
+}
+
 const Dock* Fleet::dock_on(int id, DockSide side) const {
     for (const Dock& d : docks)
-        if ((side == DockSide::Right ? d.left : d.right) == id)
+        if (d.on(id, side))
             return &d;
     return nullptr;
 }
 
 bool Fleet::docked(int id) const {
-    return dock_on(id, DockSide::Left) || dock_on(id, DockSide::Right);
+    return std::any_of(docks.begin(), docks.end(), [&](const Dock& d) { return d.a == id || d.b == id; });
 }
 
 std::vector<int> Fleet::group(int id) const {
-    if (!find(id))
-        return {};
-    int first = id;
-    for (const Dock* d = dock_on(first, DockSide::Left); d; d = dock_on(first, DockSide::Left))
-        first = d->left;
-    std::vector<int> row{first};
-    for (const Dock* d = dock_on(first, DockSide::Right); d; d = dock_on(row.back(), DockSide::Right))
-        row.push_back(d->right);
-    return row;
+    std::vector<int> ids;
+    for (const GroupMember& m : group_view(id))
+        ids.push_back(m.id);
+    return ids;
 }
 
 std::vector<GroupMember> Fleet::group_view(int id) const {
-    std::vector<GroupMember> view;
-    for (const int member : group(id)) {
-        GridPos offset{0, 0};
-        if (!view.empty()) {
-            // Its left port's top lane just right of the last one's right
-            // port's top lane.
-            const Ship& last = find(view.back().id)->ship;
-            const GridPos from = last.port_cell(DockSide::Right, 0);
-            const GridPos to = find(member)->ship.port_cell(DockSide::Left, 0);
-            offset = {view.back().offset.x + from.x + 1 - to.x, view.back().offset.y + from.y - to.y};
+    if (!find(id))
+        return {};
+    // Every ship docked to it, through others.
+    std::vector<int> members{id};
+    for (std::size_t i = 0; i < members.size(); ++i)
+        for (const Dock& d : docks)
+            if (d.a == members[i] || d.b == members[i]) {
+                const int other = d.other(members[i]);
+                if (std::find(members.begin(), members.end(), other) == members.end())
+                    members.push_back(other);
+            }
+    // From the oldest, upright, each next one docked to one before.
+    int first = id;
+    for (const std::unique_ptr<FleetShip>& s : ships)
+        if (std::find(members.begin(), members.end(), s->id) != members.end()) {
+            first = s->id;
+            break;
         }
-        view.push_back({member, offset});
-    }
+    std::vector<GroupMember> view{{first, {}}};
+    for (std::size_t i = 0; i < view.size(); ++i)
+        for (const Dock& d : docks) {
+            const int at = view[i].id;
+            if (d.a != at && d.b != at)
+                continue;
+            const int other = d.other(at);
+            if (std::any_of(view.begin(), view.end(), [&](const GroupMember& m) { return m.id == other; }))
+                continue;
+            const DockSide mine = d.a == at ? d.a_side : d.b_side;
+            const DockSide theirs = d.a == at ? d.b_side : d.a_side;
+            view.push_back({other, mate(view[i].at, find(at)->ship, mine, find(other)->ship, theirs)});
+        }
     return view;
 }
 
@@ -212,14 +409,14 @@ bool Fleet::set_active(int id) {
 }
 
 void Fleet::apply_lanes(const Dock& dock) {
-    Ship& left = find(dock.left)->ship;
-    Ship& right = find(dock.right)->ship;
+    Ship& a = find(dock.a)->ship;
+    Ship& b = find(dock.b)->ship;
     for (int lane = 0; lane < kDockLanes; ++lane) {
         const Lane mode = dock.lanes[static_cast<std::size_t>(lane)];
-        left.set_port_mode(DockSide::Right, lane,
-                           mode == Lane::ToRight ? PortMode::Out : mode == Lane::ToLeft ? PortMode::In : PortMode::Off);
-        right.set_port_mode(DockSide::Left, lane,
-                            mode == Lane::ToLeft ? PortMode::Out : mode == Lane::ToRight ? PortMode::In : PortMode::Off);
+        a.set_port_mode(dock.a_side, lane,
+                        mode == Lane::AToB ? PortMode::Out : mode == Lane::BToA ? PortMode::In : PortMode::Off);
+        b.set_port_mode(dock.b_side, dock_lane_across(dock.a_side, dock.b_side, lane),
+                        mode == Lane::BToA ? PortMode::Out : mode == Lane::AToB ? PortMode::In : PortMode::Off);
     }
 }
 
@@ -229,9 +426,11 @@ void Fleet::cross_docks() {
             const Lane mode = d.lanes[static_cast<std::size_t>(lane)];
             if (mode == Lane::Off)
                 continue;
-            const bool to_right = mode == Lane::ToRight;
-            DockPort& from = find(to_right ? d.left : d.right)->ship.port(to_right ? DockSide::Right : DockSide::Left, lane);
-            DockPort& to = find(to_right ? d.right : d.left)->ship.port(to_right ? DockSide::Left : DockSide::Right, lane);
+            const int across = dock_lane_across(d.a_side, d.b_side, lane);
+            DockPort& on_a = find(d.a)->ship.port(d.a_side, lane);
+            DockPort& on_b = find(d.b)->ship.port(d.b_side, across);
+            DockPort& from = mode == Lane::AToB ? on_a : on_b;
+            DockPort& to = mode == Lane::AToB ? on_b : on_a;
             const std::optional<ItemKind> item = from.item_at_front();
             if (item && to.has_room_at(0)) {
                 to.insert(*item, 0);
@@ -247,7 +446,7 @@ void Fleet::settle_groups() {
             continue;
         const std::vector<int> members = group(s->id);
         seen.insert(seen.end(), members.begin(), members.end());
-        // The first active one stays so; with none, the first in the row.
+        // The first active one stays so; with none, the first listed.
         const auto first_active =
             std::find_if(members.begin(), members.end(), [&](int id) { return find(id)->active; });
         const int keep = first_active != members.end() ? *first_active : members.front();

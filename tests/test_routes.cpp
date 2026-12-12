@@ -474,14 +474,15 @@ void test_docking_route() {
     for (int s = 0; s < 400 && !home_again; ++s) {
         run(world, kTicksPerSecond);
         const Dock* d = fleet.dock_on(hauler, DockSide::Left);
-        if (d && d->left == miner) {
+        if (d && d->other(hauler) == miner) {
             docked_there = true;
-            assert(d->lanes[1] == Lane::ToRight && d->lanes[2] == Lane::Off);
+            // The hauler is the dock's ship `a`: lanes as its own.
+            assert(d->a == hauler && d->lanes[1] == Lane::BToA && d->lanes[2] == Lane::Off);
         }
         // Docked at home with the flagship, whose bridge stays the active one.
-        if (d && d->left == flag) {
+        if (d && d->other(hauler) == flag) {
             docked_home = true;
-            assert(d->lanes[2] == Lane::ToLeft && fleet.active_of(hauler) == flag);
+            assert(d->lanes[2] == Lane::AToB && fleet.active_of(hauler) == flag);
         }
         home_again = docked_there && home_ship.inventory().count(ItemKind::IronOre) >= 200;
     }

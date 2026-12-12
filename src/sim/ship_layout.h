@@ -53,6 +53,8 @@ constexpr DockSide kDockSides[] = {DockSide::Left, DockSide::Right, DockSide::To
 
 // The way out of the hull from the port on `side` (West for the left one).
 Direction outward_of(DockSide side);
+// The side whose port leads out of the hull `outward`.
+DockSide dock_side_facing(Direction outward);
 // The step from one lane of the port on `side` to the next: down the left
 // and right ports (lane 0 at the top), rightward along the bow and stern
 // ones (lane 0 at the left).

@@ -59,6 +59,9 @@ void test_building_sprites() {
         const ItemKind kind = static_cast<ItemKind>(i);
         if (is_building(kind))
             check_sprite(std::string("buildings/") + item_id(kind) + ".png", footprint_of(kind));
+        // One that isn't square, seen turned a quarter.
+        if (const GridSize size = footprint_of(kind); is_building(kind) && size.w != size.h)
+            check_sprite(std::string("buildings/") + item_id(kind) + "Sideways.png", {size.h, size.w});
     }
     check_sprite("buildings/Bridge.png", {kBridgeSize, kBridgeSize});
     check_sprite("buildings/Hull.png", {1, 1});

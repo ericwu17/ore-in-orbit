@@ -109,6 +109,13 @@ Direction outward_of(DockSide side) {
     return Direction::West;
 }
 
+DockSide dock_side_facing(Direction outward) {
+    for (const DockSide side : kDockSides)
+        if (outward_of(side) == outward)
+            return side;
+    return DockSide::Left;
+}
+
 GridPos port_lane_step(DockSide side) {
     return side == DockSide::Left || side == DockSide::Right ? GridPos{0, 1} : GridPos{1, 0};
 }

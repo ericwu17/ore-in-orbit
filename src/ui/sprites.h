@@ -8,6 +8,10 @@
 //   items/<ItemId>.png       square icon of every item, buildings included
 //   buildings/<ItemId>.png   built look of every building, facing North,
 //                            with its footprint's aspect ratio
+//   buildings/<ItemId>Sideways.png
+//                            a building that isn't square, as seen with its
+//                            ship's view turned a quarter (its footprint's
+//                            aspect ratio, swapped)
 //   buildings/Bridge.png     the bridge
 //   buildings/Hull.png       one cell of hull (the deck plating)
 //   buildings/BeltTunnelEntrance.png
@@ -64,6 +68,9 @@ void Unload();
 // The sprites, or null when one isn't there (or before Load()).
 const Sprite* Item(ItemKind kind);       // an item's icon
 const Sprite* Building(ItemKind kind);   // a building, built (facing North)
+// A building that isn't square, built, seen with its ship turned a quarter
+// either way; null for square ones.
+const Sprite* BuildingSideways(ItemKind kind);
 const Sprite* Bridge();                  // the bridge, built
 const Sprite* Hull();                    // one cell of hull
 const Sprite* TunnelEntrance();          // a belt tunnel's entrance (facing North)

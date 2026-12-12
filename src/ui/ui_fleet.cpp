@@ -198,6 +198,16 @@ void CycleShip(const Fleet& fleet, int step) {
         }
 }
 
+const char* PortName(DockSide side) {
+    switch (side) {
+    case DockSide::Left:   return "left";
+    case DockSide::Right:  return "right";
+    case DockSide::Top:    return "top";
+    case DockSide::Bottom: return "bottom";
+    }
+    return "left";
+}
+
 void DrawDocking(Fleet& fleet, const FleetShip& ship) {
     const std::vector<int> group = fleet.group(ship.id);
     ImGui::SeparatorText("Docking");
@@ -205,64 +215,19 @@ void DrawDocking(Fleet& fleet, const FleetShip& ship) {
         std::string names;
         for (const int id : group)
             names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
-        ImGui::TextColored(theme::kTextDim, "Docked, left to right: %s", names.c_str());
+        ImGui::TextColored(theme::kTextDim, "Docked: %s", names.c_str());
         if (fleet.active_of(ship.id) == ship.id)
             ImGui::TextColored(theme::kWarnText, "The active bridge: building on any docked ship, and hand-crafting, "
                                                  "take from it");
         else
             ImGui::TextColored(theme::kTextDim, "%s's bridge is the active one: click this bridge to make it so",
                                fleet.find(fleet.active_of(ship.id))->name.c_str());
-        for (const Dock& d : fleet.get_docks()) {
-            if (std::find(group.begin(), group.end(), d.left) == group.end())
-                continue;
-            const std::string label = "Undock " + fleet.find(d.left)->name + " | " + fleet.find(d.right)->name;
-            ImGui::PushID(d.left);
-            if (ImGui::Button(label.c_str(), ImVec2(-FLT_MIN, 0.0f))) {
-                fleet.undock(d.left, d.right);
-                PlayUi(audio::Sound::GameCargoLaunch);
-            }
-            ImGui::SetItemTooltip("What's on their docking lanes goes back to each one's bridge");
-            ImGui::PopID();
-        }
     } else {
         ImGui::TextColored(theme::kTextDim, "Not docked. Docked ships pass items over belts, through their docking "
                                             "ports, and can't jump.");
     }
-    // Docking another ship of this sector on the left or right end.
-    const int left_end = group.front();
-    const int right_end = group.back();
-    bool any = false;
-    for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
-        if (std::find(group.begin(), group.end(), s->id) != group.end() || s->in_transit() ||
-            s->sector != ship.sector || ship.in_transit())
-            continue;
-        const std::vector<int> theirs = fleet.group(s->id);
-        // Their whole group docks on: by its end ship.
-        if (theirs.front() != s->id && theirs.back() != s->id)
-            continue;
-        ImGui::PushID(s->id);
-        if (fleet.can_dock(s->id, left_end) == FleetResult::Ok) {
-            any = true;
-            if (ImGui::Button(("Dock " + s->name + " on the left").c_str(), ImVec2(-FLT_MIN, 0.0f))) {
-                fleet.dock(s->id, left_end);
-                fleet.set_active(ship.id);
-                PlayUi(audio::Sound::GameCargoLand);
-            }
-        }
-        if (fleet.can_dock(right_end, s->id) == FleetResult::Ok) {
-            any = true;
-            if (ImGui::Button(("Dock " + s->name + " on the right").c_str(), ImVec2(-FLT_MIN, 0.0f))) {
-                fleet.dock(right_end, s->id);
-                fleet.set_active(ship.id);
-                PlayUi(audio::Sound::GameCargoLand);
-            }
-        }
-        ImGui::PopID();
-    }
-    if (!any && group.size() == 1)
-        ImGui::TextColored(theme::kTextDim, "No other ship here to dock with");
-    if (group.size() > 1 || any)
-        ImGui::TextColored(theme::kTextDim, "Open a dock's lanes by clicking a docking port on the grid.");
+    ImGui::TextColored(theme::kTextDim, "To dock, click a free docking port on the grid, then a port of another "
+                                        "ship. Click a docked port for its lanes, or to undock.");
 }
 
 void DrawFleetSection(World& world, const FleetShip& current) {
@@ -425,16 +390,29 @@ void DrawRouteWindow(World& world, FleetShip& current) {
         if (with) {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(fh * 6.0f);
-            if (ImGui::BeginCombo("##port", stop.port == DockSide::Left ? "by its left port" : "by its right port")) {
-                for (const DockSide side : {DockSide::Left, DockSide::Right})
-                    if (ImGui::Selectable(side == DockSide::Left ? "by its left port" : "by its right port",
+            ImGui::SetNextItemWidth(fh * 6.0f);
+            if (ImGui::BeginCombo("##port", ("by its " + std::string(PortName(stop.port)) + " port").c_str())) {
+                for (const DockSide side : kDockSides)
+                    if (ImGui::Selectable(("by its " + std::string(PortName(side)) + " port").c_str(),
                                           side == stop.port)) {
                         stop.port = side;
                         changed = true;
                     }
                 ImGui::EndCombo();
             }
-            ImGui::SetItemTooltip("This ship's port that docks, to %s's port on the far side", with->name.c_str());
+            ImGui::SetItemTooltip("This ship's port that docks");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(fh * 6.0f);
+            if (ImGui::BeginCombo("##their_port", ("to its " + std::string(PortName(stop.their_port)) + " port").c_str())) {
+                for (const DockSide side : kDockSides)
+                    if (ImGui::Selectable(("to its " + std::string(PortName(side)) + " port").c_str(),
+                                          side == stop.their_port)) {
+                        stop.their_port = side;
+                        changed = true;
+                    }
+                ImGui::EndCombo();
+            }
+            ImGui::SetItemTooltip("%s's port it docks to", with->name.c_str());
             static constexpr const char* kLane[] = {"Closed", "Out", "In"};  // PortMode's order
             for (std::size_t lane = 0; lane < stop.lanes.size(); ++lane) {
                 ImGui::SameLine();

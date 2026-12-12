@@ -48,6 +48,8 @@ constexpr std::array<ActionInfo, kActionCount> kActions = {{
     {"encyclopedia", "Encyclopedia", ImGuiKey_E},
     {"war_log", "War log", ImGuiKey_L},
     {"keys_list", "List of keys", ImGuiKey_Slash},
+    {"turn_view_left", "Turn the ship view left", ImGuiKey_Comma},
+    {"turn_view_right", "Turn the ship view right", ImGuiKey_Period},
     {"pan_up", "Pan up (hold)", ImGuiKey_W},
     {"pan_left", "Pan left (hold)", ImGuiKey_A},
     {"pan_down", "Pan down (hold)", ImGuiKey_S},

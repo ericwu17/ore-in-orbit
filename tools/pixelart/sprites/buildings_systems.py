@@ -53,6 +53,46 @@ def ion_thruster(c):
         c.hline(int(cx) - 10, int(cx) + 10, bottom + 3, ION[1])
 
 
+# The same thruster seen with its ship turned a quarter (the game never turns
+# a sprite that isn't square): 3 cells wide, 2 high, the bells flaring West.
+# Lit from the top left like every sprite, so it's drawn, not rotated.
+@building("IonThrusterSideways", 3, 2)
+def ion_thruster_sideways(c):
+    base_plate(c, GUNMETAL)
+    # Fuel feed and coils at the East end.
+    c.rect(62, 10, 87, 53, OUTLINE)
+    c.plate(63, 11, 86, 52, (70, 78, 92), edge=1, outline=None)
+    for y in range(14, 50, 4):
+        c.rect(66, y, 83, y + 2, (176, 110, 60))
+        c.hline(66, 83, y, (220, 160, 100))
+        c.hline(66, 83, y + 2, (120, 66, 36))
+    c.rect(51, 28, 61, 35, OUTLINE)
+    c.rect(51, 29, 61, 34, STEEL[2])
+    for cy in (18.5, 45.5):
+        top, bottom = 51, 7  # the bell's narrow end, and its mouth
+        c.rect(50, int(cy) - 6, 57, int(cy) + 7, OUTLINE)
+        c.plate(51, int(cy) - 5, 56, int(cy) + 6, (110, 120, 136), edge=1, outline=None)
+        for x in range(bottom, top + 1):
+            t = (top - x) / (top - bottom)
+            half = 4 + 9 * t ** 1.6
+            y0, y1 = int(round(cy - half)), int(round(cy + half)) - 1
+            c.set(x, y0 - 1, OUTLINE)
+            c.set(x, y1 + 1, OUTLINE)
+            for y in range(y0, y1 + 1):
+                u = (y + 0.5 - (cy - half)) / (2 * half)  # 0 top .. 1 bottom
+                v = 0.85 - 0.75 * u
+                if (top - x) % 9 == 8:
+                    v -= 0.25  # cooling bands
+                c.set(x, y, dither_pick(STEEL, v, x, y))
+        # The mouth, glowing.
+        for x in range(bottom - 3, bottom + 3):
+            for y in range(int(cy) - 14, int(cy) + 15):
+                dx, dy = (x + 0.5 - bottom) / 2.6, (y + 0.5 - cy) / 12.5
+                if dx * dx + dy * dy <= 1:
+                    c.set(x, y, dither_pick(ION, 1 - (dx * dx + dy * dy), x, y))
+        c.vline(bottom - 3, int(cy) - 10, int(cy) + 10, ION[1])
+
+
 DOCK_AMBER = (232, 176, 52)
 
 
