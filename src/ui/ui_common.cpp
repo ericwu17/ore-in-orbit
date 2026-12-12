@@ -142,11 +142,13 @@ void SwitchToShip(int id, bool same_view) {
     f.renaming.reset();
 }
 
-void StartPlacingShip(int from, std::size_t layout) {
+void StartPlacingShip(int from, std::size_t layout, std::optional<int> copy, bool copy_route) {
     FleetUiState& f = g_fleet;
     f.placing = layout;
     f.placing_from = from;
     f.placing_turn = 0;
+    f.placing_copy = copy;
+    f.placing_copy_route = copy_route;
     f.show_build = false;
     g_build.selected.reset();
     LeaveBlueprintTool();
@@ -168,6 +170,19 @@ void HoldBlueprint(const Blueprint& blueprint) {
     LeaveBlueprintTool();
     g_blueprints.tool = Tool::Paste;
     g_blueprints.held = blueprint;
+}
+
+void CopyWholeShip(const FleetShip& s) {
+    if (const std::optional<Blueprint> copy = copy_ship(s.ship)) {
+        g_blueprints.clipboard = copy;
+        HoldBlueprint(*copy);
+        PlayUi(audio::Sound::UiConfirm);
+        SetMessage("Copied the whole of " + s.name + " (" + BlueprintSummary(*copy) +
+                       "): click a ship to paste it there, where it was",
+                   theme::kGood);
+    } else {
+        SetMessage(s.name + " has nothing built on it to copy");
+    }
 }
 
 void ToggleSelected(ItemKind kind) {
@@ -288,12 +303,7 @@ std::string BlueprintSummary(const Blueprint& blueprint) {
            (n == 1 ? " building" : " buildings");
 }
 
-Inventory BlueprintCost(const Blueprint& blueprint) {
-    Inventory cost;
-    for (const BlueprintBuilding& b : blueprint.buildings)
-        cost.add(b.kind);
-    return cost;
-}
+Inventory BlueprintCost(const Blueprint& blueprint) { return blueprint_cost(blueprint); }
 
 namespace {
 

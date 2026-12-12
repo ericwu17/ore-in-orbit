@@ -161,6 +161,24 @@ public:
     // fuel; the sector is visited from now on.
     JumpResult jump(int ship, int sector);
 
+    // What a copy of ship `source` costs (copy_ship): its layout's cost and
+    // one of each of its buildings. Empty if there's no such ship.
+    std::vector<ItemStack> copy_cost(int source) const;
+    // Whether copy_ship(from, source, ...) would succeed (wherever it goes).
+    FleetResult can_copy_ship(int from, int source) const;
+    // Builds a copy of ship `source` (in any sector): a new ship in its
+    // layout, launched from ship `from` as Fleet::launch does (docked at
+    // `at`, if given), with every building of `source`'s where it is there,
+    // with its settings (never what it holds), all paid for from `from`'s
+    // stock. With `with_route`, it's given `source`'s route too, stopped.
+    // On success, `launched` (if given) is set to its id.
+    FleetResult copy_ship(int from, int source, bool with_route, int* launched = nullptr,
+                          std::optional<LaunchSpot> at = std::nullopt);
+    // Gives ship `to` the stops of ship `from`'s route (see set_route), to
+    // start or not as the player likes; ship `to`'s route, if running, goes
+    // on running.
+    RouteResult copy_route(int from, int to);
+
     // Gives ship `ship` the route `stops` (its stops shown on the map). A
     // route running goes on running (if it still has two stops or more),
     // heading for the stop at the same place in the list. An empty list

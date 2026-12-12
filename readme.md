@@ -248,6 +248,13 @@ R / Shift+R turns it through the ways it fits there, upright first. A click
 launches it there; right click or Esc puts it away. Where no free port
 fits it, it's launched undocked.
 
+The same window builds a copy of any ship of the fleet ("Or a copy of"):
+a new ship in its layout with every building it has, where it has it, and
+their settings (never what they hold), and, ticked, the same freight route
+(stopped, to start in its Route window). It costs the layout's cost and one
+of each of its buildings, all from the active bridge, and is placed the same
+way.
+
 Every ship keeps running while another is on screen; the tabs above the grid
 (or `[` and `]`) switch between them, and double-clicking a tab renames that
 ship. Deliveries are the fleet's: what any ship's providers deliver counts,
@@ -336,7 +343,10 @@ the buildings on board, as for any ship. A miner can be its own hauler
 (collectors belting into its bridge, then unloaders into a provider at
 home), or a hauler can dock with a miner on its route and take its ore
 over the lanes, then dock at home to unload. More haulers on the same
-route move more: copy the ship.
+route move more: copy the ship (see The fleet), route and all. The Route
+window can also copy another ship's route onto the ship shown ("Copy the
+route of..."), replacing its stops; a route with a stop docking with the
+ship shown can't be copied onto it.
 
 ### The star map
 
@@ -515,6 +525,13 @@ and collectors run only on request — but never the
 items in them, nor the hull (the ship's layout fixes that). A building
 partly inside the box comes whole; the bridge and the engines never come. R
 turns a copy while pasting.
+
+"Copy this ship's buildings" (in the Fleet section, or a bridge's
+inspector) copies the whole of a ship: every building on it. Pasted, it
+goes where it was, on whichever ship is under the mouse (every layout sits
+centered on the grid alike), so a hauler set up once can be laid out again
+on an empty one; it doesn't turn. Saved in the Blueprints window, it keeps
+its place ("ship_x" and "ship_y" in its text).
 
 Pasting is all or nothing: the buildings go down only if every one fits,
 on hull, and the bridge has everything it takes; otherwise nothing

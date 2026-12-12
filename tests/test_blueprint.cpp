@@ -438,10 +438,47 @@ void test_library(const fs::path& dir) {
     assert(!delete_blueprint(*second, error) && !error.empty());
 }
 
+// A whole ship's copy: every building, where it was, pasting there onto
+// another ship; turning it frees it of its place; a string keeps the place.
+void test_copy_ship() {
+    Ship ship = stocked_ship();
+    assert(!copy_ship(ship));  // nothing built yet
+    build_patch(ship);
+    const std::optional<Blueprint> whole = copy_ship(ship);
+    assert(whole && whole->at == (GridPos{x0, c}));
+    assert(whole->size == (GridSize{6, 4}) && whole->buildings.size() == 6);
+    assert(whole->buildings == copy_region(ship, {x0, c}, {x0 + 5, c + 3})->buildings);
+    assert(blueprint_cost(*whole).count(ItemKind::TransportBelt) == 2 && blueprint_cost(*whole).total() == 6);
+
+    // Pasted where it was onto another ship: the same buildings and
+    // settings, nothing they held.
+    Ship other = stocked_ship();
+    const PasteResult result = paste(other, *whole, *whole->at);
+    assert(result.pasted);
+    assert(copy_ship(other) == whole);
+    assert(other.building_at({x0 + 2, c})->contents().empty());
+    // Again: all there already, so nothing to do and nothing paid.
+    const int before = other.inventory().total();
+    assert(paste(other, *whole, *whole->at).pasted && other.inventory().total() == before);
+
+    // Turned, it has no place of its own any more.
+    assert(!rotated_cw(*whole).at);
+
+    // The place survives a string, and one off the grid is refused.
+    std::string error;
+    const std::string text = blueprint_to_string(*whole);
+    assert(text.find("\"ship_x\":" + std::to_string(x0)) != std::string::npos);
+    assert(blueprint_from_string(text, error) == whole);
+    Json j = Json::parse(text);
+    j["ship_x"] = kShipGridSize - 1;
+    assert(!blueprint_from_string(j.dump(), error) && !error.empty());
+}
+
 }  // namespace
 
 int main() {
     test_copy();
+    test_copy_ship();
     test_paste();
     test_paste_settings();
     test_rotate();
