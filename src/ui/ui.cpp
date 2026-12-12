@@ -115,8 +115,9 @@ struct DispatchBanner {
 DispatchBanner g_dispatch_banner;
 
 // Announces new dispatches in the War log, as DrawDeliveryBanner does a
-// delivery, `offset` under it: an act done (and the next one's orders), or
-// a new game's first orders. Returns its height (0 when there's none).
+// delivery, `offset` under it: a new game's first orders (an act done, and
+// the next one's orders, have a story screen of their own instead).
+// Returns its height (0 when there's none).
 float DrawDispatchBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_size, bool over_map, float offset) {
     const std::vector<Dispatch> log = war_log(progress);
     DispatchBanner& banner = g_dispatch_banner;
@@ -125,24 +126,18 @@ float DrawDispatchBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
         banner = {&progress, progress.done_count() == 0 ? 0 : log.size(), "", "", 0.0};
     }
     if (log.size() > banner.seen) {
-        const Dispatch& last = log.back();
+        // An act's report among them: its story screen tells it all, and
+        // the next act's orders (see DrawStoryScreen).
         bool report = false;
-        int done_act = -1;
         for (std::size_t i = banner.seen; i < log.size(); ++i)
-            if (log[i].report) {
-                report = true;
-                done_act = log[i].act;
-            }
-        const std::string see = std::string("Read it in the War log (") + KeyName(Action::WarLog) + ")";
+            report = report || log[i].report;
         if (report) {
-            banner.title = std::string("ACT COMPLETE: ") + war_acts()[static_cast<std::size_t>(done_act)].name;
-            banner.subtitle = last.report ? "The war goes on through the quotas. " + see
-                                          : std::string("New orders from Home: ") + last.title() + ". " + see;
+            banner.until = 0.0;
         } else {
-            banner.title = std::string("ORDERS FROM HOME: ") + last.title();
-            banner.subtitle = see;
+            banner.title = std::string("ORDERS FROM HOME: ") + log.back().title();
+            banner.subtitle = std::string("Read it in the War log (") + KeyName(Action::WarLog) + ")";
+            banner.until = ImGui::GetTime() + 7.0;
         }
-        banner.until = ImGui::GetTime() + 7.0;
     }
     banner.seen = log.size();
     if (ImGui::GetTime() >= banner.until)
@@ -301,6 +296,7 @@ void LeaveGame(Screen& screen) {
     g_banner = {};
     g_dispatch_banner = {};
     g_war = {};
+    g_story = {};
     g_jump = {};
     g_build.inspected.reset();
     g_build.inspected_building = nullptr;
@@ -554,7 +550,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         hovered_ship = &current;
     Ship& hovered = hovered_ship->ship;
     StartJumpTransition(events, current.id);
-    if (!paused) {
+    FollowActs(world.get_fleet().get_progress());
+    if (!paused && !StoryScreenShowing()) {
         if (ActionPressed(Action::PreviousShip))
             CycleShip(world.get_fleet(), -1);
         if (ActionPressed(Action::NextShip))
@@ -670,6 +667,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         DrawInspectorWindow(world.get_fleet(), shown);
         DrawKeysWindow();
     }
+    // An act just done: its story, over everything.
+    DrawStoryScreen();
     popup_was_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     // Close the undo actions made this frame, unless something is still
     // held down (a drag on the grid, a field being typed in): that goes on

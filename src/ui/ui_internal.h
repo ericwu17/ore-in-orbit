@@ -696,6 +696,25 @@ std::size_t WarLogUnread(const Progress& progress);
 // the latest first.
 void DrawWarLogWindow(const World& world);
 
+// The acts done that haven't had their story screen yet (war_acts
+// indices, oldest first), and the game they follow: a new or loaded game
+// shows none for the acts done before it started.
+struct StoryUiState {
+    const Progress* progress = nullptr;
+    int seen_act = 0;  // Progress::act() as last seen
+    std::vector<int> queue;
+    double shown_at = 0.0;  // when the one at the front came up (ImGui::GetTime())
+};
+extern StoryUiState g_story;
+// Queues a story screen for each act just done (since last called).
+void FollowActs(const Progress& progress);
+// The story screen of the act at the front of the queue, over the whole
+// game screen (a modal: nothing else takes the mouse): ACT COMPLETE, its
+// report, and the next act's briefing; after the last act, VICTORY, that
+// the game is won, and the epilogue. Continue (or Enter, Space or Escape)
+// takes it away.
+void DrawStoryScreen();
+
 // ui_grid.cpp
 
 // The build grid of ship `shown` and the ships docked with it, side by side

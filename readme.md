@@ -142,7 +142,11 @@ the right panel:
   than the one before (about 5, 10, 16, 24, 35 and 50 currency a
   requisition); one asking for something locked waits for its tech. Once
   every requisition of an act is made, its report comes in and
-  the next act opens, announced in a banner over the grid.
+  the next act opens, told on a full-screen story screen (the game waits
+  while it's up): the act's after-action report, then the next act's
+  briefing. The last act's screen is the victory screen: the game is won,
+  with the War Office's last word (kept in the War log too), and the
+  quotas go on for as long as the player keeps playing.
 - Standing quotas, from the start and for good: each line of goods asks for
   one quota at a time, the next posted as soon as the last is made. Fleet
   yards takes iron and what's made from it (plates, gears, steel, frames)
