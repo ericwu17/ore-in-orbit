@@ -82,9 +82,11 @@ ImVec4 RouteStatusColor(const World& world, const FleetShip& s) {
 
 }  // namespace
 
-void DrawFleetStrip(World& world) {
+void DrawFleetStrip(World& world, float width) {
     Fleet& fleet = world.get_fleet();
     FleetUiState& f = g_fleet;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float strip_right = ImGui::GetCursorScreenPos().x + width;
     if (theme::SegmentedButton("Map", g_map.shown))
         ShowStarMap(!g_map.shown);
     ImGui::SetItemTooltip("The star map (%s): sectors, and jumping between them", KeyName(Action::StarMap));
@@ -111,8 +113,37 @@ void DrawFleetStrip(World& world) {
             ToggleWarLog();
         ImGui::SetItemTooltip("The War Office's briefings and reports (%s)", KeyName(Action::WarLog));
     }
-    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 3.0f);
+    ImGui::SameLine(0.0f, style.ItemSpacing.x * 3.0f);
     const float fh = ImGui::GetFrameHeight();
+    // The ship tabs, in a strip of their own that scrolls sideways (with
+    // the mouse wheel, or the arrows either side of it) when there are too
+    // many ships to fit. The arrows and the sizes come from the last frame.
+    const bool several = fleet.get_ships().size() > 1;
+    const float arrow_w = fh + style.ItemInnerSpacing.x;
+    if (f.tabs_overflow) {
+        ImGui::BeginDisabled(f.tabs_at_start);
+        if (ImGui::ArrowButton("##tabs_left", ImGuiDir_Left))
+            f.tabs_nudge = -1;
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Scroll the ship tabs left");
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+    }
+    const float tabs_w =
+        std::max(fh * 4.0f, strip_right - ImGui::GetCursorScreenPos().x - (f.tabs_overflow ? arrow_w : 0.0f) -
+                                (several ? f.tabs_hint_w + style.ItemSpacing.x : 0.0f));
+    ImGui::BeginChild("##ship_tabs", ImVec2(tabs_w, fh), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                          ImGuiWindowFlags_NoBackground);
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        float scroll = ImGui::GetScrollX();
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+            scroll -= (io.MouseWheel + io.MouseWheelH) * fh * 3.0f;
+        scroll += static_cast<float>(f.tabs_nudge) * tabs_w * 0.75f;
+        f.tabs_nudge = 0;
+        if (scroll != ImGui::GetScrollX())
+            ImGui::SetScrollX(std::clamp(scroll, 0.0f, ImGui::GetScrollMaxX()));
+    }
     std::optional<int> show;
     bool first = true;
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
@@ -166,15 +197,37 @@ void DrawFleetStrip(World& world) {
                                                       : sector.name.c_str(),
                                       s->route.running ? "\nRunning its freight route" : "");
         }
+        // The shown ship's tab scrolls into view when it becomes the one
+        // shown (switched to, built, or the game loaded), if it's out of it.
+        if (shown && f.tabs_in_view != s->id) {
+            f.tabs_in_view = s->id;
+            const float left = ImGui::GetWindowPos().x;
+            if (ImGui::GetItemRectMin().x < left || ImGui::GetItemRectMax().x > left + ImGui::GetWindowWidth())
+                ImGui::SetScrollHereX(0.5f);
+        }
         ImGui::PopID();
     }
-    if (fleet.get_ships().size() > 1) {
+    f.tabs_overflow = ImGui::GetScrollMaxX() > 0.0f;
+    f.tabs_at_start = ImGui::GetScrollX() <= 0.0f;
+    f.tabs_at_end = ImGui::GetScrollX() >= ImGui::GetScrollMaxX();
+    ImGui::EndChild();
+    if (f.tabs_overflow) {
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        ImGui::BeginDisabled(f.tabs_at_end);
+        if (ImGui::ArrowButton("##tabs_right", ImGuiDir_Right))
+            f.tabs_nudge = 1;
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Scroll the ship tabs right");
+    }
+    if (several) {
         ImGui::SameLine();
+        const float hint_x = ImGui::GetCursorScreenPos().x;
         theme::KeyCap(KeyName(Action::PreviousShip));
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
         theme::KeyCap(KeyName(Action::NextShip));
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
         ImGui::TextColored(theme::kTextDim, "switch ships");
+        f.tabs_hint_w = ImGui::GetItemRectMax().x - hint_x;
     }
     // A ship's tab shows that ship's grid: off the star map, too.
     if (show) {

@@ -280,6 +280,17 @@ struct FleetUiState {
     std::size_t build_layout = 0;
     // The Shop window, where points buy techs.
     bool show_shop = false;
+    // The ship tabs' scrolling, as of the last frame: whether they're too
+    // many for the strip (and so get arrows), how far they're scrolled and
+    // whether to the end, an arrow's nudge to apply, the tab last scrolled
+    // into view (a group's leftmost ship), and the width of the "switch
+    // ships" hint after them.
+    bool tabs_overflow = false;
+    bool tabs_at_start = true;
+    bool tabs_at_end = true;
+    int tabs_nudge = 0;
+    std::optional<int> tabs_in_view;
+    float tabs_hint_w = 0.0f;
 };
 extern FleetUiState g_fleet;
 
@@ -606,8 +617,9 @@ void BuildingDetails(const Building& b, bool in_tooltip);
 // ui_fleet.cpp
 
 // The tabs over the grid, one per ship: a click shows that ship, a
-// double-click renames it.
-void DrawFleetStrip(World& world);
+// double-click renames it. `width` is the column's: the ship tabs scroll
+// sideways in what's left of it when there are too many to fit.
+void DrawFleetStrip(World& world, float width);
 // The ship before or after the one shown (`step` -1 or 1), going round.
 void CycleShip(const Fleet& fleet, int step);
 // The fleet, in the right panel: building a new ship and the freight route.

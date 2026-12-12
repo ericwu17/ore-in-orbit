@@ -638,7 +638,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     column_avail.x = std::max(0.0f, column_avail.x - craft_w - gap);
     // The middle column: the fleet's tabs, the grid under them, and the
     // hint bar under that.
-    DrawFleetStrip(world);
+    DrawFleetStrip(world, column_avail.x);
     const float strip_h = fh + ImGui::GetStyle().ItemSpacing.y;
     const ImVec2 grid_min(column_min.x, column_min.y + strip_h);
     const ImVec2 grid_avail(column_avail.x, std::max(0.0f, column_avail.y - strip_h * 2.0f));
