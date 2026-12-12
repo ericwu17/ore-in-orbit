@@ -776,6 +776,65 @@ void DrawTransitBackdrop(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 flow) 
     }
 }
 
+// The exhaust of ship `ship`'s ion thrusters while it's in transit, placed
+// at `pl` in the view: from the middle of each thruster's stern edge, a
+// plume of glowing particles streaming out behind the ship (its local
+// South), hot and white at the nozzle, cooling to teal and fading as they
+// spread. Worked out afresh each frame from the time.
+void DrawThrusterPlumes(ImDrawList* draw, const Ship& ship, const Placement& pl, ImVec2 origin, float cell) {
+    const ShipLayout* layout = ship.get_layout();
+    if (!layout)
+        return;
+    const GridPos back = turn_step({0, 1}, pl.turns);
+    const ImVec2 out(static_cast<float>(back.x), static_cast<float>(back.y));
+    const ImVec2 across(-out.y, out.x);
+    const GridSize size = footprint_of(ItemKind::IonThruster);
+    const float t = static_cast<float>(ImGui::GetTime());
+    const float length = cell * 9.0f;  // how far a particle gets before it's gone
+    const float width = cell * static_cast<float>(size.w) * 0.55f;
+    constexpr int kParticles = 70;
+    for (std::size_t e = 0; e < layout->engines.size(); ++e) {
+        // The nozzle: the middle of the stern edge, in the ship's own cells
+        // (as a point, not a cell), then in the view.
+        const GridPos at = layout_to_grid(*layout, layout->engines[e]);
+        const GridPos corner = pl.cell(at);  // that cell's place in the view
+        // The middle of the stern edge, as an offset from the top-left cell's
+        // corner in the ship's frame, turned into the view's.
+        const float lx = static_cast<float>(size.w) * 0.5f;
+        const float ly = static_cast<float>(size.h);
+        ImVec2 local(lx, ly);
+        switch (((pl.turns % 4) + 4) % 4) {
+        case 1: local = ImVec2(1.0f - ly, lx); break;
+        case 2: local = ImVec2(1.0f - lx, 1.0f - ly); break;
+        case 3: local = ImVec2(ly, 1.0f - lx); break;
+        default: break;
+        }
+        const ImVec2 cmin = CellMin(origin, cell, corner);
+        const ImVec2 nozzle(cmin.x + local.x * cell, cmin.y + local.y * cell);
+        // A soft glow at the nozzle, flickering.
+        const float flicker = 0.8f + 0.2f * std::sin(t * 37.0f + static_cast<float>(e) * 2.1f);
+        draw->AddCircleFilled(ImVec2(nozzle.x + out.x * cell * 0.4f, nozzle.y + out.y * cell * 0.4f),
+                              width * 0.75f * flicker, theme::U32(theme::kTeal, 0.25f), 16);
+        for (int i = 0; i < kParticles; ++i) {
+            const std::uint32_t n = static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(e) * 131u;
+            const float rate = 1.6f + 1.2f * Hash01(n, 31);  // lives a second
+            const float life = std::fmod(Hash01(n, 32) + t * rate, 1.0f);
+            const float spread = (Hash01(n, 33) - 0.5f) * width * (0.35f + 1.3f * life);
+            const float dist = length * life * (0.75f + 0.5f * Hash01(n, 34));
+            const ImVec2 p(nozzle.x + out.x * dist + across.x * spread, nozzle.y + out.y * dist + across.y * spread);
+            const float radius = std::max(1.0f, cell * (0.45f - 0.3f * life) * (0.7f + 0.6f * Hash01(n, 35)));
+            // White hot, then teal, then gone.
+            const ImVec4 hot = theme::kText;
+            const ImVec4 cool = theme::kTeal;
+            const float k = std::min(1.0f, life * 2.5f);
+            const ImVec4 color(hot.x + (cool.x - hot.x) * k, hot.y + (cool.y - hot.y) * k,
+                               hot.z + (cool.z - hot.z) * k, 1.0f);
+            const float a = (1.0f - life) * (1.0f - life) * 0.9f;
+            draw->AddCircleFilled(p, radius, theme::U32(color, a), 8);
+        }
+    }
+}
+
 // How long turning the view takes to play out, in seconds.
 constexpr double kTurnSeconds = 0.22;
 
@@ -1134,6 +1193,8 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
         const GridPos hi{std::clamp(std::max(a.x, b.x), 0, n - 1), std::clamp(std::max(a.y, b.y), 0, n - 1)};
         DrawShipCells(draw, s.fleet_ship->ship, s.fleet_ship->id, s.at, view_origin, cell, lo, hi,
                       view.size() > 1 && s.fleet_ship->active);
+        if (s.fleet_ship->in_transit())
+            DrawThrusterPlumes(draw, s.fleet_ship->ship, s.at, view_origin, cell);
         DrawTunnelLinks(draw, s.fleet_ship->ship, InspectedBuilding(s.fleet_ship->ship, s.fleet_ship->id),
                         s.fleet_ship->id == ship_id && g_build.selected == ItemKind::BeltTunnel, s.at, view_origin,
                         cell);
