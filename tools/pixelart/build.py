@@ -65,7 +65,7 @@ def render_item(name):
 
 # Building files that aren't an item's (everything else in BUILDINGS is also
 # an item, and gets an icon made from it).
-NOT_ITEMS = {"Hull", "Bridge", "BeltTunnelEntrance", "IonThrusterSideways", "IonThrusterSidewaysWest"}
+NOT_ITEMS = {"Hull", "Bridge", "BeltTunnelEntrance", "IonThrusterSideways", "IonThrusterSidewaysWest", "IonThrusterUpsideDown"}
 BELT_SHAPE_SUFFIXES = ("CurveLeft", "CurveRight", "SideLeft", "SideRight", "SideBoth", "Merge")
 
 

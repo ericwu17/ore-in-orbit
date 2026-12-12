@@ -64,6 +64,7 @@ void test_building_sprites() {
         {
             check_sprite(std::string("buildings/") + item_id(kind) + "Sideways.png", {size.h, size.w});
             check_sprite(std::string("buildings/") + item_id(kind) + "SidewaysWest.png", {size.h, size.w});
+            check_sprite(std::string("buildings/") + item_id(kind) + "UpsideDown.png", size);
         }
     }
     check_sprite("buildings/Bridge.png", {kBridgeSize, kBridgeSize});
