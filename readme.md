@@ -291,7 +291,8 @@ turns: building, copying and pasting work as seen on screen, and a
 blueprint copied from a turned ship pastes the way it looked. Sprites don't
 turn with the view, except for the buildings that face a way (belts,
 tunnels, unloaders, docking lanes); a building that isn't square (the ion
-thruster) has a second, sideways sprite for a quarter-turned view.
+thruster) has sideways sprites for a quarter-turned view, one for each way
+its bow can point.
 
 #### Freight routes
 
@@ -561,8 +562,10 @@ Every building and item is drawn from a PNG in `assets/sprites/`:
   Its shape is the building's footprint (2:3 for the 2x3 ion thruster, 1:1
   for a 2x2 collector), drawn facing **North**; the game turns belts to face
   the way they point.
-- `buildings/<ItemId>Sideways.png` — a building that isn't square, as it
-  looks with its ship's view turned a quarter (3:2 for the ion thruster).
+- `buildings/<ItemId>Sideways.png` and `<ItemId>SidewaysWest.png` — a
+  building that isn't square, as it looks with its ship turned a quarter,
+  its bow pointing East or West (3:2 for the ion thruster, whose bells flare
+  toward the stern either way).
   The game never turns the sprite of a building that doesn't face a way
   (only belts, tunnels, unloaders and docking lanes turn), so a turned view
   shows the same art, and a non-square one needs this second drawing; half

@@ -141,9 +141,10 @@ void DrawBuilding(ImDrawList* draw, ImVec2 min, float cell, GridSize size,
         if (const sprites::Sprite* shaped = sprites::Belt(*kind, belt_shape))
             sprite = shaped;
     // One that isn't square, on a ship seen turned a quarter: its sideways
-    // drawing (the sprite itself never turns).
+    // drawing for the way its ship's bow points, which `facing` (its North,
+    // as seen) gives (the sprite itself never turns).
     if (kind && !is_rotatable(*kind) && size != footprint_of(*kind))
-        sprite = sprites::BuildingSideways(*kind);
+        sprite = sprites::BuildingSideways(*kind, facing);
     if (sprite) {
         // Docking ports can't be turned, but face the way their lane goes.
         const bool turned = kind && (is_rotatable(*kind) || *kind == ItemKind::DockingPort);

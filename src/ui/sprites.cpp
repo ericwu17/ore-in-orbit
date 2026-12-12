@@ -36,7 +36,8 @@ struct Atlas {
     ImTextureData* texture = nullptr;
     std::array<std::optional<Sprite>, kItemKindCount> items;
     std::array<std::optional<Sprite>, kItemKindCount> buildings;
-    std::array<std::optional<Sprite>, kItemKindCount> sideways;
+    std::array<std::optional<Sprite>, kItemKindCount> sideways;       // bow East
+    std::array<std::optional<Sprite>, kItemKindCount> sideways_west;  // bow West
     std::optional<Sprite> bridge;
     std::optional<Sprite> hull;
     std::optional<Sprite> tunnel_entrance;
@@ -161,9 +162,12 @@ void Load() {
         if (is_building(kind))
             Decode(decoded, g_atlas.buildings[static_cast<std::size_t>(i)], "buildings/" + id + ".png",
                    footprint_of(kind));
-        if (const GridSize size = footprint_of(kind); is_building(kind) && size.w != size.h)
+        if (const GridSize size = footprint_of(kind); is_building(kind) && size.w != size.h) {
             Decode(decoded, g_atlas.sideways[static_cast<std::size_t>(i)], "buildings/" + id + "Sideways.png",
                    {size.h, size.w});
+            Decode(decoded, g_atlas.sideways_west[static_cast<std::size_t>(i)],
+                   "buildings/" + id + "SidewaysWest.png", {size.h, size.w});
+        }
     }
     Decode(decoded, g_atlas.bridge, "buildings/Bridge.png", {kBridgeSize, kBridgeSize});
     Decode(decoded, g_atlas.hull, "buildings/Hull.png", {1, 1});
@@ -216,8 +220,8 @@ const Sprite* Building(ItemKind kind) {
     return s ? &*s : nullptr;
 }
 
-const Sprite* BuildingSideways(ItemKind kind) {
-    const std::optional<Sprite>& s = g_atlas.sideways[static_cast<std::size_t>(kind)];
+const Sprite* BuildingSideways(ItemKind kind, Direction bow) {
+    const std::optional<Sprite>& s = (bow == Direction::West ? g_atlas.sideways_west : g_atlas.sideways)[static_cast<std::size_t>(kind)];
     return s ? &*s : nullptr;
 }
 
