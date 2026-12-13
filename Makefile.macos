@@ -35,7 +35,7 @@ include Makefile.common
 #
 # The app is an optimized (-O2) build without the debug menu, made by a
 # nested make in its own build directory, so it never mixes objects with the
-# everyday -O0 build. For playtesting, `make app APP_DEV_TOOLS=1` (or
+# everyday -O1 build. For playtesting, `make app APP_DEV_TOOLS=1` (or
 # `make dmg APP_DEV_TOOLS=1`) keeps the debug menu in, built in
 # build/release-dev so it never mixes objects with the plain release either.
 APP_DEV_TOOLS = 0

@@ -26,8 +26,8 @@ make && ./ore-in-orbit
 ```
 
 `make app` packages it as `build/Ore in Orbit.app`, with SDL bundled inside
-(`tools/macos/make_app.sh`). Unlike a plain `make`, which stays unoptimized
-for debugging, the app is an `-O2` build (made separately in `build/release/`)
+(`tools/macos/make_app.sh`). Unlike a plain `make`, which is a lightly optimized
+(`-O1`) build for debugging, the app is an `-O2` build (made separately in `build/release/`)
 without the debug menu; `make app APP_DEV_TOOLS=1` keeps it in, for playtesting. Built against Homebrew's SDL, that bundle only
 runs on your macOS version or newer. The `macOS app` GitHub Actions workflow
 builds SDL from source (`tools/macos/build_sdl.sh`) to make an app for macOS
