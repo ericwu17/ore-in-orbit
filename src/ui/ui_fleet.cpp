@@ -280,7 +280,7 @@ void DrawDocking(Fleet& fleet, const FleetShip& ship) {
                                             "ports, and can't jump.");
     }
     ImGui::TextColored(theme::kTextDim, "To dock, click a free docking port on the grid, then a port of another "
-                                        "ship. Click a docked port for its lanes, or to undock.");
+                                        "ship. Click a lane of a docked port to set which way it carries items, or to undock.");
     if (ImGui::Button(("Copy " + ship.name + "'s buildings").c_str(), ImVec2(-FLT_MIN, 0.0f)))
         CopyWholeShip(ship);
     ImGui::SetItemTooltip("Every building on it, with its settings, to paste onto another ship where it is on this one");

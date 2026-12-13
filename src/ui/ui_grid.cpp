@@ -267,7 +267,17 @@ void RefaceDragged(Ship& ship, BuildHistory& history, GridPos p, ItemKind kind, 
 
 // Inspects the building at `p` on ship `id` (of `fleet`). A bridge clicked
 // becomes the active one of its docked group, and its ship the one shown.
+// A lane of a docked port opens its pop-over instead.
 void InspectAt(Fleet& fleet, const Ship& ship, int id, GridPos p) {
+    if (const auto* port = dynamic_cast<const DockPort*>(ship.building_at(p))) {
+        const DockSide side = dock_side_facing(port->get_outward());
+        if (fleet.dock_on(id, side)) {
+            for (int lane = 0; lane < kDockLanes; ++lane)
+                if (ship.port_cell(side, lane) == p)
+                    OpenLanePopover(id, side, lane);
+            return;
+        }
+    }
     Inspect(ship, id, p);
     if (!dynamic_cast<const Bridge*>(ship.building_at(p)) || fleet.active_of(id) == id)
         return;
@@ -666,7 +676,7 @@ void DrawDockPicker(Fleet& fleet, const FleetShip& armed, ImVec2 at) {
                         const std::string name = target->name;
                         fleet.dock(armed.id, dock.side, m.id, side);
                         PlayUi(audio::Sound::GameCargoLand);
-                        SetMessage("Docked with " + name + ": click a docking port to open its lanes", theme::kGood);
+                        SetMessage("Docked with " + name + ": click a lane of its docking port to set it", theme::kGood);
                         dock = {};
                         break;
                     }
@@ -1348,6 +1358,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     draw->PopClipRect();
 
     DrawTurnButtons(ImVec2(canvas_max.x, canvas_min.y));
+    DrawLanePopover(fleet);
     if (armed)
         DrawDockPicker(fleet, *armed->fleet_ship,
                        ImVec2(canvas_min.x + ImGui::GetStyle().WindowPadding.x,
