@@ -865,6 +865,54 @@ void test_deliveries_refused() {
     assert(loaded && loaded->world.get_fleet().get_progress().delivery_count() == p.delivery_count());
 }
 
+std::optional<SaveHeader> header_text(const std::string& text, std::string& error) {
+    std::istringstream in(text);
+    return read_save_header(in, error);
+}
+
+// The header is read without the world: reading stops where it starts, so
+// what follows isn't even parsed (the save list stays quick for big saves).
+void test_header_stops_at_world() {
+    const std::string header = R"({"format": "ore-in-orbit-save", "version": )" + std::to_string(kSaveVersion) +
+                               R"(, "name": "Big ship", "saved_at": 1700000000, "played": 99, "world": )";
+    std::string error;
+    const std::optional<SaveHeader> read = header_text(header + "this isn't JSON at all", error);
+    assert(read && read->name == "Big ship" && read->saved_at == 1'700'000'000 && read->played == 99);
+    // A file cut off just after the header still has one; loading it fails.
+    assert(header_text(header, error));
+    assert(!loads(header + "this isn't JSON at all"));
+}
+
+// What's wrong with a header is refused as it was when the whole file was
+// read, with a reason.
+void test_header_refused() {
+    const auto refused_header = [](const std::string& text, const char* what) {
+        std::string error;
+        if (header_text(text, error) || error.empty()) {
+            std::printf("test_save_file: read the header of a save with %s\n", what);
+            assert(false);
+        }
+    };
+    const auto refused_header_after = [&](const char* what, auto edit) {
+        Json changed = minimal();
+        edit(changed);
+        refused_header(changed.dump(), what);
+    };
+    refused_header("", "nothing in it");
+    refused_header("hello world", "no JSON");
+    refused_header("[1, 2, 3]", "the wrong JSON");
+    refused_header("\"ore-in-orbit-save\"", "a string for a save");
+    refused_header(R"({"format": "ore-in-orbit-save", "vers)", "the header cut off");
+    refused_header_after("the wrong format", [](Json& j) { j["format"] = "something-else"; });
+    refused_header_after("another format version", [](Json& j) { j["version"] = 99; });
+    refused_header_after("a format version that isn't a number", [](Json& j) { j["version"] = "12"; });
+    refused_header_after("no name", [](Json& j) { j.erase("name"); });
+    refused_header_after("a name that isn't text", [](Json& j) { j["name"] = 42; });
+    refused_header_after("a name that is an object", [](Json& j) { j["name"] = {{"first", "Big"}}; });
+    refused_header_after("a negative play time", [](Json& j) { j["played"] = -1; });
+    refused_header_after("no time saved", [](Json& j) { j.erase("saved_at"); });
+}
+
 // Saves from before the war effort (format 12 and older, with deliveries
 // taken around the map) aren't read, with a reason.
 void test_old_saves_refused() {
@@ -975,6 +1023,8 @@ int main() {
     test_reserves_round_trip();
     test_determinism();
     test_header_only();
+    test_header_stops_at_world();
+    test_header_refused();
     test_refused();
     test_bow_and_stern_ports_added();
     test_turned_docks();

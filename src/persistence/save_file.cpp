@@ -1042,6 +1042,69 @@ SaveHeader load_header(const Json& j) {
     return header;
 }
 
+// Reads a save's top-level values up to its "world", without the world:
+// write_save() puts the header's keys first (Json keeps keys in the order
+// written), so the save list reads a few lines of each file instead of all
+// of it. Values inside a top-level object or array aren't kept; the header
+// has none (load_header() refuses an empty one where it wants a value).
+class HeaderReader : public nlohmann::json_sax<Json> {
+public:
+    Json top = Json::object();
+    bool reached_world = false;
+    std::string error;  // why parsing failed, if it did
+
+    bool null() override { return keep(nullptr); }
+    bool boolean(bool value) override { return keep(value); }
+    bool number_integer(number_integer_t value) override { return keep(value); }
+    bool number_unsigned(number_unsigned_t value) override { return keep(value); }
+    bool number_float(number_float_t value, const string_t&) override { return keep(value); }
+    bool string(string_t& value) override { return keep(value); }
+    bool binary(binary_t&) override { return true; }
+    bool start_object(std::size_t) override {
+        keep(Json::object());
+        ++depth_;
+        return true;
+    }
+    bool end_object() override {
+        --depth_;
+        return true;
+    }
+    bool start_array(std::size_t) override {
+        keep(Json::array());
+        ++depth_;
+        return true;
+    }
+    bool end_array() override {
+        --depth_;
+        return true;
+    }
+    bool key(string_t& name) override {
+        if (depth_ != 1)
+            return true;
+        if (name == "world") {
+            reached_world = true;
+            return false;  // stop: the header is all read
+        }
+        key_ = name;
+        return true;
+    }
+    bool parse_error(std::size_t, const std::string&, const nlohmann::detail::exception& e) override {
+        error = e.what();
+        return false;
+    }
+
+private:
+    int depth_ = 0;  // 1 inside the top-level object
+    std::string key_;
+
+    // A value of the top-level object; others are left out.
+    bool keep(Json value) {
+        if (depth_ == 1)
+            top[key_] = std::move(value);
+        return true;
+    }
+};
+
 }  // namespace
 
 void write_save(std::ostream& out, const std::string& name, std::int64_t saved_at, const World& world) {
@@ -1060,7 +1123,13 @@ void write_save(std::ostream& out, const std::string& name, std::int64_t saved_a
 
 std::optional<SaveHeader> read_save_header(std::istream& in, std::string& error) {
     try {
-        return load_header(Json::parse(in));
+        HeaderReader reader;
+        // Returns false both when it stops at the world and on bad JSON.
+        if (!Json::sax_parse(in, &reader) && !reader.reached_world) {
+            error = reader.error.empty() ? "not an Ore in Orbit save" : reader.error;
+            return std::nullopt;
+        }
+        return load_header(reader.top);
     } catch (const LoadError& e) {
         error = e.what();
     } catch (const nlohmann::json::exception& e) {

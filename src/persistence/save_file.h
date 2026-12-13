@@ -63,7 +63,9 @@ struct SaveHeader {
 
 void write_save(std::ostream& out, const std::string& name, std::int64_t saved_at, const World& world);
 
-// The header alone. On failure, `error` says why.
+// The header alone. On failure, `error` says why. Reads only as far as the
+// world (the header comes first), so it is quick however big the save; a
+// save damaged after its header reads here, and read_save() refuses it.
 std::optional<SaveHeader> read_save_header(std::istream& in, std::string& error);
 
 struct LoadedSave {
