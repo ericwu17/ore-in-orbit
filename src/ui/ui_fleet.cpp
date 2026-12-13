@@ -280,7 +280,7 @@ void DrawDocking(Fleet& fleet, const FleetShip& ship) {
                                             "ports, and can't jump.");
     }
     ImGui::TextColored(theme::kTextDim, "To dock, click a free docking port on the grid, then a port of another "
-                                        "ship. Click a docked port for its lanes, or to undock.");
+                                        "ship. Click a lane of a docked port to set which way it carries items, or to undock.");
     if (ImGui::Button(("Copy " + ship.name + "'s buildings").c_str(), ImVec2(-FLT_MIN, 0.0f)))
         CopyWholeShip(ship);
     ImGui::SetItemTooltip("Every building on it, with its settings, to paste onto another ship where it is on this one");
@@ -393,8 +393,6 @@ void DrawRouteWindow(World& world, FleetShip& current) {
         ImGui::SetNextItemWidth(fh * 7.0f);
         if (ImGui::BeginCombo("##sector", sector_name(stop.sector))) {
             for (int k = 0; k < map.size(); ++k) {
-                if (!world.shown(k))
-                    continue;
                 ImGui::PushID(k);
                 if (ImGui::Selectable(sector_name(k), k == stop.sector)) {
                     stop.sector = k;
@@ -550,8 +548,6 @@ void DrawRouteWindow(World& world, FleetShip& current) {
         ImGui::SetNextItemWidth(-1.0f);
         if (ImGui::BeginCombo("##add_stop", "Add a stop...")) {
             for (int k = 0; k < map.size(); ++k) {
-                if (!world.shown(k))
-                    continue;
                 ImGui::PushID(k);
                 std::string label = map.at(k).name;
                 if (const std::optional<ItemKind> field = map.at(k).field)
@@ -962,8 +958,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     }
 
     // The ship marker under the mouse, if any (they're drawn over the
-    // sectors, so they come first); else the sector under it, among those
-    // shown.
+    // sectors, so they come first); else the sector under it.
     std::optional<int> hovered_ship;
     std::optional<int> hovered;
     if (ImGui::IsItemHovered()) {
@@ -978,7 +973,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         if (!hovered_ship)
             for (int i = 0; i < map.size(); ++i) {
                 const ImVec2 c = screen(map.at(i));
-                if (world.shown(i) && std::hypot(io.MousePos.x - c.x, io.MousePos.y - c.y) <= r * 1.6f)
+                if (std::hypot(io.MousePos.x - c.x, io.MousePos.y - c.y) <= r * 1.6f)
                     hovered = i;
             }
     }
@@ -999,7 +994,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         else
             m.selected = hovered;  // a click: pick a sector, or nothing
     }
-    if (m.selected && (*m.selected >= map.size() || !world.shown(*m.selected)))
+    if (m.selected && (*m.selected >= map.size()))
         m.selected.reset();
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -1018,18 +1013,19 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     draw->AddLine(ImVec2(canvas_min.x, home.y), ImVec2(canvas_max.x, home.y), ring);
     draw->AddLine(ImVec2(home.x, canvas_min.y), ImVec2(home.x, canvas_max.y), ring);
 
-    // Links between the sectors shown; those out of the shown ship's
+    // Links between the sectors; those out of the shown ship's
     // sector, where it can jump, stand out.
     for (int i = 0; i < map.size(); ++i)
         for (const int j : map.at(i).neighbors) {
-            if (j < i || !world.shown(i) || !world.shown(j))
+            if (j < i)
                 continue;
             const bool reach = !current.in_transit() && (i == current.sector || j == current.sector);
             draw->AddLine(screen(map.at(i)), screen(map.at(j)),
                           theme::U32(reach ? theme::kAccent : theme::kFrameActive), reach ? 2.5f : 1.5f);
         }
 
-    // Sectors: a dot, with a ring when visited, an amber one when
+    // Sectors: a dot showing its field's ore (home's plain green), with a
+    // ring, brighter when visited, an amber one when
     // picked; a green diamond over home while it has an open delivery, a
     // hollow one while every one there waits on a tech.
     const ImU32 ink = theme::U32(theme::kText);
@@ -1038,11 +1034,15 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const auto takes_delivery = [&](int i) { return i == kHomeSector && !progress.open_deliveries().empty(); };
     const auto awaits_tech = [&](int i) { return i == kHomeSector && !progress.waiting_deliveries().empty(); };
     for (int i = 0; i < map.size(); ++i) {
-        if (!world.shown(i))
-            continue;
         const Sector& s = map.at(i);
         const ImVec2 c = screen(s);
-        draw->AddCircleFilled(c, r, theme::U32(theme::kGood));
+        if (s.field) {
+            // Its field's ore, to plan jumps and routes by at a glance.
+            draw->AddCircleFilled(c, r, halo);
+            DrawItem(draw, c, r, *s.field);
+        } else {
+            draw->AddCircleFilled(c, r, theme::U32(theme::kGood));
+        }
         draw->AddCircle(c, r, s.visited ? ink : theme::U32(theme::kTextDim), 0, s.visited ? 2.0f : 1.0f);
         if (const bool open = takes_delivery(i); open || awaits_tech(i)) {
             const ImVec2 d(c.x, c.y - r * 2.1f);

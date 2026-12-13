@@ -164,11 +164,7 @@ void test_set_route() {
     const int id = world.get_fleet().flagship().id;
     const StarMap& map = world.get_map();
     const int next_door = map.at(0).neighbors.front();
-    int unknown = -1;
-    for (int i = 1; i < map.size() && unknown < 0; ++i)
-        if (!world.shown(i))
-            unknown = i;
-    assert(unknown > 0);
+    const int unknown = map.size();  // off the map
 
     assert(world.set_route(99, {}) == RouteResult::NoSuchShip);
     assert(world.set_route(id, {wait_at(0, 5), wait_at(unknown, 5)}) == RouteResult::NoSuchSector);
@@ -279,7 +275,6 @@ void test_cargo_conditions() {
 // sectors between.
 void test_multi_hop() {
     World world;
-    world.reveal_map();
     const StarMap& map = world.get_map();
     const std::vector<int> hops = hops_from(map, 0);
     int far = -1;

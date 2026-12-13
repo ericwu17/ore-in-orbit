@@ -59,10 +59,6 @@ World::World(std::uint64_t map_seed) : map(StarMap::generate(map_seed)) {
     fleet.get_progress().set_supply(map.total_left());
 }
 
-bool World::shown(int i) const {
-    return revealed || map.known(i);
-}
-
 void World::report_engines() {
     std::erase_if(ready_seen, [&](const std::pair<int, bool>& seen) { return !fleet.find(seen.first); });
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
@@ -249,7 +245,7 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
         return RouteResult::TooManyStops;
     for (std::size_t i = 0; i < stops.size(); ++i) {
         const RouteStop& stop = stops[i];
-        if (stop.sector < 0 || stop.sector >= map.size() || !shown(stop.sector))
+        if (stop.sector < 0 || stop.sector >= map.size())
             return RouteResult::NoSuchSector;
         if (stop.depart != Depart::Wait && !stop.item)
             return RouteResult::NoItem;
@@ -265,14 +261,15 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
     // Running on if it was (and still can), at the same stop if it's still
     // there, still waiting if it's the same stop.
     Route& route = s->route;
-    const std::optional<RouteStop> was =
-        route.stops.empty() ? std::nullopt
-                            : std::optional<RouteStop>(route.stops[static_cast<std::size_t>(
-                                  std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1))]);
+    // Only the sector of the stop it was at matters: -1 with no stops (a
+    // plain int, since GCC at -O1 thinks an optional here may be unset).
+    const int was = route.stops.empty() ? -1
+                                        : route.stops[static_cast<std::size_t>(std::clamp(
+                                              route.next, 0, static_cast<int>(route.stops.size()) - 1))].sector;
     route.stops = std::move(stops);
     route.running = route.running && route.stops.size() >= 2;
     route.next = route.stops.empty() ? 0 : std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1);
-    if (!was || route.stops.empty() || route.stops[static_cast<std::size_t>(route.next)].sector != was->sector)
+    if (was < 0 || route.stops.empty() || route.stops[static_cast<std::size_t>(route.next)].sector != was)
         leave_stop(route);
     else
         route.last_count = -1;  // the condition may have changed: watch it afresh

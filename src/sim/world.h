@@ -107,9 +107,6 @@ private:
     // tick, by ship id, to report them becoming ready (not saved: a
     // reloaded game starts watching afresh).
     std::vector<std::pair<int, bool>> ready_seen;
-    // The whole map is shown (the debug menu; not saved).
-    bool revealed = false;
-
     // Reports the ships whose engines just became ready to jump.
     void report_engines();
     // Ships whose jump is over arrive.
@@ -139,11 +136,6 @@ public:
     const Ship& flagship() const { return fleet.flagship().ship; }
 
     const StarMap& get_map() const { return map; }
-    // Whether sector `i` is shown on the map, with what's there: known (see
-    // StarMap::known), or the map revealed.
-    bool shown(int i) const;
-    // Shows every sector (the debug menu), until the game is reloaded.
-    void reveal_map() { revealed = true; }
     // Leaves `left` of each raw resource in sector `sector`, of those it
     // has, at most (the debug menu); one already run out stays so.
     void drain_sector(int sector, int left);

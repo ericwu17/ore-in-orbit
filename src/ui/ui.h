@@ -88,5 +88,5 @@ void PlayFrameSounds();
 // The developer windows, on any screen (development builds only: does nothing
 // when ORE_DEV_TOOLS is 0, as in release builds): GraveAccent toggles the debug menu (shown
 // while playing: pause and single-step the simulation, give yourself items,
-// reveal the map, charge the thrusters, complete deliveries, and the ImGui demo window), F2 the ImPlot demo window.
+// charge the thrusters, complete deliveries, and the ImGui demo window), F2 the ImPlot demo window.
 void DrawDevWindows(Screen screen, World& world, DebugControls& debug);

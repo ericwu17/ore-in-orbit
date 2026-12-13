@@ -408,7 +408,7 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
     if (const auto* port = dynamic_cast<const DockPort*>(&b)) {
         switch (port->get_mode()) {
         case PortMode::Off:
-            ImGui::TextColored(theme::kTextDim, "Closed: docked, open it in the docking port's settings");
+            ImGui::TextColored(theme::kTextDim, "Closed: docked, click it to open it");
             break;
         case PortMode::Out:
             ImGui::TextColored(theme::kGood, "Open, outward: belt items into it, and they cross to the docked ship");
@@ -517,8 +517,7 @@ void DrawOnRequest(Ship& ship, BuildHistory& history, const Building& b) {
 // Whether the inspector window has a settings column for `b`: the bridge
 // (its requests), a machine, a collector, or anything with a filter.
 bool HasSettings(const Building& b) {
-    if (dynamic_cast<const Bridge*>(&b) || dynamic_cast<const Machine*>(&b) || dynamic_cast<const Collector*>(&b) ||
-        dynamic_cast<const DockPort*>(&b))
+    if (dynamic_cast<const Bridge*>(&b) || dynamic_cast<const Machine*>(&b) || dynamic_cast<const Collector*>(&b))
         return true;
     const std::optional<BuildingSettings> settings = SettingsOf(b);
     return settings && settings->has_filter;
@@ -535,67 +534,69 @@ char ArrowOf(Direction d) {
     return '>';
 }
 
-// The dock on ship `ship`'s port on `side`, which points `outward` (the
-// ship's own way): who it's docked with, and which way each lane carries
-// items (a combo per lane, each way an arrow as seen on screen), and
-// undocking.
-void DrawDockLanes(Fleet& fleet, const FleetShip& ship, DockSide side, Direction outward) {
-    const Dock* dock = fleet.dock_on(ship.id, side);
-    ImGui::SeparatorText("Docking lanes");
-    if (!dock) {
-        ImGui::TextColored(theme::kTextDim, "The %s port: not docked. Click it on the grid to dock another ship "
-                                            "here.", PortName(side));
+}  // namespace
+
+LaneUiState g_lane;
+
+void OpenLanePopover(int ship_id, DockSide side, int lane) {
+    g_lane = {ship_id, side, lane};
+    ImGui::OpenPopup(kLanePopover);
+    PlayUi(audio::Sound::UiPanelOpen);
+}
+
+// The pop-over of one lane of a docked port (OpenLanePopover): which way that
+// lane carries items, as arrows seen on screen, or closed; and undocking the
+// whole port.
+void DrawLanePopover(Fleet& fleet) {
+    if (!ImGui::BeginPopup(kLanePopover))
+        return;
+    const LaneUiState lane = g_lane;
+    const FleetShip* ship = fleet.find(lane.ship);
+    const Dock* dock = ship ? fleet.dock_on(ship->id, lane.side) : nullptr;
+    if (!dock) {  // undocked meanwhile (by its route, say)
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
         return;
     }
-    const FleetShip& other = *fleet.find(dock->other(ship.id));
-    ImGui::TextColored(theme::kTextDim, "The %s port, docked with %s. Each lane is an express belt, either way:",
-                       PortName(side), other.name.c_str());
+    const FleetShip& other = *fleet.find(dock->other(ship->id));
+    const Direction outward = ship->ship.port(lane.side, lane.lane).get_outward();
     // The ship turned as it's seen on screen (its place in its group's
     // view, turned as the camera is), and so which way Out and In go there.
     int turns = 0;
-    for (const GroupMember& m : fleet.group_view(ship.id))
-        if (m.id == ship.id)
+    for (const GroupMember& m : fleet.group_view(ship->id))
+        if (m.id == ship->id)
             turns = m.at.then(Placement{g_camera.turns, {0, 0}}).turns;
     const Direction out_way = turn_direction(outward, turns);
     const char out_arrow[2] = {ArrowOf(out_way), '\0'};
     const char in_arrow[2] = {ArrowOf(rotated_cw(rotated_cw(out_way))), '\0'};
-    const auto name = [&](PortMode m) -> const char* {
-        switch (m) {
-        case PortMode::Out: return out_arrow;
-        case PortMode::In:  return in_arrow;
-        case PortMode::Off: return "Closed";
+    ImGui::Text("Lane %d of %s's %s port", lane.lane + 1, ship->name.c_str(), PortName(lane.side));
+    ImGui::TextColored(theme::kTextDim, "Docked with %s", other.name.c_str());
+    ImGui::Separator();
+    const PortMode now = fleet.port_lane(ship->id, lane.side, lane.lane);
+    const std::string out_label = std::string(out_arrow) + "  Out: onto " + other.name;
+    const std::string in_label = std::string(in_arrow) + "  In: from " + other.name;
+    const std::pair<PortMode, const char*> choices[] = {
+        {PortMode::Out, out_label.c_str()}, {PortMode::In, in_label.c_str()}, {PortMode::Off, "Closed"}};
+    for (const auto& [m, label] : choices)
+        if (ImGui::Selectable(label, m == now, ImGuiSelectableFlags_DontClosePopups) && m != now) {
+            fleet.set_port_lane(ship->id, lane.side, lane.lane, m);
+            PlayUi(audio::Sound::UiConfirm);
         }
-        return "Closed";
-    };
-    for (int lane = 0; lane < kDockLanes; ++lane) {
-        ImGui::PushID(lane);
-        const PortMode now = fleet.port_lane(ship.id, side, lane);
-        ImGui::AlignTextToFramePadding();
-        ImGui::Text("Lane %d", lane + 1);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::BeginCombo("##lane", name(now))) {
-            for (const PortMode m : {PortMode::Off, PortMode::Out, PortMode::In})
-                if (ImGui::Selectable(name(m), m == now) && m != now) {
-                    fleet.set_port_lane(ship.id, side, lane, m);
-                    PlayUi(audio::Sound::UiConfirm);
-                }
-            ImGui::EndCombo();
-        }
-        ImGui::SetItemTooltip("%s carries items off %s, onto %s; %s the other way", out_arrow, ship.name.c_str(),
-                              other.name.c_str(), in_arrow);
-        ImGui::PopID();
-    }
+    ImGui::Separator();
     if (ImGui::Button(("Undock " + other.name).c_str(), ImVec2(-FLT_MIN, 0.0f))) {
-        fleet.undock(ship.id, side);
+        fleet.undock(ship->id, lane.side);
         PlayUi(audio::Sound::GameCargoLaunch);
+        ImGui::CloseCurrentPopup();
     }
-    ImGui::SetItemTooltip("What's on the docking lanes goes back to each one's bridge");
+    ImGui::SetItemTooltip("Undocks the whole %s port: what's on its lanes goes back to each one's bridge",
+                          PortName(lane.side));
+    ImGui::EndPopup();
 }
 
+namespace {
+
 // The inspector window's settings column (HasSettings): for the bridge,
-// docking (see DrawDocking), and its item requests;
-// for a docking port, its dock's lanes; for a machine, the
+// docking (see DrawDocking), and its item requests; for a machine, the
 // recipe picker; for a collector, what it gathers (for both, whether they run
 // only on request); for a sorter or an unloader, the filter
 // picker.
@@ -604,10 +605,6 @@ void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
     if (dynamic_cast<const Bridge*>(&b)) {
         DrawDocking(fleet, shown);
         DrawRequests(ship.get_bridge(), shown.id);
-        return;
-    }
-    if (const auto* port = dynamic_cast<const DockPort*>(&b)) {
-        DrawDockLanes(fleet, shown, dock_side_facing(port->get_outward()), port->get_outward());
         return;
     }
     ImGui::SeparatorText("Settings");
