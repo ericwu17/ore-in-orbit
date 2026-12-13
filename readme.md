@@ -829,9 +829,11 @@ One directory per layer under `src/`; includes name their layer
   - `ui_common.cpp`, `ui_draw.cpp` — the shared state and widgets, and
     drawing buildings, items and icons (from their sprites, or stand-ins).
   - `ui_theme.h/.cpp` — the dark, industrial look: the palette, ImGui /
-    ImPlot styles, the embedded fonts (Roboto, and Cousine for headings and
-    numbers) and a few styled widgets (bevelled plates, hazard stripes, key
-    caps, collapsible headings). Every color comes from here.
+    ImPlot styles, the embedded fonts (Chakra Petch, and Silkscreen for
+    headings and numbers) and the widget kit: pixel-art frames, buttons and
+    icons drawn in code (no textures), window decoration, framed panels,
+    progress bars, key caps and collapsible headings. Every color comes from
+    here.
   - `sprites.h/.cpp` — the embedded sprites (see Sprites), packed into
     one atlas texture at startup and looked up by item or building.
   - `ui_sound.cpp` — what plays when (see Sounds): the player's actions'

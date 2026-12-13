@@ -319,12 +319,12 @@ void DrawIconFrame(ImDrawList* draw, const Icon& icon, ImVec2 min, float size, I
                    float alpha, bool selected = false) {
     const float style_alpha = ImGui::GetStyle().Alpha;
     const ImVec2 max(min.x + size, min.y + size);
-    draw->AddRectFilled(min, max, theme::U32(bg, style_alpha));
-    draw->AddLine(min, ImVec2(max.x - 1.0f, min.y), theme::U32(theme::kBevelLight, style_alpha));
-    draw->AddLine(ImVec2(min.x, max.y - 1.0f), ImVec2(max.x, max.y - 1.0f), theme::U32(theme::kBevelDark, style_alpha));
-    if (selected)
-        draw->AddRect(min, max, theme::U32(theme::kAccent, style_alpha), 0.0f, 0, 2.0f);
-    const float pad = size * 0.08f;
+    // A pixel frame: amber when selected, lighter when hovered or pressed.
+    const theme::Frame frame = selected                                                    ? theme::Frame::CardSelected
+                               : bg.x == theme::kFrameActive.x || bg.x == theme::kFrameHover.x ? theme::Frame::CardHover
+                                                                                             : theme::Frame::Card;
+    theme::DrawFrame(draw, min, max, frame, style_alpha);
+    const float pad = std::max(size * 0.08f, theme::PixelScale() * 2.0f);
     DrawIcon(draw, icon, ImVec2(min.x + pad, min.y + pad), ImVec2(max.x - pad, max.y - pad), style_alpha * alpha);
     if (!badges.top_left && !badges.bottom_right)
         return;
@@ -461,7 +461,7 @@ bool ComboSearchMatches(const char* label) {
 
 // A heading over the options after it, which start a new row.
 void ComboSearchHeading(const char* text) {
-    ImGui::SeparatorText(text);
+    theme::SubHeading(text);
     g_combo_search.flow.Start(g_combo_search.flow.size);
 }
 

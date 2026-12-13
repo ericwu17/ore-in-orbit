@@ -137,7 +137,7 @@ void DrawFleetPanel(World& world, float width) {
         groups += fleet.group(s->id).front() == s->id ? 1u : 0u;
     const std::string heading = "Fleet (" + std::to_string(fleet.get_ships().size()) + ")###fleet";
     theme::SectionHeading(heading.c_str());
-    if (ImGui::Button("Build a new ship...", ImVec2(-FLT_MIN, 0.0f)))
+    if (theme::IconButton(theme::PixelIcon::Plus, "Build a new ship...", ImVec2(-FLT_MIN, 0.0f)))
         f.show_build = true;
     ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from the active bridge, and comes out empty,\n"
                           "docked to this ship. Or build a copy of a ship, buildings, settings and route too");
@@ -149,7 +149,8 @@ void DrawFleetPanel(World& world, float width) {
     ImGui::BeginChild("##fleet_list", ImVec2(0.0f, std::max(line, ImGui::GetContentRegionAvail().y - hint_h)));
     const float row_w = ImGui::GetContentRegionAvail().x;
     const float pad = style.FramePadding.x;
-    const float wrap = row_w - pad * 2.0f;
+    const float icon_w = 16.0f * theme::IconScale() + style.ItemInnerSpacing.x;
+    const float wrap = row_w - pad * 2.0f - icon_w;
     std::optional<int> show;
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
         // A docked group is one row, under its leftmost ship.
@@ -199,8 +200,14 @@ void DrawFleetPanel(World& world, float width) {
             h += ImGui::CalcTextSize(st.text.c_str(), nullptr, false, wrap).y;
 
         const ImVec2 row_min = ImGui::GetCursorScreenPos();
+        // A card per row: the frame is drawn below, so ImGui's own colors go.
+        ImGui::PushStyleColor(ImGuiCol_Header, theme::Rgb(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::Rgb(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, theme::Rgb(0, 0, 0, 0));
+        ImGui::SetNextItemAllowOverlap();
         if (ImGui::Selectable("##row", shown && !g_map.shown, ImGuiSelectableFlags_AllowDoubleClick, ImVec2(row_w, h)))
             show = active;
+        ImGui::PopStyleColor(3);
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
             f.renaming = active;
             std::snprintf(f.rename, sizeof f.rename, "%s", fleet.find(active)->name.c_str());
@@ -214,16 +221,19 @@ void DrawFleetPanel(World& world, float width) {
             ImGui::SetItemTooltip("%s, a %s\nDouble-click to rename", s->name.c_str(), layout ? layout->name : "ship");
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const ImVec2 row_max(row_min.x + row_w, row_min.y + h);
-        draw->AddRect(row_min, row_max, theme::U32(theme::kFrameHover));
-        if (shown)
-            draw->AddRectFilled(row_min, ImVec2(row_min.x + 3.0f, row_max.y), theme::U32(theme::kAccent));
+        theme::DrawFrame(draw, row_min, row_max,
+                         shown ? theme::Frame::CardSelected
+                               : ImGui::IsItemHovered() ? theme::Frame::CardHover : theme::Frame::Card);
+        theme::DrawPixelIcon(draw, ImVec2(row_min.x + pad, row_min.y + pad + (line * 2.0f - 16.0f * theme::IconScale()) * 0.5f),
+                             theme::PixelIcon::Ship, theme::IconScale());
+        const float tx = row_min.x + pad + icon_w;
         float y = row_min.y + pad;
-        draw->AddText(ImVec2(row_min.x + pad, y), theme::U32(theme::kText), names.c_str());
+        draw->AddText(ImVec2(tx, y), theme::U32(theme::kText), names.c_str());
         y += line;
-        draw->AddText(ImVec2(row_min.x + pad, y), theme::U32(theme::kTextDim), where.c_str());
+        draw->AddText(ImVec2(tx, y), theme::U32(theme::kTextDim), where.c_str());
         y += line;
         for (const Status& st : statuses) {
-            draw->AddText(nullptr, 0.0f, ImVec2(row_min.x + pad, y), theme::U32(st.color), st.text.c_str(), nullptr,
+            draw->AddText(nullptr, 0.0f, ImVec2(tx, y), theme::U32(st.color), st.text.c_str(), nullptr,
                           wrap);
             y += ImGui::CalcTextSize(st.text.c_str(), nullptr, false, wrap).y;
         }
@@ -279,7 +289,7 @@ const char* PortName(DockSide side) {
 
 void DrawDocking(Fleet& fleet, const FleetShip& ship) {
     const std::vector<int> group = fleet.group(ship.id);
-    ImGui::SeparatorText("Docking");
+    theme::SubHeading("Docking");
     if (group.size() > 1) {
         std::string names;
         for (const int id : group)
@@ -297,7 +307,7 @@ void DrawDocking(Fleet& fleet, const FleetShip& ship) {
     }
     ImGui::TextColored(theme::kTextDim, "To dock, click a free docking port on the grid, then a port of another "
                                         "ship. Click a lane of a docked port to set which way it carries items, or to undock.");
-    if (ImGui::Button(("Copy " + ship.name + "'s buildings").c_str(), ImVec2(-FLT_MIN, 0.0f)))
+    if (theme::Button(("Copy " + ship.name + "'s buildings").c_str(), ImVec2(-FLT_MIN, 0.0f)))
         CopyWholeShip(ship);
     ImGui::SetItemTooltip("Every building on it, with its settings, to paste onto another ship where it is on this one");
 }
@@ -321,7 +331,7 @@ void DrawRouteEditor(World& world, FleetShip& current) {
             ImGui::NewLine();
     };
     ImGui::PushID("route_editor");
-    ImGui::SeparatorText("Freight route");
+    theme::SubHeading("Freight route");
     ImGui::TextColored(theme::kTextDim,
                        "The ship runs round these stops on its own, jumping as soon as its thrusters are "
                        "charged (keep fuel cells in its bridge). At each stop it waits until the condition is "
@@ -388,7 +398,7 @@ void DrawRouteEditor(World& world, FleetShip& current) {
         ImGui::SameLine();
         // Sending it there now, the route running or not as it was.
         ImGui::BeginDisabled(f.route_error.has_value());
-        if (ImGui::ArrowButton("##go", ImGuiDir_Right) && world.go_to_stop(current.id, static_cast<int>(i))) {
+        if (theme::ArrowButton("##go", ImGuiDir_Right) && world.go_to_stop(current.id, static_cast<int>(i))) {
             PlayUi(audio::Sound::UiClick);
             SetMessage(current.route.running
                            ? current.name + " heads for stop " + std::to_string(i + 1) + " now"
@@ -470,12 +480,12 @@ void DrawRouteEditor(World& world, FleetShip& current) {
         }
         next_to(fh * 5.5f);
         ImGui::BeginDisabled(i == 0);
-        if (ImGui::ArrowButton("##up", ImGuiDir_Up))
+        if (theme::ArrowButton("##up", ImGuiDir_Up))
             swap = {i - 1, i};
         ImGui::EndDisabled();
         ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
         ImGui::BeginDisabled(i + 1 == stops.size());
-        if (ImGui::ArrowButton("##down", ImGuiDir_Down))
+        if (theme::ArrowButton("##down", ImGuiDir_Down))
             swap = {i, i + 1};
         ImGui::EndDisabled();
         ImGui::SameLine();
@@ -615,7 +625,7 @@ void DrawRouteEditor(World& world, FleetShip& current) {
     } else {
         ImGui::TextColored(RouteStatusColor(world, current), "%s", RouteStatus(world, current).c_str());
         if (current.route.running) {
-            if (ImGui::Button("Stop the route", ImVec2(-1.0f, 0.0f)))
+            if (theme::Button("Stop the route", ImVec2(-1.0f, 0.0f)))
                 world.run_route(current.id, false);
         } else {
             ImGui::BeginDisabled(current.route.stops.size() < 2);
@@ -668,6 +678,7 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
         ImGui::End();
         return;
     }
+    theme::DecorateWindow();
     const std::vector<ShipLayout>& layouts = all_layouts();
     const Progress& progress = fleet.get_progress();
     f.build_layout = std::min(f.build_layout, layouts.size() - 1);
@@ -819,9 +830,8 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
     const Sector& s = map.at(index);
     const float fh = ImGui::GetFrameHeight();
     ImGui::SetCursorScreenPos(min);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::kPanel);
-    ImGui::BeginChild("##sector", ImVec2(fh * 13.0f, 0.0f),
-                      ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders);
+    theme::BeginFramedChild("##sector", ImVec2(fh * 13.0f, 0.0f),
+                            ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::PushFont(nullptr, theme::kFontTitle);
     ImGui::TextUnformatted(s.name.c_str());
@@ -872,7 +882,7 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
     // Adding it to the ship shown's route.
     if (static_cast<int>(current.route.stops.size()) < kMaxRouteStops &&
         (current.route.stops.empty() || current.route.stops.back().sector != index)) {
-        if (ImGui::Button("Add to this ship's route", ImVec2(-1.0f, 0.0f))) {
+        if (theme::Button("Add to this ship's route", ImVec2(-1.0f, 0.0f))) {
             std::vector<RouteStop> stops = current.route.stops;
             RouteStop stop;
             stop.sector = index;
@@ -921,8 +931,7 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
         }
     }
     ImGui::PopTextWrapPos();
-    ImGui::EndChild();
-    ImGui::PopStyleColor();
+    theme::EndFramedChild();
 }
 
 }  // namespace

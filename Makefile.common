@@ -52,7 +52,7 @@ CXXFLAGS += $(PLATFORM_CXXFLAGS)
 # so all of them see the same json.
 CXXFLAGS += -DJSON_DISABLE_ENUM_SERIALIZATION=1
 CXXFLAGS += -MMD -MP   # header dependency tracking
-# Build-time generated headers (logo_png.h, roboto_ttf.h, cousine_ttf.h,
+# Build-time generated headers (logo_png.h, chakra_petch_ttf.h, silkscreen_ttf.h,
 # sprites_png.h, sounds_wav.h: see the embed rules below).
 GENERATED_DIR = $(BUILD_DIR)/generated
 CXXFLAGS += -I$(GENERATED_DIR)
@@ -162,23 +162,23 @@ $(LOGO_HEADER): assets/logo.png
 
 $(BUILD_DIR)/src/app/app_icon.o: $(LOGO_HEADER)
 
-# Embed the UI font (Roboto Medium, shipped with imgui) the same way, so the
-# app finds it however it is launched (see src/ui/ui_theme.h).
-FONT_HEADER = $(GENERATED_DIR)/roboto_ttf.h
-$(FONT_HEADER): $(IMGUI_DIR)/misc/fonts/Roboto-Medium.ttf
+# Embed the UI fonts the same way, so the app finds them however it is
+# launched (see src/ui/ui_theme.h): Chakra Petch Medium for text, and the
+# pixel font Silkscreen for headings, numbers and key caps. Both are SIL OFL
+# 1.1 (assets/fonts/*-OFL.txt).
+FONT_HEADER = $(GENERATED_DIR)/chakra_petch_ttf.h
+$(FONT_HEADER): assets/fonts/ChakraPetch-Medium.ttf
 	@mkdir -p $(dir $@)
 	{ echo '// Generated from $< by the makefile. Do not edit.'; \
-	  echo 'static const unsigned char kRobotoTtf[] = {'; \
+	  echo 'static const unsigned char kChakraPetchTtf[] = {'; \
 	  od -An -v -tx1 $< | sed 's/ *\([0-9a-f][0-9a-f]\)/0x\1,/g'; \
 	  echo '};'; } > $@
 
-# And the monospace font for headings and numbers (Cousine, also shipped
-# with imgui).
-MONO_FONT_HEADER = $(GENERATED_DIR)/cousine_ttf.h
-$(MONO_FONT_HEADER): $(IMGUI_DIR)/misc/fonts/Cousine-Regular.ttf
+MONO_FONT_HEADER = $(GENERATED_DIR)/silkscreen_ttf.h
+$(MONO_FONT_HEADER): assets/fonts/Silkscreen-Regular.ttf
 	@mkdir -p $(dir $@)
 	{ echo '// Generated from $< by the makefile. Do not edit.'; \
-	  echo 'static const unsigned char kCousineTtf[] = {'; \
+	  echo 'static const unsigned char kSilkscreenTtf[] = {'; \
 	  od -An -v -tx1 $< | sed 's/ *\([0-9a-f][0-9a-f]\)/0x\1,/g'; \
 	  echo '};'; } > $@
 

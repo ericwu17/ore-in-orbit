@@ -291,7 +291,7 @@ void DrawKeyBindings(float height) {
     if (g_keys.capturing && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !waiting_hovered)
         StopCapturing();
     ImGui::BeginDisabled(g_keys.keys == KeyState{}.keys);
-    if (ImGui::Button("Reset to defaults")) {
+    if (theme::Button("Reset to defaults")) {
         StopCapturing();
         for (std::size_t i = 0; i < kActions.size(); ++i)
             g_keys.keys[i] = kActions[i].default_key;

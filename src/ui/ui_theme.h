@@ -79,7 +79,8 @@ constexpr ImVec4 kItemPlaceable = kAccent;
 constexpr ImVec4 kItemOutline   = kBevelDark;
 
 // Unscaled font sizes, as passed to ImGui::PushFont(nullptr, size); the DPI
-// scale is applied on top by style.FontScaleDpi.
+// scale is applied on top by style.FontScaleDpi. The pixel font (PushMono)
+// snaps them to a whole multiple of its 8 px design size (see PushMono).
 constexpr float kFontSmall = 12.5f;
 constexpr float kFontBody  = 16.0f;
 constexpr float kFontTitle = 20.0f;
@@ -89,14 +90,88 @@ constexpr float kFontHuge  = 30.0f;
 // once, after both contexts exist and before the first frame.
 void ApplyTheme(float dpi_scale);
 
-// The monospace font (headings, numbers, key caps), at `size`: pair with
+// The pixel font, Silkscreen (headings, numbers, key caps), near `size`:
+// at the multiple of its 8 px design size nearest it (12.5 and 16 are 16, 20
+// is 24, 30 is 32), so its pixels land on screen pixels. Pair with
 // PopMono().
 void PushMono(float size = kFontBody);
 void PopMono();
 
 // ---------------------------------------------------------------------------
-// Styled widgets
+// Pixel art: frames and icons drawn as blocks of "art pixels", each
+// PixelScale() screen pixels across, so their edges stay crisp at any size.
+// Frames have chamfered corners, an outline, and a bevel lit from the top
+// left, like the sprites (tools/pixelart/STYLE.md).
 // ---------------------------------------------------------------------------
+
+// Screen pixels per art pixel: 2 at the default size, more on high-DPI
+// screens (from the frame height).
+float PixelScale();
+
+enum class Frame {
+    Button,
+    ButtonHover,
+    ButtonDown,
+    Selected,  // a picked option: steel, with an amber strip along the bottom
+    SelectedHover,
+    Primary,  // amber
+    PrimaryHover,
+    PrimaryDown,
+    Danger,  // red
+    DangerHover,
+    DangerDown,
+    Disabled,
+    Panel,  // a riveted plate: the side panels, windows
+    Inset,  // sunk into the plate: icon tiles, bars
+    Card,   // a row in a list
+    CardHover,
+    CardSelected,  // outlined amber
+    Header,        // a window's title strip
+};
+// `frame` filling `min`..`max` (snapped to whole pixels), faded by `alpha`.
+void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, Frame frame, float alpha = 1.0f);
+
+// 16 x 16 art pixel icons, for buttons.
+enum class PixelIcon {
+    Map,
+    Shop,
+    War,
+    Encyclopedia,
+    Blueprints,
+    Keys,
+    Menu,
+    Ship,
+    Plus,
+    Coin,
+};
+// The icon's top-left at `min`, each art pixel `scale` screen pixels.
+void DrawPixelIcon(ImDrawList* draw, ImVec2 min, PixelIcon icon, float scale, float alpha = 1.0f);
+// How big icons are drawn on buttons: screen pixels per art pixel.
+float IconScale();
+
+// ---------------------------------------------------------------------------
+// Styled widgets. Game code uses these, not ImGui's own, so every one of
+// them has the pixel frames.
+// ---------------------------------------------------------------------------
+
+enum class ButtonKind {
+    Normal,
+    Selected,  // a picked option of a segmented control or tab row
+    Primary,   // the main action of a panel
+    Danger,    // a destructive action
+};
+
+// ImGui::Button's contract (sizes, "##" ids, BeginDisabled, tooltips after
+// it), drawn in a pixel frame for `kind`, with `icon` before the label if
+// given. Returns true when clicked.
+bool Button(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f), ButtonKind kind = ButtonKind::Normal);
+bool IconButton(PixelIcon icon, const char* label, ImVec2 size = ImVec2(0.0f, 0.0f),
+                ButtonKind kind = ButtonKind::Normal);
+// ImGui::SmallButton: a button one text line tall, to sit in a line of
+// text.
+bool SmallButton(const char* label);
+// ImGui::ArrowButton: a square button with an arrow pointing `dir`.
+bool ArrowButton(const char* str_id, ImGuiDir dir);
 
 // The main action of a panel: amber fill, dark text.
 bool PrimaryButton(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f));
@@ -109,8 +184,29 @@ bool DangerButton(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f));
 bool DangerSmallButton(const char* label);
 
 // One option of a segmented control (lay several out with SameLine): the
-// selected one is filled steel. Returns true when clicked.
+// selected one is filled steel, with an amber strip. Returns true when
+// clicked.
 bool SegmentedButton(const char* label, bool selected, ImVec2 size = ImVec2(0.0f, 0.0f));
+
+// ImGui::ProgressBar's contract: a sunk bar of segments, steel as it fills
+// and green once full, with `overlay` (or the percentage) over it.
+void ProgressBar(float fraction, ImVec2 size = ImVec2(-1.0f, 0.0f), const char* overlay = nullptr);
+
+// ImGui::SeparatorText's contract: `text`, after a small amber block and
+// before a dashed rule across the rest of the line.
+void SubHeading(const char* text);
+
+// Call right after an ImGui::Begin() or BeginPopupModal() that returned
+// true: draws the window as a riveted plate, its title bar as a pixel
+// header strip with the title in the pixel font, and its close button (if
+// it has one) as a pixel cross. ImGui still moves and closes the window.
+void DecorateWindow();
+
+// A child window drawn on a pixel `frame` rather than ImGui's background
+// and border: same contract as ImGui::BeginChild (EndFramedChild() always).
+bool BeginFramedChild(const char* id, ImVec2 size, ImGuiChildFlags child_flags = 0,
+                      ImGuiWindowFlags window_flags = 0, Frame frame = Frame::Panel);
+void EndFramedChild();
 
 // A key cap ("R", "LMB"): a small bevelled plate around mono text, laid
 // out like a text item.

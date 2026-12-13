@@ -139,11 +139,11 @@ void DrawHandCraftButtons(Bridge& bridge, ItemCategory category);
 // The Craft tab: hand-crafting, by what it makes.
 void DrawCraftTab(Bridge& bridge) {
     ImGui::TextColored(theme::kTextDim, "Click: 1   Shift-click: 5");
-    ImGui::SeparatorText("Materials");
+    theme::SubHeading("Materials");
     DrawHandCraftButtons(bridge, ItemCategory::Material);
-    ImGui::SeparatorText("Components");
+    theme::SubHeading("Components");
     DrawHandCraftButtons(bridge, ItemCategory::Component);
-    ImGui::SeparatorText("Buildings");
+    theme::SubHeading("Buildings");
     DrawHandCraftButtons(bridge, ItemCategory::Placeable);
 }
 
@@ -198,7 +198,7 @@ void DrawCraftQueue(Bridge& bridge, float icon) {
     if (shown < queue.size()) {
         flow.Next();
         const std::string more = "+" + std::to_string(queue.size() - shown);
-        ImGui::Button(more.c_str(), ImVec2(icon, icon));
+        theme::Button(more.c_str(), ImVec2(icon, icon));
         ImGui::SetItemTooltip("%zu more queued", queue.size() - shown);
     }
     if (cancel)
@@ -370,7 +370,7 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
             char rate[32];
             std::snprintf(rate, sizeof(rate), "  (%.1f / min)", machine->crafts_per_minute());
             AmountLine(RecipeIcon(*recipe), recipe_name(*recipe), theme::kText, false, rate);
-            ImGui::ProgressBar(machine->craft_progress(), ImVec2(bar_w, 0.0f), machine->crafting() ? "" : "Waiting");
+            theme::ProgressBar(machine->craft_progress(), ImVec2(bar_w, 0.0f), machine->crafting() ? "" : "Waiting");
             ImGui::TextColored(theme::kTextDim, "Ingredients (per craft)");
             for (const ItemStack& s : recipe->inputs) {
                 const int have = machine->get_input().count(s.kind);
@@ -399,7 +399,7 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
                                item_name(collector->get_target()), collector->rate_per_second() * 60.0, seconds);
         }
         const bool full = collector->full();
-        ImGui::ProgressBar(full ? 1.0f : collector->catch_progress(), ImVec2(bar_w, 0.0f), full ? "Buffer full" : "");
+        theme::ProgressBar(full ? 1.0f : collector->catch_progress(), ImVec2(bar_w, 0.0f), full ? "Buffer full" : "");
         ImGui::Text("Buffer: %d / %d", collector->stored(), collector->capacity());
         for (const ItemStack& s : collector->items().stacks())
             AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kText, in_tooltip);
@@ -465,7 +465,7 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
     }
     if (const auto* thruster = dynamic_cast<const Thruster*>(&b)) {
         const std::string fuel = Fraction(thruster->get_fuel(), kThrusterCharge) + " fuel cells";
-        ImGui::ProgressBar(static_cast<float>(thruster->get_fuel()) / static_cast<float>(kThrusterCharge),
+        theme::ProgressBar(static_cast<float>(thruster->get_fuel()) / static_cast<float>(kThrusterCharge),
                            ImVec2(bar_w, 0.0f), fuel.c_str());
         if (thruster->charged())
             ImGui::TextColored(theme::kGood, "Charged: ready to jump (see the map, %s)", KeyName(Action::StarMap));
@@ -521,7 +521,7 @@ constexpr int kNewRequest = 100;
 // with its count to change and how many it has, and a picker to ask for
 // another.
 void DrawRequests(Bridge& bridge, int ship_id) {
-    ImGui::SeparatorText("Requests");
+    theme::SubHeading("Requests");
     ImGui::TextColored(theme::kTextDim,
                        "How many of each item to keep in the bridge. Machines and collectors set to run only on "
                        "request stop once it has them.");
@@ -667,7 +667,7 @@ void DrawLanePopover(Fleet& fleet) {
             PlayUi(audio::Sound::UiConfirm);
         }
     ImGui::Separator();
-    if (ImGui::Button(("Undock " + ship->name).c_str(), ImVec2(-FLT_MIN, 0.0f))) {
+    if (theme::Button(("Undock " + ship->name).c_str(), ImVec2(-FLT_MIN, 0.0f))) {
         fleet.undock_from(ship->id, other.id);
         PlayUi(audio::Sound::GameCargoLaunch);
         ImGui::CloseCurrentPopup();
@@ -694,7 +694,7 @@ void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
         DrawRequests(ship.get_bridge(), shown.id);
         return;
     }
-    ImGui::SeparatorText("Settings");
+    theme::SubHeading("Settings");
     // Each change is an action to undo: noted before it's made.
     BuildHistory& history = History(shown.id);
     const auto touch = [&] {
@@ -813,7 +813,7 @@ void DrawInspectorHeader(const Building& b) {
     ImGui::PopFont();
     if (kind) {
         ImGui::SameLine();
-        if (ImGui::SmallButton("Look up"))
+        if (theme::SmallButton("Look up"))
             OpenEncyclopedia(*kind);
         ImGui::SetItemTooltip("Its entry in the encyclopedia: what it does, what it costs, what it's used in");
     }
@@ -866,6 +866,7 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
         ImGui::End();
         return;
     }
+    theme::DecorateWindow();
     ImGui::PushTextWrapPos(0.0f);
     DrawInspectorHeader(*b);
     // What it's doing on the left and what can be set on the right, or just
@@ -873,13 +874,13 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
     if (HasSettings(*b) &&
         ImGui::BeginTable("##inspector", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame)) {
         ImGui::TableNextColumn();
-        ImGui::SeparatorText("Status");
+        theme::SubHeading("Status");
         BuildingDetails(*b, false);
         ImGui::TableNextColumn();
         DrawSettings(fleet, shown_ship, *b);
         ImGui::EndTable();
     } else {
-        ImGui::SeparatorText("Status");
+        theme::SubHeading("Status");
         BuildingDetails(*b, false);
     }
     // A bridge: its ship's freight route, across the window.
@@ -918,6 +919,7 @@ void DrawPickGoods(Progress& progress) {
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 26.0f, 0.0f), ImGuiCond_Appearing);
     if (!ImGui::BeginPopupModal("Pick goods", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
+    theme::DecorateWindow();
     if (line < 0 || line >= quota_line_count()) {
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
@@ -953,7 +955,7 @@ void DrawPickGoods(Progress& progress) {
     if (picked)
         PlayUi(audio::Sound::UiPanelOpen);
     ImGui::Spacing();
-    if (ImGui::Button("Done") || ShortcutPressed(ImGuiKey_Escape))
+    if (theme::Button("Done") || ShortcutPressed(ImGuiKey_Escape))
         ImGui::CloseCurrentPopup();
     ImGui::PopTextWrapPos();
     ImGui::EndPopup();
@@ -984,7 +986,7 @@ void DeliveryGoods(const Progress& progress, std::size_t d) {
         IconImage(ItemIcon(s.kind), ImGui::GetFrameHeight());
         ImGui::SetItemTooltip("%s", item_name(s.kind));
         ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        ImGui::ProgressBar(static_cast<float>(have) / static_cast<float>(s.count), ImVec2(-1.0f, 0.0f),
+        theme::ProgressBar(static_cast<float>(have) / static_cast<float>(s.count), ImVec2(-1.0f, 0.0f),
                            overlay.c_str());
     }
 }
@@ -999,7 +1001,7 @@ void DrawDeliveries(World& world, const FleetShip& current) {
                        progress.done_count() == 1 ? "y" : "ies");
     ImGui::Text("%d %s to spend", progress.points(), kPointsName);
     ImGui::SameLine();
-    if (ImGui::SmallButton("Shop")) {
+    if (theme::SmallButton("Shop")) {
         g_fleet.show_shop = true;
         PlayUi(audio::Sound::UiPanelOpen);
     }
@@ -1019,7 +1021,7 @@ void DrawDeliveries(World& world, const FleetShip& current) {
     if (act < war_act_count()) {
         const std::string heading = "Act " + std::to_string(act + 1) + " of " + std::to_string(war_act_count()) +
                                     ": " + war_acts()[static_cast<std::size_t>(act)].name;
-        ImGui::SeparatorText(heading.c_str());
+        theme::SubHeading(heading.c_str());
         std::vector<std::size_t> reqs;
         for (const std::size_t d : progress.act_requisitions(act))
             if (progress.open(d))
@@ -1045,12 +1047,12 @@ void DrawDeliveries(World& world, const FleetShip& current) {
             ImGui::PopID();
         }
     } else {
-        ImGui::SeparatorText("Every act is done");
+        theme::SubHeading("Every act is done");
         ImGui::TextColored(theme::kTextDim, "The war goes on through the quotas.");
     }
 
     // The quotas, line by line.
-    ImGui::SeparatorText("Standing quotas");
+    theme::SubHeading("Standing quotas");
     for (int line = 0; line < quota_line_count(); ++line) {
         const QuotaLine& info = quota_lines()[static_cast<std::size_t>(line)];
         ImGui::PushID(1'000'000 + line);
@@ -1090,7 +1092,7 @@ void DrawDeliveries(World& world, const FleetShip& current) {
         const bool same = next == kinds;
         ImGui::TextColored(same ? theme::kTextDim : theme::kWarnText, "Next quota: %s%s", names.c_str(),
                            same ? "" : " (new goods)");
-        if (ImGui::SmallButton("Pick goods...")) {
+        if (theme::SmallButton("Pick goods...")) {
             g_pick_goods_line = line;
             ImGui::OpenPopup("Pick goods");
         }
@@ -1127,8 +1129,10 @@ void DrawWarEffortWindow(World& world, const FleetShip& current) {
     const float fh = ImGui::GetFrameHeight();
     ImGui::SetNextWindowSize(ImVec2(fh * 20.0f, fh * 26.0f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-    if (ImGui::Begin("War effort", &f.show_war_effort, ImGuiWindowFlags_NoCollapse))
+    if (ImGui::Begin("War effort", &f.show_war_effort, ImGuiWindowFlags_NoCollapse)) {
+        theme::DecorateWindow();
         DrawDeliveries(world, current);
+    }
     ImGui::End();
 }
 
@@ -1136,11 +1140,9 @@ void DrawWarTracker(World& world, ImVec2 min) {
     Progress& progress = world.get_fleet().get_progress();
     const float fh = ImGui::GetFrameHeight();
     ImGui::SetCursorScreenPos(min);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::Rgb(31, 35, 40, 235));
-    ImGui::BeginChild("##war_tracker", ImVec2(fh * 12.0f, 0.0f),
-                      ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_Borders,
-                      ImGuiWindowFlags_NoScrollbar);
-    ImGui::PopStyleColor();
+    theme::BeginFramedChild("##war_tracker", ImVec2(fh * 12.0f, 0.0f),
+                            ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
+                            ImGuiWindowFlags_NoScrollbar);
     const int act = progress.act();
     const std::string heading =
         act < war_act_count()
@@ -1187,13 +1189,13 @@ void DrawWarTracker(World& world, ImVec2 min) {
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         const std::string open = std::string("War effort (") + KeyName(Action::WarEffort) + ")";
-        if (ImGui::Button(open.c_str(), ImVec2(-FLT_MIN, 0.0f))) {
+        if (theme::Button(open.c_str(), ImVec2(-FLT_MIN, 0.0f))) {
             g_fleet.show_war_effort = !g_fleet.show_war_effort;
             PlayUi(g_fleet.show_war_effort ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
         }
         ImGui::SetItemTooltip("Every delivery, the standing quotas, and picking what they ask for");
     }
-    ImGui::EndChild();
+    theme::EndFramedChild();
 }
 
 void DrawShopWindow(World& world) {
@@ -1207,6 +1209,7 @@ void DrawShopWindow(World& world) {
         ImGui::End();
         return;
     }
+    theme::DecorateWindow();
     Progress& progress = world.get_fleet().get_progress();
     ImGui::PushTextWrapPos(0.0f);
     ImGui::Text("%d %s to spend", progress.points(), kPointsName);
@@ -1214,7 +1217,7 @@ void DrawShopWindow(World& world) {
                        "Deliveries earn %s. Each tech unlocks new recipes; research can be bought again and again.",
                        kPointsName);
     // Levelled research first: what's left to buy once the techs are owned.
-    ImGui::SeparatorText("Research (levels)");
+    theme::SubHeading("Research (levels)");
     for (int i = 0; i < kResearchCount; ++i) {
         const auto r = static_cast<Research>(i);
         const ResearchLine& line = research_line(r);
@@ -1250,7 +1253,7 @@ void DrawShopWindow(World& world) {
     for (std::size_t t = 0; t < techs.size(); ++t)
         deepest = std::max(deepest, tech_tier(t));
     for (int tier = 1; tier <= deepest; ++tier) {
-        ImGui::SeparatorText(("Tier " + std::to_string(tier)).c_str());
+        theme::SubHeading(("Tier " + std::to_string(tier)).c_str());
         for (std::size_t t = 0; t < techs.size(); ++t) {
             if (tech_tier(t) != tier)
                 continue;
@@ -1259,7 +1262,7 @@ void DrawShopWindow(World& world) {
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(progress.bought(t) ? theme::kTextDim : theme::kText, "T%zu: %s", t + 1, tech.name);
             ImGui::SameLine();
-            if (ImGui::SmallButton("?"))
+            if (theme::SmallButton("?"))
                 OpenEncyclopediaTech(t);
             ImGui::SetItemTooltip("Look it up in the encyclopedia: what it leads to, and what it unlocks");
             ImGui::SameLine();

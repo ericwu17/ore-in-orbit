@@ -618,7 +618,7 @@ void DrawDockPicker(Fleet& fleet, const FleetShip& armed, ImVec2 at) {
             continue;
         any = true;
         ImGui::PushID(s->id);
-        ImGui::SeparatorText(title.c_str());
+        theme::SubHeading(title.c_str());
         // The group, `scale` pixels a cell, at most `box_w` by `box_h`, with
         // a margin for its ports.
         const float w = static_cast<float>(hi.x - lo.x);
@@ -718,11 +718,11 @@ void DrawTurnButtons(ImVec2 corner) {
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav)) {
-        if (ImGui::ArrowButton("##turn_left", ImGuiDir_Left))
+        if (theme::ArrowButton("##turn_left", ImGuiDir_Left))
             g_camera.turn_request -= 1;
         ImGui::SetItemTooltip("Turn the view a quarter left (%s)", KeyName(Action::TurnViewLeft));
         ImGui::SameLine();
-        if (ImGui::ArrowButton("##turn_right", ImGuiDir_Right))
+        if (theme::ArrowButton("##turn_right", ImGuiDir_Right))
             g_camera.turn_request += 1;
         ImGui::SetItemTooltip("Turn the view a quarter right (%s)", KeyName(Action::TurnViewRight));
     }
