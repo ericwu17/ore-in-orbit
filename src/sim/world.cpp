@@ -59,10 +59,6 @@ World::World(std::uint64_t map_seed) : map(StarMap::generate(map_seed)) {
     fleet.get_progress().set_supply(map.total_left());
 }
 
-bool World::shown(int i) const {
-    return revealed || map.known(i);
-}
-
 void World::report_engines() {
     std::erase_if(ready_seen, [&](const std::pair<int, bool>& seen) { return !fleet.find(seen.first); });
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
@@ -249,7 +245,7 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
         return RouteResult::TooManyStops;
     for (std::size_t i = 0; i < stops.size(); ++i) {
         const RouteStop& stop = stops[i];
-        if (stop.sector < 0 || stop.sector >= map.size() || !shown(stop.sector))
+        if (stop.sector < 0 || stop.sector >= map.size())
             return RouteResult::NoSuchSector;
         if (stop.depart != Depart::Wait && !stop.item)
             return RouteResult::NoItem;

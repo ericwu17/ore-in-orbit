@@ -353,8 +353,10 @@ ship shown can't be copied onto it.
 
 Beyond home lies a star map of sectors (M, or the Map button above the grid),
 a new one for each game. Every sector is safe: there are no enemies
-anywhere. A sector a ship has been to is visited; it and its neighbors show
-on the map, with their resources.
+anywhere. The whole map shows from the start, every sector with its
+resources, so jumps and routes can be planned from the first minute. Each
+sector's dot shows its field's ore (home's is plain green), and a sector a
+ship has been to is ringed brighter as visited.
 
 #### Ore geography
 
@@ -368,9 +370,17 @@ carbon or 6,000 iridium ore), which collectors gather 50% faster there. Now and 
 it has a minor ore beside it, at the usual reserves (10,500, 1,800, 1,650,
 2,550 or 1,500). Nothing else: a collector aimed at what a sector lacks
 stalls there. Iron and copper never share a sector, so a circuit takes ore
-from two places. The six sectors nearest home (its neighbors, then theirs) have a field each of iron, copper, silica
-and carbon between them (and a second iron and carbon); iridium fields lie
-further out, two at least on every map. The map card names its field.
+from two places.
+
+Every map deals out the same fields: of its 23 sectors besides home, 4 are
+iron, 5 copper, 5 silica, 5 carbon and 4 iridium, so no ore is scarce on
+one map and plentiful on the next, and each holds roughly as many acts'
+worth as the others. They're spread out, not clumped: no two fields of the
+same ore are ever linked, and from almost any sector every common ore is
+within two jumps. Minor deposits go where their ore is otherwise furthest
+away. The six sectors nearest home (its neighbors, then theirs) have a
+field each of iron, copper, silica and carbon between them; iridium fields
+lie further out. The map card names its field.
 Hovering a sector on the map shows its name and how much is left of each
 raw resource there (leaving out those it has none of).
 
@@ -490,7 +500,7 @@ the recipe book.
 - **E**: the encyclopedia; over a building on the grid, its entry.
 - **L**: the War log: the War Office's briefings and reports.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
-  simulation, give the bridge items, reveal the map, charge the thrusters,
+  simulation, give the bridge items, charge the thrusters,
   nearly run the sector out (20 of each left), complete any open delivery, give currency, grant any
   tech for sale, and the Dear ImGui demo
   window (widget reference).

@@ -65,7 +65,7 @@ bool connected(const StarMap& map) {
 }
 
 void test_generate() {
-    for (std::uint64_t seed = 1; seed <= 50; ++seed) {
+    for (std::uint64_t seed = 1; seed <= 200; ++seed) {
         const StarMap map = StarMap::generate(seed);
         assert(map.size() == kStarMapSize);
         assert(connected(map));
@@ -131,11 +131,15 @@ void test_generate() {
         }
         for (const ItemKind kind : {ItemKind::IronOre, ItemKind::CopperOre, ItemKind::Silica, ItemKind::Carbon})
             assert(stocked_fields.count(kind) == 1);
-        // Iridium fields further out: two at least.
-        int iridium = 0;
-        for (const Sector& sector : map.all())
-            iridium += sector.field == ItemKind::IridiumOre ? 1 : 0;
-        assert(iridium >= 2);
+        // Every map has the same fields: kFieldShares of each ore.
+        for (int r = 0; r < kRawResourceCount; ++r)
+            assert(std::count_if(map.all().begin(), map.all().end(), [&](const Sector& sector) {
+                       return sector.field == kRawResources[r];
+                   }) == kFieldShares[r]);
+        // Spread out: no two fields of the same ore are linked.
+        for (int i = 1; i < map.size(); ++i)
+            for (const int n : map.at(i).neighbors)
+                assert(n == 0 || map.at(n).field != map.at(i).field);
         // Elsewhere, there's more of what there is than at home.
         for (std::size_t r = 0; r < kSectorReserves.size(); ++r)
             assert(kSectorReserves[r] > kHomeReserves[r]);
@@ -150,33 +154,6 @@ void test_generate() {
         differs = differs || a.at(i).name != c.at(i).name;
     }
     assert(differs);
-}
-
-// Known: visited, or next to a visited sector.
-void test_known() {
-    const World world;
-    const StarMap& map = world.get_map();
-    for (int i = 0; i < map.size(); ++i)
-        assert(map.known(i) == (i == 0 || map.linked(0, i)));
-}
-
-// The map shows the known sectors, with what's there (every delivery is
-// taken at home, which is always known); revealed (the debug menu), it
-// shows them all.
-void test_shown() {
-    World world;
-    const StarMap& map = world.get_map();
-    int hidden = 0;
-    for (int i = 0; i < map.size(); ++i) {
-        assert(world.shown(i) == map.known(i));
-        hidden += world.shown(i) ? 0 : 1;
-    }
-    assert(hidden > 0 && world.shown(kHomeSector));
-    for (const int n : map.at(0).neighbors)
-        assert(world.shown(n) && !map.at(n).visited);
-    world.reveal_map();
-    for (int i = 0; i < map.size(); ++i)
-        assert(world.shown(i));
 }
 
 // A new game starts charged, with fuel for three more jumps in the bridge.
@@ -270,9 +247,6 @@ void test_jump() {
     assert(map.at(next_door).visited);
     for (const Thruster* t : ship.thrusters())
         assert(t->get_fuel() == 0);
-    // Its neighbors are known now.
-    for (const int n : map.at(next_door).neighbors)
-        assert(map.known(n));
     // Empty, they need charging again.
     assert(world.jump(id, 0) == JumpResult::NotCharged);
 }
@@ -383,8 +357,6 @@ void test_shared_reserves() {
 
 int main() {
     test_generate();
-    test_known();
-    test_shown();
     test_charging();
     test_four_jumps();
     test_jump();
