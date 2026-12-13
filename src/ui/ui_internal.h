@@ -239,6 +239,26 @@ struct Camera {
     // (ImGui::GetTime()), easing to where it now is over kTurnSeconds.
     float turn_from = 0.0f;
     double turn_at = -1.0e9;
+    // The ships in view last frame, where they were in it (cells, with the
+    // view's shift), and when (ImGui::GetTime()). When ships dock or undock,
+    // the group's frame can move or turn under the camera: the next frame
+    // keeps one of these ships where it was on screen, and the same way up.
+    std::vector<GroupMember> seen;
+    double seen_at = -1.0e9;
+    // Until then (ImGui::GetTime()), after the group changed, the view eases
+    // back over the grid, if it's off it, rather than snapping there.
+    double settle_until = -1.0e9;
+    // Ships that just left the group in view, drawn drifting away from it
+    // and fading out: each one where it was in the view (as `seen` has it,
+    // moved into this frame's view), which way it drifts (a unit step, in
+    // cells), and when it left.
+    struct Departing {
+        int id = 0;
+        Placement at;
+        ImVec2 dir;
+        double since = 0.0;
+    };
+    std::vector<Departing> departing;
 };
 extern Camera g_camera;
 

@@ -139,8 +139,16 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
     // Keep the middle of the view over the grid.
     const float width = cam.cell * static_cast<float>(extent.w);
     const float height = cam.cell * static_cast<float>(extent.h);
-    cam.offset.x = std::clamp(cam.offset.x, canvas_size.x * 0.5f - width, canvas_size.x * 0.5f);
-    cam.offset.y = std::clamp(cam.offset.y, canvas_size.y * 0.5f - height, canvas_size.y * 0.5f);
+    const ImVec2 kept(std::clamp(cam.offset.x, canvas_size.x * 0.5f - width, canvas_size.x * 0.5f),
+                      std::clamp(cam.offset.y, canvas_size.y * 0.5f - height, canvas_size.y * 0.5f));
+    if (ImGui::GetTime() < cam.settle_until && !panning) {
+        // Just after the group changed (ships docked or undocked, and the
+        // view may now be off it): ease back, rather than snap.
+        const float k = 1.0f - std::exp(-12.0f * io.DeltaTime);
+        cam.offset = ImVec2(cam.offset.x + (kept.x - cam.offset.x) * k, cam.offset.y + (kept.y - cam.offset.y) * k);
+    } else {
+        cam.offset = kept;
+    }
     return panning;
 }
 
@@ -878,6 +886,114 @@ ImVec2 TurnPoint(ImVec2 p, int turns) {
     }
 }
 
+// After ships dock or undock, how long the view takes to ease back over the
+// grid (if it's off it), in seconds.
+constexpr double kSettleSeconds = 0.6;
+// A ship undocking: how long it's drawn drifting away from the group, in
+// seconds, and how far it drifts, in cells...
+constexpr double kUndockSeconds = 0.6;
+constexpr float kUndockDrift = 10.0f;
+// ...or at least this much of the canvas (its shorter side), zoomed out.
+constexpr float kUndockDriftView = 0.12f;
+
+// The middle of ship `at`'s grid in the view, in cells (every layout is
+// centered on its grid).
+ImVec2 ShipMiddle(const Placement& at) {
+    const GridPos c = at.cell({kShipGridSize / 2, kShipGridSize / 2});
+    return ImVec2(static_cast<float>(c.x) + 0.5f, static_cast<float>(c.y) + 0.5f);
+}
+
+// Docking and undocking change the group shown: its frame (from its oldest
+// ship) can move or turn, and so can the view's bounds. Keeps a ship that
+// was in view last frame (the one shown, if it was) where it was on screen
+// and the same way up, turning `cam` and re-laying `view` (with
+// `relayout`) if need be; and starts ships that left the group drifting
+// away.
+template <typename Relayout>
+void KeepViewSteady(Camera& cam, Fleet& fleet, int shown, std::vector<Shown>& view, Relayout relayout) {
+    const double now = ImGui::GetTime();
+    const auto seen_of = [&](int id) -> const GroupMember* {
+        for (const GroupMember& m : cam.seen)
+            if (m.id == id)
+                return &m;
+        return nullptr;
+    };
+    const auto anchor_of = [&]() -> const Shown* {
+        const Shown* any = nullptr;
+        for (const Shown& s : view)
+            if (seen_of(s.fleet_ship->id)) {
+                if (s.fleet_ship->id == shown)
+                    return &s;
+                if (!any)
+                    any = &s;
+            }
+        return any;
+    };
+    if (!cam.placed || cam.seen.empty())
+        return;
+    const Shown* anchor = anchor_of();
+    if (!anchor)
+        return;  // nothing in common with last frame's view
+    const int id = anchor->fleet_ship->id;
+    const GroupMember* seen = seen_of(id);
+    if (!seen)
+        return;
+    const GroupMember was = *seen;
+    bool changed = false;
+    // The same way up as it was: turn the view by as much as the frame turned.
+    if (const int turn = ((was.at.turns - anchor->at.turns) % 4 + 4) % 4; turn != 0) {
+        cam.turns = (cam.turns + turn) % 4;
+        view = relayout();
+        anchor = &*std::find_if(view.begin(), view.end(), [&](const Shown& s) { return s.fleet_ship->id == id; });
+        changed = true;
+    }
+    // Where it was: the frame, turned the same, moved by `move` cells.
+    const GridPos move{anchor->at.offset.x - was.at.offset.x, anchor->at.offset.y - was.at.offset.y};
+    if (move.x != 0 || move.y != 0) {
+        cam.offset.x -= static_cast<float>(move.x) * cam.cell;
+        cam.offset.y -= static_cast<float>(move.y) * cam.cell;
+        for (Camera::Departing& d : cam.departing)
+            d.at.offset = {d.at.offset.x + move.x, d.at.offset.y + move.y};
+        changed = true;
+    }
+    // Ships in view last frame that have left the group (and are still
+    // about), each where it was, drifting straight away from the group.
+    if (now - cam.seen_at < 0.25) {
+        std::vector<Camera::Departing> left;
+        ImVec2 left_mid(0.0f, 0.0f);
+        for (const GroupMember& m : cam.seen) {
+            const bool here = std::any_of(view.begin(), view.end(), [&](const Shown& s) { return s.fleet_ship->id == m.id; });
+            if (here || !fleet.find(m.id))
+                continue;
+            Placement at = m.at;
+            at.offset = {at.offset.x + move.x, at.offset.y + move.y};
+            const ImVec2 mid = ShipMiddle(at);
+            left_mid = ImVec2(left_mid.x + mid.x, left_mid.y + mid.y);
+            left.push_back({m.id, at, ImVec2(0.0f, 0.0f), now});
+        }
+        if (!left.empty()) {
+            ImVec2 stay_mid(0.0f, 0.0f);
+            for (const Shown& s : view) {
+                const ImVec2 mid = ShipMiddle(s.at);
+                stay_mid = ImVec2(stay_mid.x + mid.x, stay_mid.y + mid.y);
+            }
+            const float nl = static_cast<float>(left.size());
+            const float ns = static_cast<float>(view.size());
+            const ImVec2 d(left_mid.x / nl - stay_mid.x / ns, left_mid.y / nl - stay_mid.y / ns);
+            // Ports face square on, so it backs straight off them.
+            const ImVec2 dir = std::abs(d.x) > std::abs(d.y) ? ImVec2(d.x < 0.0f ? -1.0f : 1.0f, 0.0f)
+                                                             : ImVec2(0.0f, d.y < 0.0f ? -1.0f : 1.0f);
+            for (Camera::Departing& l : left) {
+                l.dir = dir;
+                cam.departing.push_back(l);
+            }
+            changed = true;
+        }
+    }
+    if (changed)
+        cam.settle_until = now + kSettleSeconds;
+}
+
 }  // namespace
 
 void DrawShipGrid(World& world, int shown, ImVec2 avail) {
@@ -910,6 +1026,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     GridPos shift;
     GridSize extent;
     std::vector<Shown> view = layout_view(g_camera.turns, &shift, &extent);
+    KeepViewSteady(g_camera, fleet, shown, view, [&] { return layout_view(g_camera.turns, &shift, &extent); });
     // Turning the view keeps the point in the middle of the canvas there.
     if (const int turn = g_camera.turn_request; turn != 0 && g_camera.placed) {
         g_camera.turn_request = 0;
@@ -925,9 +1042,20 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         // easing round to the new way.
         g_camera.turn_from = TurnAngle(g_camera) - static_cast<float>(turn) * 1.5707963f;
         g_camera.turn_at = ImGui::GetTime();
+        g_camera.departing.clear();  // they'd be drawn the old way round
         PlayUi(audio::Sound::BuildRotate);
     }
     g_camera.turn_request = 0;
+    // What's in view, for the next frame (KeepViewSteady); and the ships
+    // still drifting off, unless they're done, gone or back.
+    g_camera.seen.clear();
+    for (const Shown& s : view)
+        g_camera.seen.push_back({s.fleet_ship->id, s.at});
+    g_camera.seen_at = ImGui::GetTime();
+    std::erase_if(g_camera.departing, [&](const Camera::Departing& d) {
+        return ImGui::GetTime() - d.since >= kUndockSeconds || !fleet.find(d.id) ||
+               std::any_of(view.begin(), view.end(), [&](const Shown& s) { return s.fleet_ship->id == d.id; });
+    });
     const Shown& focus = *std::find_if(view.begin(), view.end(), [&](const Shown& s) { return s.fleet_ship->id == shown; });
     // Placing a ship's group (in the group's frame) in this view.
     const auto to_view = [&](const Placement& in_group) {
@@ -1204,6 +1332,37 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                             static_cast<int>(std::floor((canvas_min.y - swing - view_origin.y) / cell))};
     const GridPos canvas_hi{static_cast<int>(std::floor((canvas_max.x + swing - view_origin.x) / cell)),
                             static_cast<int>(std::floor((canvas_max.y + swing - view_origin.y) / cell))};
+    // Ships undocking: each drifts straight off from where it was docked,
+    // easing out, and fades away (drawn under the group).
+    for (const Camera::Departing& d : g_camera.departing) {
+        const FleetShip* gone = fleet.find(d.id);
+        if (!gone)
+            continue;
+        const float u = std::clamp(static_cast<float>((ImGui::GetTime() - d.since) / kUndockSeconds), 0.0f, 1.0f);
+        const float left = 1.0f - u;
+        // So many cells, or zoomed out, enough of the canvas to see it go.
+        const float reach = std::max(kUndockDrift * cell, kUndockDriftView * std::min(canvas_size.x, canvas_size.y));
+        const float drift = reach * (1.0f - left * left * left);  // pixels
+        const ImVec2 by(d.dir.x * drift, d.dir.y * drift);
+        // Only its cells that drift into view.
+        const GridPos dlo{static_cast<int>(std::floor((canvas_min.x - swing - by.x - view_origin.x) / cell)),
+                          static_cast<int>(std::floor((canvas_min.y - swing - by.y - view_origin.y) / cell))};
+        const GridPos dhi{static_cast<int>(std::floor((canvas_max.x + swing - by.x - view_origin.x) / cell)),
+                          static_cast<int>(std::floor((canvas_max.y + swing - by.y - view_origin.y) / cell))};
+        const GridPos a = d.at.local(dlo);
+        const GridPos b = d.at.local(dhi);
+        const GridPos lo{std::clamp(std::min(a.x, b.x), 0, n - 1), std::clamp(std::min(a.y, b.y), 0, n - 1)};
+        const GridPos hi{std::clamp(std::max(a.x, b.x), 0, n - 1), std::clamp(std::max(a.y, b.y), 0, n - 1)};
+        const int first = draw->VtxBuffer.Size;
+        DrawShipCells(draw, gone->ship, gone->id, d.at, view_origin, cell, lo, hi, false);
+        const float fade = 1.0f - u * u;  // fades out as it goes
+        for (int i = first; i < draw->VtxBuffer.Size; ++i) {
+            ImDrawVert& v = draw->VtxBuffer[i];
+            v.pos = ImVec2(v.pos.x + by.x, v.pos.y + by.y);
+            const auto alpha = static_cast<float>((v.col >> IM_COL32_A_SHIFT) & 0xFFu) * fade;
+            v.col = (v.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha) << IM_COL32_A_SHIFT);
+        }
+    }
     for (const Shown& s : view) {
         const GridPos a = s.at.local(canvas_lo);
         const GridPos b = s.at.local(canvas_hi);
