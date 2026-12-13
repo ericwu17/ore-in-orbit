@@ -1206,34 +1206,6 @@ void DrawCraftPanel(World& world, FleetShip& current, float width) {
         DrawHandCraftButtons(bridge, ItemCategory::Placeable);
     }
 
-    if (!theme::CollapsingSection("Recipe book", false)) {
-        ImGui::EndChild();
-        return;
-    }
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextColored(theme::kTextDim, "Made in machines: click one on the grid to pick its recipe.");
-    ImGui::PopTextWrapPos();
-    const std::vector<Recipe>& recipes = all_recipes();
-    for (int c = 0; c < kCraftCategoryCount; ++c) {
-        const CraftCategory category = static_cast<CraftCategory>(c);
-        if (!ImGui::TreeNode(craft_category_name(category)))
-            continue;
-        IconFlow flow;
-        flow.Start(icon);
-        for (std::size_t i = 0; i < recipes.size(); ++i) {
-            const Recipe& r = recipes[i];
-            if (r.category != category || r.hand_craftable)
-                continue;
-            flow.Next();
-            const std::string locked = LockedBadge(bridge.get_progress(), r);
-            IconTile(RecipeIcon(r), icon, {locked.empty() ? nullptr : locked.c_str()});
-            if (ImGui::IsItemClicked())
-                OpenEncyclopedia(r.outputs.front().kind);
-            const std::string hint = LockedHint(bridge.get_progress(), r);
-            RecipeTooltip(r, &bridge.get_inventory(), hint.empty() ? "Click to look it up" : hint.c_str());
-        }
-        ImGui::TreePop();
-    }
     ImGui::EndChild();
 }
 

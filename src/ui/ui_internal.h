@@ -652,7 +652,7 @@ std::optional<ItemKind> ComboSearchItemOptions(std::optional<ItemKind> current);
 // (everything else in the inventory).
 void DrawBuildPalette(Ship& ship, float width);
 // The right panel: the open deliveries, the fleet, the bridge's craft
-// queue and hand-crafting, and the recipe book for everything else.
+// queue and hand-crafting.
 void DrawCraftPanel(World& world, FleetShip& current, float width);
 // The inspector window, while a building is inspected (clicked on the grid;
 // Esc or its cross closes it), where it was last moved to and at the size it

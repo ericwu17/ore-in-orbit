@@ -468,8 +468,7 @@ unlocks, what it comes after and leads to, and the deliveries waiting on
 it; a ship's, its hull and cost. Every icon and name in an entry links to its own, with back and
 forward (or the mouse's back button) between them. E over a building on
 the grid opens its entry; so do the inspector's Look up button, the
-Shop's ? beside each tech, and clicking an item under a delivery or in
-the recipe book.
+Shop's ? beside each tech, and clicking an item under a delivery.
 
 ## Controls
 
