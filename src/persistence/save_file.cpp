@@ -923,6 +923,10 @@ struct SaveAccess {
             fleet.add_dock(dock);
             fleet.settle_groups();
         }
+        // No two ports of a group face each other undocked (older games
+        // could leave them so): docked, closed.
+        for (const std::unique_ptr<FleetShip>& s : fleet.ships)
+            fleet.dock_facing(s->id);
         for (const auto& [id, on] : active)
             fleet.find(id)->active = on;
         fleet.settle_groups();

@@ -286,12 +286,12 @@ void World::run_routes() {
                 continue;
             route.next = (route.next + 1) % static_cast<int>(route.stops.size());
             leave_stop(route);
-            fleet.undock_all(s->id);
+            fleet.undock(s->id);
             continue;  // off next tick
         }
         leave_stop(route);
         // Docked by hand on the way (or when the route was started): off.
-        fleet.undock_all(s->id);
+        fleet.undock(s->id);
         if (const std::optional<int> hop = map.next_hop(s->sector, stop.sector);
             hop && can_jump(s->id, *hop) == JumpResult::Ok)
             jump(s->id, *hop);
@@ -421,7 +421,7 @@ bool World::go_to_stop(int ship, int stop) {
     Route& route = s->route;
     // Leaving the stop it's docked at for another: off.
     if (route.running && stop != route.next && (route.arrived || route.undocked_since))
-        fleet.undock_all(s->id);
+        fleet.undock(s->id);
     route.next = stop;
     leave_stop(route);
     return true;

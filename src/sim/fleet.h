@@ -18,7 +18,11 @@
 // one group overlaps any of the other. Docked ships make a group, laid out
 // in one frame (group_view). Two ships of one group never dock again: when
 // two groups dock, every other pair of free ports that ends up face to face
-// across them docks too, closed. Each lane of a dock is closed, or carries
+// across them docks too, closed. So no two ports of a group ever face each
+// other undocked. Undocking splits a group in two at once: a ship undocks
+// from one it's docked to, taking along every ship joined to that one only
+// through it (undock_from), or from every ship it's docked to (undock).
+// Each lane of a dock is closed, or carries
 // items one way across it as an express belt (see DockPort, building.h):
 // the lane's end on the sending ship takes items from the belts there, and
 // the fleet passes its front item over to the other ship's end each tick.
@@ -295,6 +299,9 @@ private:
     FleetResult can_place(const std::vector<GroupMember>& view, const Ship& ship, const LaunchSpot& spot) const;
     // Adds the dock (whose ports must be free), setting its lanes.
     void add_dock(const Dock& dock);
+    // Docks every pair of free ports of ship `id`'s group that face each
+    // other, closed.
+    void dock_facing(int id);
 
 public:
     // No ships yet (loading fills it in). Games start from new_game().
@@ -356,13 +363,17 @@ public:
     std::vector<GroupMember> dock_preview(int a, DockSide a_side, int b, DockSide b_side) const {
         return mated_view(a, a_side, b, b_side);
     }
-    // Undocks the dock on ship `id`'s port on `side`; false if there's none.
-    bool undock(int id, DockSide side);
-    // Undocks ships `a` and `b` (every dock between them); false if they
-    // aren't docked to each other.
-    bool undock(int a, int b);
-    // Undocks ship `id` from every ship it's docked to.
-    void undock_all(int id);
+    // Undocks ship `id` from every ship it's docked to, closing every lane
+    // of those docks (refunding what was on them to their bridges); it
+    // leaves its group, which may fall apart into several. False if it
+    // wasn't docked.
+    bool undock(int id);
+    // Undocks ship `id`, docked to ship `from`, from `from`'s group: it
+    // leaves with every ship joined to `from` only through it (docked in a
+    // line a b c, undocking b from a takes c along), closing every lane
+    // between the two parts as undock does. The group splits in two. False
+    // if the two aren't docked to each other.
+    bool undock_from(int id, int from);
     // Sets lane `lane` of the dock between `a` and `b` (`a` its ship `a`,
     // numbered as `a`'s port numbers it); false if there's no such dock or
     // lane.

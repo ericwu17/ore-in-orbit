@@ -334,18 +334,12 @@ void Fleet::add_dock(const Dock& dock) {
     apply_lanes(docks.back());
 }
 
-FleetResult Fleet::dock(int a, DockSide a_side, int b, DockSide b_side, std::array<Lane, kDockLanes> lanes) {
-    const FleetResult result = can_dock(a, a_side, b, b_side);
-    if (result != FleetResult::Ok)
-        return result;
-    // The two groups become one: a's group's active bridge stays so.
-    const int keep = active_of(a);
-    const std::vector<GroupMember> view_a = group_view(a);
-    const std::vector<GroupMember> view_b = mated_view(a, a_side, b, b_side);
-    add_dock({a, a_side, b, b_side, lanes});
-    // Every other pair of free ports now face to face across them, closed.
-    for (const GroupMember& x : view_a)
-        for (const GroupMember& y : view_b)
+void Fleet::dock_facing(int id) {
+    const std::vector<GroupMember> view = group_view(id);
+    for (std::size_t i = 0; i < view.size(); ++i)
+        for (std::size_t j = i + 1; j < view.size(); ++j) {
+            const GroupMember& x = view[i];
+            const GroupMember& y = view[j];
             for (const DockSide xs : kDockSides)
                 for (const DockSide ys : kDockSides) {
                     if (dock_on(x.id, xs) || dock_on(y.id, ys))
@@ -353,35 +347,69 @@ FleetResult Fleet::dock(int a, DockSide a_side, int b, DockSide b_side, std::arr
                     if (mate(x.at, find(x.id)->ship, xs, find(y.id)->ship, ys) == y.at)
                         add_dock({x.id, xs, y.id, ys, {}});
                 }
+        }
+}
+
+FleetResult Fleet::dock(int a, DockSide a_side, int b, DockSide b_side, std::array<Lane, kDockLanes> lanes) {
+    const FleetResult result = can_dock(a, a_side, b, b_side);
+    if (result != FleetResult::Ok)
+        return result;
+    // The two groups become one: a's group's active bridge stays so.
+    const int keep = active_of(a);
+    add_dock({a, a_side, b, b_side, lanes});
+    // Every other pair of free ports now face to face across them, closed.
+    dock_facing(a);
     for (const int id : group(a))
         find(id)->active = id == keep;
     settle_groups();
     return FleetResult::Ok;
 }
 
-bool Fleet::undock(int id, DockSide side) {
-    const auto it = std::find_if(docks.begin(), docks.end(), [&](const Dock& d) { return d.on(id, side); });
-    if (it == docks.end())
-        return false;
-    Dock closed = *it;
-    closed.lanes.fill(Lane::Off);
-    apply_lanes(closed);
-    docks.erase(it);
-    settle_groups();
-    return true;
-}
-
-bool Fleet::undock(int a, int b) {
+bool Fleet::undock(int id) {
     bool any = false;
-    for (const DockSide side : kDockSides)
-        if (const Dock* d = dock_on(a, side); d && d->other(a) == b)
-            any = undock(a, side) || any;
+    for (auto it = docks.begin(); it != docks.end();) {
+        if (it->a != id && it->b != id) {
+            ++it;
+            continue;
+        }
+        Dock closed = *it;
+        closed.lanes.fill(Lane::Off);
+        apply_lanes(closed);
+        it = docks.erase(it);
+        any = true;
+    }
+    settle_groups();
     return any;
 }
 
-void Fleet::undock_all(int id) {
-    for (const DockSide side : kDockSides)
-        undock(id, side);
+bool Fleet::undock_from(int id, int from) {
+    if (id == from || std::none_of(docks.begin(), docks.end(), [&](const Dock& d) {
+            return (d.a == id && d.b == from) || (d.a == from && d.b == id);
+        }))
+        return false;
+    // The ships that stay: joined to `from` without going through `id`.
+    std::vector<int> stays{from};
+    for (std::size_t i = 0; i < stays.size(); ++i)
+        for (const Dock& d : docks)
+            if (d.a == stays[i] || d.b == stays[i]) {
+                const int other = d.other(stays[i]);
+                if (other != id && std::find(stays.begin(), stays.end(), other) == stays.end())
+                    stays.push_back(other);
+            }
+    const auto staying = [&](int ship) { return std::find(stays.begin(), stays.end(), ship) != stays.end(); };
+    // Every dock between the two parts (each one `id`'s).
+    for (auto it = docks.begin(); it != docks.end();) {
+        if (staying(it->a) == staying(it->b)) {
+            ++it;
+            continue;
+        }
+        Dock closed = *it;
+        closed.lanes.fill(Lane::Off);
+        apply_lanes(closed);
+        it = docks.erase(it);
+    }
+    settle_groups();
+    return true;
 }
 
 bool Fleet::set_lane(int a, int b, int lane, Lane mode) {

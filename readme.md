@@ -275,8 +275,12 @@ overlap another's. Ships differ in size, so docked ships don't form a grid.
 Docked ships form a group that shows as one tab ("Flagship + Ship 2") and
 is drawn together on the grid. Two ships of one group never dock to each
 other again: when two groups dock, any other free ports that end up face to
-face across them dock too, with their lanes closed. Docked ships can't
-jump: undock first.
+face across them dock too, with their lanes closed, so no two ports of a
+group ever face each other undocked. Undocking splits a group in two at
+once: the ship undocked leaves, taking along every ship docked on through it
+(with ships A, B and C docked in a line, undocking B from A takes C too). A
+ship leaving on its route undocks from every ship. Docked ships can't jump:
+undock first.
 
 To dock, click a free docking port on the grid (with nothing picked to
 build): it pulses, and a picker lists every other docked group in the
@@ -290,9 +294,9 @@ ship that undocks drifts off from the group and fades away.
 
 Each of the dock's 4 lanes is closed, or an express belt running one way
 or the other: click a docked port's lane tile for a small pop-over that
-sets that one lane, and has an Undock button for the whole port (out of that
-ship, or into it, shown as an arrow, >, <, v or ^, the way items go as the
-view is turned). A lane takes items belted into the port tile on one ship
+sets that one lane (out of that ship, or into it, shown as an arrow, >, <,
+v or ^, the way items go as the view is turned), and has an Undock button
+for the ship across the port (and those docked on through it). A lane takes items belted into the port tile on one ship
 and puts them out of the facing tile on the other. Lane settings belong to
 the dock and are forgotten on undocking.
 

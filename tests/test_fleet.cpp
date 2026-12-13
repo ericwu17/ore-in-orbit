@@ -224,8 +224,8 @@ void test_dock_rules() {
     Fleet& fleet = world.get_fleet();
     const int a = fleet.flagship().id;
     const int b = launch_from(world);
-    assert(fleet.undock(a, b) && !fleet.docked(a) && !fleet.docked(b));
-    assert(!fleet.undock(a, b));
+    assert(fleet.undock(b) && !fleet.docked(a) && !fleet.docked(b));
+    assert(!fleet.undock(b));
     assert(fleet.can_dock(a, a) == FleetResult::SameShip);
     assert(fleet.can_dock(a, 99) == FleetResult::NoSuchShip);
     fleet.find(b)->sector = 3;
@@ -243,7 +243,7 @@ void test_dock_rules() {
     const int c = launch_from(world, a);  // goes on a's right, free
     assert(fleet.group(a) == (std::vector<int>{a, b, c}));
     assert(fleet.can_dock(c, b) == FleetResult::SameGroup);
-    fleet.undock_all(a);
+    fleet.undock(a);
     assert(!fleet.docked(a) && !fleet.docked(b) && !fleet.docked(c));
     // Undocked, each is its own active bridge again.
     assert(fleet.find(a)->active && fleet.find(b)->active && fleet.find(c)->active);
@@ -280,7 +280,7 @@ int launch_loose(World& world, const char* id) {
     fleet.flagship().ship.stock().add(layout.cost);
     int launched = 0;
     assert(fleet.launch(fleet.flagship().id, layout, &launched) == FleetResult::Ok);
-    fleet.undock_all(launched);
+    fleet.undock(launched);
     return launched;
 }
 
@@ -355,8 +355,8 @@ void test_turned_dock() {
     assert(from.get_items().empty());
     assert(sb.port(DockSide::Top, kDockLanes - 1).get_items().size() == 1);
 
-    // Undocking by either end.
-    assert(fleet.undock(b, DockSide::Top) && !fleet.docked(a) && !fleet.docked(b));
+    // Undocking either ship.
+    assert(fleet.undock(b) && !fleet.docked(a) && !fleet.docked(b));
 }
 
 // Ships that would overlap don't dock; when two groups dock, every other
@@ -382,9 +382,22 @@ void test_dock_geometry() {
     assert(fleet.group(a).size() == 4);
     assert(fleet.can_dock(b, DockSide::Left, c, DockSide::Right) == FleetResult::PortTaken);
     assert(fleet.can_dock(b, DockSide::Right, c, DockSide::Left) == FleetResult::SameGroup);
-    // Undocking one of a ring leaves the group whole.
-    assert(fleet.undock(b, DockSide::Bottom));
-    assert(fleet.group(d).size() == 4);
+    // Undocking one of a ring takes it out whole, from both its neighbours.
+    assert(fleet.undock(b) && !fleet.docked(b));
+    assert(fleet.group(d) == (std::vector<int>{a, c, d}));
+    assert(!fleet.dock_on(a, DockSide::Right) && !fleet.dock_on(d, DockSide::Top));
+    // Back in, both its ports that meet the group dock again.
+    assert(fleet.dock(a, b) == FleetResult::Ok);
+    closing = fleet.dock_on(b, DockSide::Bottom);
+    assert(closing && closing->on(d, DockSide::Top));
+    // Undocked from a, b leaves alone: d still meets a through c.
+    assert(fleet.undock_from(b, a) && !fleet.docked(b));
+    assert(fleet.group(a).size() == 3 && !fleet.dock_on(d, DockSide::Top));
+    assert(fleet.dock(a, b) == FleetResult::Ok && fleet.dock_on(b, DockSide::Bottom));
+    // Undocking the ship whose ports meet two others splits nothing else.
+    assert(fleet.undock(d));
+    assert(fleet.group(a).size() == 3 && fleet.group(d) == (std::vector<int>{d}));
+    assert(!fleet.dock_on(b, DockSide::Bottom) && !fleet.dock_on(c, DockSide::Right));
 
     // A frigate docked above a, a skiff above b: their sterns would overlap.
     World other;
@@ -399,8 +412,34 @@ void test_dock_geometry() {
     assert(f2.dock(p, DockSide::Top, frigate, DockSide::Bottom) == FleetResult::Collides);
     assert(!f2.docked(frigate));
     // Once the skiff leaves, it fits.
-    assert(f2.undock(q, r));
+    assert(f2.undock(r));
     assert(f2.dock(p, DockSide::Top, frigate, DockSide::Bottom) == FleetResult::Ok);
+}
+
+// Undocking a ship from another takes along the ships docked on through
+// it: a b c in a line, b undocked from a leaves with c.
+void test_undock_from() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int a = fleet.flagship().id;
+    const int b = launch_loose(world, "skiff");
+    const int c = launch_loose(world, "skiff");
+    assert(fleet.dock(a, b) == FleetResult::Ok);
+    assert(fleet.dock(b, c) == FleetResult::Ok);
+    assert(fleet.set_port_lane(a, DockSide::Right, 0, PortMode::Out));
+    assert(fleet.set_port_lane(b, DockSide::Right, 0, PortMode::Out));
+    // Only ships docked to each other.
+    assert(!fleet.undock_from(c, a) && !fleet.undock_from(a, a));
+    assert(fleet.undock_from(b, a));
+    assert(!fleet.docked(a) && fleet.group(b) == (std::vector<int>{b, c}));
+    // The lanes between the parts close; those within stay as they were.
+    assert(fleet.find(a)->ship.port(DockSide::Right, 0).get_mode() == PortMode::Off);
+    assert(fleet.port_lane(b, DockSide::Right, 0) == PortMode::Out);
+    // Each part has its own active bridge.
+    assert(fleet.find(a)->active && fleet.active_of(c) != a);
+    // The other way about, a leaves on its own.
+    assert(fleet.dock(a, b) == FleetResult::Ok);
+    assert(fleet.undock_from(a, b) && !fleet.docked(a) && fleet.group(b).size() == 2);
 }
 
 // Docked ships can't jump.
@@ -412,7 +451,7 @@ void test_docked_no_jump() {
     const int next_door = world.get_map().at(0).neighbors.front();
     assert(world.can_jump(a, next_door) == JumpResult::Docked);
     assert(world.jump(a, next_door) == JumpResult::Docked);
-    assert(fleet.undock(a, b));
+    assert(fleet.undock(b));
     assert(world.can_jump(a, next_door) == JumpResult::Ok);
 }
 
@@ -440,7 +479,7 @@ void test_active_bridge() {
     assert(flag.place(ItemKind::TransportBelt, kBesideBridge) == BuildResult::Ok);
     assert(second.inventory().count(ItemKind::TransportBelt) == 0);
     // Undocked, each builds from its own again.
-    assert(fleet.undock(a, b));
+    assert(fleet.undock(b));
     assert(&flag.stock() == &flag.inventory() && &second.stock() == &second.inventory());
 }
 
@@ -496,7 +535,7 @@ void test_lane_moves_items() {
     assert(flag.inventory().count(ItemKind::IronPlate) + moved + on_belts(flag) + on_belts(second) == plates);
 
     // Undocking closes the lanes and gives back what was on them.
-    assert(fleet.undock(a, b));
+    assert(fleet.undock(b));
     assert(flag.port(DockSide::Right, 0).get_mode() == PortMode::Off);
     assert(second.port(DockSide::Left, 0).get_mode() == PortMode::Off);
     assert(flag.inventory().count(ItemKind::IronPlate) + second.inventory().count(ItemKind::IronPlate) +
@@ -565,6 +604,7 @@ int main() {
     test_turns();
     test_turned_dock();
     test_dock_geometry();
+    test_undock_from();
     test_docked_no_jump();
     test_active_bridge();
     test_lane_moves_items();

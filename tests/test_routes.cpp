@@ -127,7 +127,7 @@ void test_in_transit() {
     assert(fleet.launch(id, starter_layout(), &other) == FleetResult::Ok);
     // Docked, it can't jump.
     assert(world.can_jump(id, world.get_map().at(0).neighbors.front()) == JumpResult::Docked);
-    assert(fleet.undock(id, other));
+    assert(fleet.undock(other));
     ship.inventory().add(ItemKind::AsteroidCollector);
     assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     assert(ship.set_collector_target(kCollectorA, ItemKind::IronOre));
@@ -586,7 +586,7 @@ void test_docking_route() {
         home_ship.inventory().add(starter_layout().cost);
         int id = 0;
         assert(fleet.launch(flag, starter_layout(), &id) == FleetResult::Ok);
-        fleet.undock_all(id);
+        fleet.undock(id);
         return id;
     };
     const int hauler = launch();
@@ -679,7 +679,7 @@ void test_copy_ship_and_route() {
     stock.add(starter_layout().cost);
     int original = 0;
     assert(fleet.launch(flag, starter_layout(), &original) == FleetResult::Ok);
-    fleet.undock_all(original);
+    fleet.undock(original);
     Ship& os = fleet.find(original)->ship;
     os.inventory().add(ItemKind::AsteroidCollector);
     os.inventory().add(ItemKind::TransportBelt);
