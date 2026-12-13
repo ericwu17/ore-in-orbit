@@ -375,8 +375,9 @@ void DrawHintBar(ImVec2 min, float width) {
         Hint("RMB", "stop");
         Hint(KeyName(Action::Pause), "stop");
     } else if (bp.tool == Tool::Paste) {
-        Hint("LMB", "paste");
-        Hint(KeyName(Action::Rotate), "turn");
+        Hint("LMB", bp.held && bp.held->at ? "paste onto the ship under the mouse, where it was" : "paste");
+        if (!bp.held || !bp.held->at)
+            Hint(KeyName(Action::Rotate), "turn");
         Hint("RMB", "stop");
         if (!bp.paste_status.empty())
             ImGui::TextColored(theme::kBad, "%s", bp.paste_status.c_str());
@@ -589,15 +590,20 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             // Shift turns it back the other way: three quarter turns, for a
             // blueprint.
             const bool back = ImGui::GetIO().KeyShift;
+            bool turned = true;
             if (g_fleet.placing) {
                 g_fleet.placing_turn += back ? -1 : 1;
             } else if (bp.tool != Tool::Paste || !bp.held) {
                 g_build.facing = back ? rotated_ccw(g_build.facing) : rotated_cw(g_build.facing);
+            } else if (bp.held->at) {
+                SetMessage("A whole ship's copy goes where it was on its ship: it doesn't turn");
+                turned = false;
             } else {
                 for (int turns = back ? 3 : 1; turns > 0; --turns)
                     bp.held = rotated_cw(*bp.held);
             }
-            PlayUi(audio::Sound::BuildRotate);
+            if (turned)
+                PlayUi(audio::Sound::BuildRotate);
         }
         if (ActionPressed(Action::Copy)) {
             LeaveBlueprintTool();
@@ -643,7 +649,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         g_build.hover_cell.reset();
         DrawStarMap(world, shown, grid_avail);
     } else {
-        DrawShipGrid(world.get_fleet(), shown.id, grid_avail);
+        DrawShipGrid(world, shown.id, grid_avail);
     }
     float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
     delivery_h += DrawDispatchBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown, delivery_h);

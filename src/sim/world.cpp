@@ -2,7 +2,10 @@
 // world.h).
 #include "sim/world.h"
 
+#include "sim/blueprint.h"
+
 #include <algorithm>
+#include <cassert>
 #include <utility>
 
 const char* describe(JumpResult result) {
@@ -27,7 +30,7 @@ const char* describe(RouteResult result) {
     case RouteResult::TooManyStops:    return "Too many stops";
     case RouteResult::NoItem:          return "A stop counts items, but no item is picked";
     case RouteResult::SameSectorTwice: return "Two stops in a row in the same sector";
-    case RouteResult::BadDock:         return "A stop docks with a ship that isn't there";
+    case RouteResult::BadDock:         return "A stop docks with the ship itself, or one that isn't there";
     }
     return "?";
 }
@@ -274,6 +277,69 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
     else
         route.last_count = -1;  // the condition may have changed: watch it afresh
     return RouteResult::Ok;
+}
+
+std::vector<ItemStack> World::copy_cost(int source) const {
+    const FleetShip* s = fleet.find(source);
+    if (!s || !s->ship.get_layout())
+        return {};
+    Inventory cost;
+    cost.add(s->ship.get_layout()->cost);
+    if (const std::optional<Blueprint> copy = ::copy_ship(s->ship))
+        cost.add(blueprint_cost(*copy).stacks());
+    return cost.stacks();
+}
+
+FleetResult World::can_copy_ship(int from, int source) const {
+    const FleetShip* s = fleet.find(source);
+    if (!s || !s->ship.get_layout() || !fleet.find(from))
+        return FleetResult::NoSuchShip;
+    const FleetResult result = fleet.can_launch(from, *s->ship.get_layout());
+    if (result != FleetResult::Ok && result != FleetResult::NotEnoughForLayout)
+        return result;
+    if (!fleet.find(from)->ship.stock().has(copy_cost(source)))
+        return FleetResult::NotEnoughToCopy;
+    return FleetResult::Ok;
+}
+
+FleetResult World::copy_ship(int from, int source, bool with_route, int* launched, std::optional<LaunchSpot> at) {
+    const FleetResult can = can_copy_ship(from, source);
+    if (can != FleetResult::Ok)
+        return can;
+    const FleetShip& original = *fleet.find(source);
+    const std::optional<Blueprint> buildings = ::copy_ship(original.ship);
+    const std::vector<RouteStop> stops = original.route.stops;
+    Inventory& stock = fleet.find(from)->ship.stock();
+    int id = 0;
+    const FleetResult result = fleet.launch(from, *original.ship.get_layout(), &id, at);
+    if (result != FleetResult::Ok)
+        return result;
+    FleetShip& copy = *fleet.find(id);
+    if (buildings) {
+        // Launched undocked, it builds from its own bridge: hand it what
+        // the buildings take.
+        if (&copy.ship.stock() != &stock) {
+            const std::vector<ItemStack> cost = blueprint_cost(*buildings).stacks();
+            stock.take(cost);
+            copy.ship.inventory().add(cost);
+        }
+        // The same layout, empty, and paid for: it always fits.
+        const PasteResult pasted = paste(copy.ship, *buildings, *buildings->at);
+        assert(pasted.pasted && "a ship's copy didn't fit its own layout");
+        (void)pasted;
+    }
+    if (with_route && !stops.empty())
+        set_route(id, stops);
+    if (launched)
+        *launched = id;
+    return FleetResult::Ok;
+}
+
+RouteResult World::copy_route(int from, int to) {
+    const FleetShip* s = fleet.find(from);
+    if (!s || !fleet.find(to))
+        return RouteResult::NoSuchShip;
+    return set_route(to, s->route.stops);
 }
 
 bool World::run_route(int ship, bool on) {

@@ -11,7 +11,8 @@
 //
 // Buildings carry "recipe" (machines), "target" (collectors), "filter"
 // (sorters, unloaders) and "only_when_requested" (machines, collectors: true,
-// running only on the bridge's request) when set. Items, directions and recipes are written
+// running only on the bridge's request) when set. A whole ship's copy (see
+// Blueprint::at) also has "ship_x" and "ship_y": where on a ship it goes. Items, directions and recipes are written
 // by name, as saves write them (persistence/json_io.h). Reading checks
 // everything a paste relies on, and refuses a bad string with a reason,
 // never an assert.

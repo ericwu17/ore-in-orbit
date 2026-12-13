@@ -17,6 +17,7 @@ const char* describe(FleetResult result) {
     case FleetResult::OtherSector:    return "Ships can only dock within a sector";
     case FleetResult::LayoutLocked:   return "Not unlocked yet";
     case FleetResult::NotEnoughForLayout: return "Not everything it costs is in the active bridge";
+    case FleetResult::NotEnoughToCopy: return "Not everything the copy costs (hull and buildings) is in the active bridge";
     case FleetResult::InTransit:      return "Not while in transit between sectors";
     case FleetResult::PortTaken:      return "That docking port is taken";
     case FleetResult::SameGroup:      return "Already docked together";

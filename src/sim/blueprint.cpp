@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <utility>
 
 namespace {
 
@@ -36,7 +37,10 @@ BlueprintBuilding blueprint_building(const Building& b, GridPos offset) {
     return copy;
 }
 
-std::optional<Blueprint> copy_region(const Ship& ship, GridPos a, GridPos b) {
+namespace {
+
+// copy_region(), and the cell of the ship its top-left was at.
+std::optional<std::pair<Blueprint, GridPos>> copy_region_at(const Ship& ship, GridPos a, GridPos b) {
     const int last = ship.size() - 1;
     const GridPos lo{std::clamp(std::min(a.x, b.x), 0, last), std::clamp(std::min(a.y, b.y), 0, last)};
     const GridPos hi{std::clamp(std::max(a.x, b.x), 0, last), std::clamp(std::max(a.y, b.y), 0, last)};
@@ -74,7 +78,30 @@ std::optional<Blueprint> copy_region(const Ship& ship, GridPos a, GridPos b) {
     blueprint.size = {max.x - min.x + 1, max.y - min.y + 1};
     for (const Taken& t : taken)
         blueprint.buildings.push_back(blueprint_building(*t.building, {t.at.x - min.x, t.at.y - min.y}));
-    return blueprint;
+    return std::pair{std::move(blueprint), min};
+}
+
+}  // namespace
+
+std::optional<Blueprint> copy_region(const Ship& ship, GridPos a, GridPos b) {
+    if (auto copy = copy_region_at(ship, a, b))
+        return std::move(copy->first);
+    return std::nullopt;
+}
+
+std::optional<Blueprint> copy_ship(const Ship& ship) {
+    auto copy = copy_region_at(ship, {0, 0}, {ship.size() - 1, ship.size() - 1});
+    if (!copy)
+        return std::nullopt;
+    copy->first.at = copy->second;
+    return std::move(copy->first);
+}
+
+Inventory blueprint_cost(const Blueprint& blueprint) {
+    Inventory cost;
+    for (const BlueprintBuilding& b : blueprint.buildings)
+        cost.add(b.kind);
+    return cost;
 }
 
 Blueprint rotated_cw(const Blueprint& blueprint) {
@@ -82,6 +109,7 @@ Blueprint rotated_cw(const Blueprint& blueprint) {
     const GridSize old = blueprint.size;
     Blueprint turned;
     turned.name = blueprint.name;
+    turned.at = std::nullopt;
     turned.size = {old.h, old.w};
     for (BlueprintBuilding b : blueprint.buildings) {
         // Its footprint's bottom-left cell becomes the new top-left one.

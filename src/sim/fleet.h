@@ -211,6 +211,7 @@ enum class FleetResult {
     OtherSector,    // the ships aren't in the same sector
     LayoutLocked,   // its tech isn't researched yet
     NotEnoughForLayout,  // the layout's cost isn't all in the active bridge
+    NotEnoughToCopy,     // a copy's (layout and buildings) isn't all in the active bridge
     InTransit,      // a ship is between sectors
     PortTaken,      // something is docked there already
     SameGroup,      // already docked together, through others

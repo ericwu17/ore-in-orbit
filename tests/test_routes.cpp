@@ -4,6 +4,7 @@
 // and ships running freight routes on their own; saving and loading all of
 // it.
 #include "persistence/save_file.h"
+#include "sim/blueprint.h"
 #include "sim/building.h"
 #include "sim/fleet.h"
 #include "sim/sector.h"
@@ -506,7 +507,87 @@ void test_docking_route() {
     assert(world.route_stall(hauler) == RouteStall::CantDock && !fleet.docked(hauler));
 }
 
+// Copying a ship: a new one in its layout, with its buildings and their
+// settings where they are on it, and its route (stopped), paid for in full
+// from the active bridge; and copying a route from one ship to another.
+void test_copy_ship_and_route() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    const int flag = fleet.flagship().id;
+    Inventory& stock = fleet.flagship().ship.inventory();
+    const int next_door = world.get_map().at(0).neighbors.front();
+
+    // The original: a lone Skiff with a collector and a belt, on a route.
+    stock.add(starter_layout().cost);
+    int original = 0;
+    assert(fleet.launch(flag, starter_layout(), &original) == FleetResult::Ok);
+    fleet.undock_all(original);
+    Ship& os = fleet.find(original)->ship;
+    os.inventory().add(ItemKind::AsteroidCollector);
+    os.inventory().add(ItemKind::TransportBelt);
+    assert(os.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
+    assert(os.set_collector_target(kCollectorA, ItemKind::CopperOre));
+    const GridPos belt{kCollectorA.x + 2, kCollectorA.y};
+    assert(os.place(ItemKind::TransportBelt, belt, Direction::East) == BuildResult::Ok);
+    RouteStop dock_home = wait_at(kHomeSector, 10);
+    dock_home.dock_with = flag;
+    const std::vector<RouteStop> stops{until(next_door, Depart::Holds, ItemKind::CopperOre, 100), dock_home};
+    assert(world.set_route(original, stops) == RouteResult::Ok);
+    assert(world.run_route(original, true));
+
+    // It costs the hull and one of each building, all in the active bridge.
+    std::vector<ItemStack> cost = world.copy_cost(original);
+    Inventory want;
+    want.add(starter_layout().cost);
+    want.add(ItemKind::AsteroidCollector);
+    want.add(ItemKind::TransportBelt);
+    assert(cost == want.stacks());
+    stock = Inventory{};
+    stock.add(starter_layout().cost);
+    assert(world.can_copy_ship(flag, original) == FleetResult::NotEnoughToCopy);
+    assert(world.copy_ship(flag, original, true) == FleetResult::NotEnoughToCopy);
+    assert(fleet.get_ships().size() == 2 && stock.has(starter_layout().cost));
+    assert(world.can_copy_ship(flag, 99) == FleetResult::NoSuchShip);
+    stock.add(ItemKind::AsteroidCollector);
+    stock.add(ItemKind::TransportBelt);
+    stock.add(ItemKind::Gear, 3);  // left alone
+
+    // Docked beside the builder, the copy is built from its bridge.
+    int copy = 0;
+    assert(world.copy_ship(flag, original, true, &copy) == FleetResult::Ok);
+    assert(stock.total() == 3 && stock.count(ItemKind::Gear) == 3);
+    const FleetShip& c = *fleet.find(copy);
+    assert(c.ship.get_layout() == &starter_layout() && fleet.docked(copy));
+    assert(copy_ship(c.ship) == copy_ship(os));
+    const auto* collector = dynamic_cast<const Collector*>(c.ship.building_anchored_at(kCollectorA));
+    assert(collector && collector->get_target() == ItemKind::CopperOre);
+    assert(c.ship.building_anchored_at(belt)->facing() == Direction::East);
+    // With the route, stopped, its docking stop docking with the same ship.
+    assert(c.route.stops == stops && !c.route.running);
+    assert(c.ship.inventory().total() == 0);
+
+    // Without the route, none.
+    for (const ItemStack& s : world.copy_cost(original))
+        stock.add(s.kind, s.count);
+    int bare = 0;
+    assert(world.copy_ship(flag, original, false, &bare) == FleetResult::Ok);
+    assert(fleet.find(bare)->route.stops.empty() && copy_ship(fleet.find(bare)->ship) == copy_ship(os));
+    assert(stock.total() == 3);
+
+    // Copying a route: the same stops, on a ship with none.
+    stock.add(starter_layout().cost);
+    int empty = 0;
+    assert(fleet.launch(flag, starter_layout(), &empty) == FleetResult::Ok);
+    assert(world.copy_route(original, empty) == RouteResult::Ok);
+    assert(fleet.find(empty)->route.stops == stops && !fleet.find(empty)->route.running);
+    // Not onto the ship a stop docks with, nor from or to a ship not there.
+    assert(world.copy_route(original, flag) == RouteResult::BadDock && fleet.flagship().route.stops.empty());
+    assert(world.copy_route(99, empty) == RouteResult::NoSuchShip);
+    assert(world.copy_route(original, 99) == RouteResult::NoSuchShip);
+}
+
 int main() {
+    test_copy_ship_and_route();
     test_docking_route();
     test_field_bonus();
     test_next_hop();

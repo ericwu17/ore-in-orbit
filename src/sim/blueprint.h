@@ -42,6 +42,11 @@ struct Blueprint {
     std::string name;  // empty until the player names it
     GridSize size;     // the box around its buildings
     std::vector<BlueprintBuilding> buildings;  // in the order they were placed
+    // A whole ship's copy (copy_ship): the cell of a ship's grid, in the
+    // ship's own frame, its top-left goes at, so it pastes where it was on
+    // any ship (every layout is centered on the grid alike), never turned.
+    // None: it goes wherever it's put.
+    std::optional<GridPos> at;
 
     bool operator==(const Blueprint&) const = default;
 };
@@ -55,8 +60,16 @@ BlueprintBuilding blueprint_building(const Building& b, GridPos offset);
 // nullopt if that's nothing.
 std::optional<Blueprint> copy_region(const Ship& ship, GridPos a, GridPos b);
 
+// Every building on `ship` (never the bridge or engines), as a whole ship's
+// copy: with `at` set to where they are on it. Nullopt if it has none.
+std::optional<Blueprint> copy_ship(const Ship& ship);
+
+// What the blueprint's buildings cost: one of each.
+Inventory blueprint_cost(const Blueprint& blueprint);
+
 // The blueprint turned a quarter clockwise (every placeable building is
-// square or rotatable, so any blueprint can be).
+// square or rotatable, so any blueprint can be). A whole ship's copy turned
+// has no place of its own any more (`at` is cleared).
 Blueprint rotated_cw(const Blueprint& blueprint);
 
 // One piece of a paste: a building, where it goes, and whether it can go

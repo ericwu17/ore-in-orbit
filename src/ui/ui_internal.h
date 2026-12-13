@@ -289,6 +289,10 @@ struct FleetUiState {
     // into all_layouts()).
     bool show_build = false;
     std::size_t build_layout = 0;
+    // Or a copy of this ship (an id): its layout, its buildings, and with
+    // `build_copy_route`, its freight route.
+    std::optional<int> build_copy;
+    bool build_copy_route = true;
     // Placing the new ship on the grid (the window's "Place it"), like a
     // building: the layout (an index into all_layouts()), the ship building
     // it, and how many times the turn key has turned it at the port the
@@ -296,6 +300,9 @@ struct FleetUiState {
     std::optional<std::size_t> placing;
     int placing_from = 0;
     int placing_turn = 0;
+    // A copy of this ship (an id), and whether its route comes too.
+    std::optional<int> placing_copy;
+    bool placing_copy_route = false;
     // The Shop window, where points buy techs.
     bool show_shop = false;
     // The ship tabs' scrolling, as of the last frame: whether they're too
@@ -387,8 +394,12 @@ void SwitchToShip(int id, bool same_view = false);
 // Starts placing a new ship in layout `layout` (an index into
 // all_layouts()), built by ship `from`, on the grid (see FleetUiState):
 // closes the Build a new ship window and the star map, and puts away what
-// was in hand.
-void StartPlacingShip(int from, std::size_t layout);
+// was in hand. With `copy`, the ship is a copy of that ship (World::copy_ship),
+// given its route too if `copy_route`.
+void StartPlacingShip(int from, std::size_t layout, std::optional<int> copy = std::nullopt, bool copy_route = false);
+// Picks up a copy of every building on ship `s` (copy_ship) to paste, where
+// it was, onto any ship; it goes on the clipboard too.
+void CopyWholeShip(const FleetShip& s);
 // The ship the game screen shows: the one picked, or the flagship; of a
 // docked group, the one whose bridge is active.
 FleetShip& CurrentShip(Fleet& fleet);
@@ -721,7 +732,7 @@ void DrawStoryScreen();
 // (Fleet::group_view), filling `avail`: the hull and buildings, and building,
 // removing, copying and pasting with the mouse, on whichever ship is under
 // it.
-void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail);
+void DrawShipGrid(World& world, int shown, ImVec2 avail);
 
 // ui_blueprints.cpp
 

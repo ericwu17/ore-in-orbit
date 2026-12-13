@@ -49,7 +49,13 @@ void DrawBlueprintSection(const Ship& ship) {
     ImGui::SetItemTooltip("Saved blueprints, import and export (%s)", KeyName(Action::Blueprints));
 
     if (bp.tool == Tool::Paste && bp.held) {
-        ImGui::TextUnformatted(bp.held->name.empty() ? "Pasting the clipboard" : bp.held->name.c_str());
+        ImGui::TextUnformatted(bp.held->name.empty() ? (bp.held->at ? "Pasting a whole ship" : "Pasting the clipboard")
+                                                     : bp.held->name.c_str());
+        if (bp.held->at) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(theme::kTextDim, "It goes where it was, on the ship under the mouse");
+            ImGui::PopTextWrapPos();
+        }
         // What it costs on bare space, marked where the bridge is short.
         const float icon = ImGui::GetFrameHeight() * 1.4f;
         IconFlow flow;

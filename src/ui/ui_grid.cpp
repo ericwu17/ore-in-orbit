@@ -880,7 +880,8 @@ ImVec2 TurnPoint(ImVec2 p, int turns) {
 
 }  // namespace
 
-void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
+void DrawShipGrid(World& world, int shown, ImVec2 avail) {
+    Fleet& fleet = world.get_fleet();
     const ImVec2 canvas_min = ImGui::GetCursorScreenPos();
     const ImVec2 canvas_size(std::max(avail.x, 1.0f), std::max(avail.y, 1.0f));
     const ImVec2 canvas_max(canvas_min.x + canvas_size.x, canvas_min.y + canvas_size.y);
@@ -967,7 +968,8 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
             return s.fleet_ship->id == placing.placing_from;
         });
         new_layout = &all_layouts()[std::min(*placing.placing, all_layouts().size() - 1)];
-        const FleetResult can = fleet.can_launch(placing.placing_from, *new_layout);
+        const FleetResult can = placing.placing_copy ? world.can_copy_ship(placing.placing_from, *placing.placing_copy)
+                                                     : fleet.can_launch(placing.placing_from, *new_layout);
         if (!builder_shown || g_build.selected || g_blueprints.tool != Tool::Build) {
             placing.placing.reset();
         } else if (can != FleetResult::Ok) {
@@ -1053,10 +1055,16 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
     // turned back to the ship's own frame, and its top-left cell there.
     std::optional<Blueprint> paste_bp;
     std::optional<GridPos> paste_at;
+    // A whole ship's copy goes where it was, on the ship under the mouse.
     if (bp.tool == Tool::Paste && bp.held && hover_cell) {
-        paste_bp = Turned(*bp.held, 4 - pl.turns);
-        const GridPos top_left{mouse_view.x - bp.held->size.w / 2, mouse_view.y - bp.held->size.h / 2};
-        paste_at = AnchorAt(pl, top_left, paste_bp->size);
+        if (bp.held->at) {
+            paste_bp = *bp.held;
+            paste_at = *bp.held->at;
+        } else {
+            paste_bp = Turned(*bp.held, 4 - pl.turns);
+            const GridPos top_left{mouse_view.x - bp.held->size.w / 2, mouse_view.y - bp.held->size.h / 2};
+            paste_at = AnchorAt(pl, top_left, paste_bp->size);
+        }
     }
 
     // Input: a click reports why it failed; dragging just skips cells that
@@ -1134,8 +1142,18 @@ void DrawShipGrid(Fleet& fleet, int shown, ImVec2 avail) {
     if (new_layout && placing.placing && new_spot && ImGui::IsItemDeactivated() &&
         ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !g_camera.left_pans) {
         int id = 0;
-        const FleetResult launched = fleet.launch(placing.placing_from, *new_layout, &id, *new_spot);
-        if (launched == FleetResult::Ok) {
+        const FleetResult launched =
+            placing.placing_copy ? world.copy_ship(placing.placing_from, *placing.placing_copy,
+                                                   placing.placing_copy_route, &id, *new_spot)
+                                 : fleet.launch(placing.placing_from, *new_layout, &id, *new_spot);
+        if (launched == FleetResult::Ok && placing.placing_copy) {
+            PlayUi(audio::Sound::GameShipBuilt);
+            const FleetShip* original = fleet.find(*placing.placing_copy);
+            const bool route = placing.placing_copy_route && !fleet.find(id)->route.stops.empty();
+            SetMessage("Built " + fleet.find(id)->name + ", a copy of " + (original ? original->name : "a ship") +
+                           (route ? ", with its route (start it in the Freight route window)" : ""),
+                       theme::kGood);
+        } else if (launched == FleetResult::Ok) {
             PlayUi(audio::Sound::GameShipBuilt);
             SetMessage("Built " + fleet.find(id)->name + ", a " + new_layout->name +
                            ": belt it what it needs through a docking port",

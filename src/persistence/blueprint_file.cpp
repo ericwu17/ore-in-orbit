@@ -46,7 +46,7 @@ Json save_blueprint(const Blueprint& blueprint) {
             j["only_when_requested"] = true;
         buildings.push_back(std::move(j));
     }
-    return {
+    Json j = {
         {"format", kFormat},
         {"version", kBlueprintVersion},
         {"name", blueprint.name},
@@ -54,6 +54,11 @@ Json save_blueprint(const Blueprint& blueprint) {
         {"height", blueprint.size.h},
         {"buildings", std::move(buildings)},
     };
+    if (blueprint.at) {
+        j["ship_x"] = blueprint.at->x;
+        j["ship_y"] = blueprint.at->y;
+    }
+    return j;
 }
 
 // Reads one building into `blueprint`, checking it fits inside it, clear of
@@ -129,6 +134,10 @@ Blueprint load_blueprint(const Json& j) {
     blueprint.name = load_string(j.at("name"), "a name");
     blueprint.size = {static_cast<int>(load_int(j.at("width"), 1, kShipGridSize)),
                       static_cast<int>(load_int(j.at("height"), 1, kShipGridSize))};
+    // A whole ship's copy: where on the ship's grid it goes, wholly on it.
+    if (j.contains("ship_x") || j.contains("ship_y"))
+        blueprint.at = GridPos{static_cast<int>(load_int(j.at("ship_x"), 0, kShipGridSize - blueprint.size.w)),
+                               static_cast<int>(load_int(j.at("ship_y"), 0, kShipGridSize - blueprint.size.h))};
     std::vector<bool> taken(static_cast<std::size_t>(blueprint.size.w * blueprint.size.h));
     for (const Json& b : load_array(j.at("buildings"), "buildings"))
         load_building(b, blueprint, taken);

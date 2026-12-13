@@ -281,6 +281,9 @@ void DrawDocking(Fleet& fleet, const FleetShip& ship) {
     }
     ImGui::TextColored(theme::kTextDim, "To dock, click a free docking port on the grid, then a port of another "
                                         "ship. Click a docked port for its lanes, or to undock.");
+    if (ImGui::Button(("Copy " + ship.name + "'s buildings").c_str(), ImVec2(-FLT_MIN, 0.0f)))
+        CopyWholeShip(ship);
+    ImGui::SetItemTooltip("Every building on it, with its settings, to paste onto another ship where it is on this one");
 }
 
 void DrawFleetSection(World& world, const FleetShip& current) {
@@ -289,7 +292,12 @@ void DrawFleetSection(World& world, const FleetShip& current) {
     if (ImGui::Button("Build a new ship...", ImVec2(-1.0f, 0.0f)))
         g_fleet.show_build = true;
     ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from the active bridge, and comes out empty,\n"
-                          "docked to this ship");
+                          "docked to this ship. Or build a copy of a ship, buildings, settings and route too");
+    if (ImGui::Button("Copy this ship's buildings", ImVec2(-1.0f, 0.0f)))
+        CopyWholeShip(current);
+    ImGui::SetItemTooltip("Every building on %s, with its settings, to paste onto another ship where it is\n"
+                          "on this one (or save in the Blueprints window)",
+                          current.name.c_str());
     if (ImGui::Button(current.route.stops.empty() ? "Freight route...###route" : "Edit freight route...###route",
                       ImVec2(-1.0f, 0.0f)))
         g_fleet.show_route = true;
@@ -327,6 +335,47 @@ void DrawRouteWindow(World& world, FleetShip& current) {
                        "another ship first, its lanes open as set: load and unload it over belts through the "
                        "docking port, and with unloaders and providers on board. It undocks to leave.");
     ImGui::PopTextWrapPos();
+    // Another ship's stops, to start from.
+    {
+        const Fleet& fleet = world.get_fleet();
+        const bool any = std::any_of(fleet.get_ships().begin(), fleet.get_ships().end(), [&](const auto& s) {
+            return s->id != current.id && !s->route.stops.empty();
+        });
+        ImGui::BeginDisabled(!any);
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##copy_route", any ? "Copy the route of..." : "No other ship has a route to copy")) {
+            for (const std::unique_ptr<FleetShip>& other : fleet.get_ships()) {
+                if (other->id == current.id || other->route.stops.empty())
+                    continue;
+                ImGui::PushID(other->id);
+                const std::string label = other->name + "  (" + std::to_string(other->route.stops.size()) +
+                                          (other->route.stops.size() == 1 ? " stop)" : " stops)");
+                // A stop docking with this ship can't be one of its own.
+                const bool docks_here = std::any_of(other->route.stops.begin(), other->route.stops.end(),
+                                                    [&](const RouteStop& s) { return s.dock_with == current.id; });
+                ImGui::BeginDisabled(docks_here);
+                const bool picked = ImGui::Selectable(label.c_str());
+                ImGui::EndDisabled();
+                if (docks_here)
+                    ImGui::SetItemTooltip("A stop of it docks with %s", current.name.c_str());
+                if (picked) {
+                    const RouteResult copied = world.copy_route(other->id, current.id);
+                    if (copied == RouteResult::Ok) {
+                        f.route_draft = current.route.stops;
+                        f.route_error.reset();
+                        PlayUi(audio::Sound::UiConfirm);
+                        SetMessage("Copied " + other->name + "'s route to " + current.name, theme::kGood);
+                    } else {
+                        SetMessage(std::string("Can't copy ") + other->name + "'s route: " + describe(copied));
+                    }
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Replaces this ship's stops with another ship's (docking stops included)");
+    }
     ImGui::Separator();
 
     std::vector<RouteStop>& stops = f.route_draft;
@@ -593,14 +642,52 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
         ImGui::PushID(static_cast<int>(i));
         if (!unlocked)
             ImGui::PushStyleColor(ImGuiCol_Text, theme::kTextDim);
-        if (ImGui::Selectable(l.name, f.build_layout == i))
+        if (ImGui::Selectable(l.name, f.build_layout == i && !f.build_copy)) {
             f.build_layout = i;
+            f.build_copy.reset();
+        }
         if (!unlocked) {
             ImGui::PopStyleColor();
             ImGui::SameLine();
             ImGui::TextColored(theme::kTextDim, "(unlocks with the tech %s)", all_techs()[*l.tech].name);
         }
         ImGui::PopID();
+    }
+    // Or a copy of a ship: its layout, with its buildings (and route).
+    if (f.build_copy && !fleet.find(*f.build_copy))
+        f.build_copy.reset();
+    const FleetShip* original = f.build_copy ? fleet.find(*f.build_copy) : nullptr;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Or a copy of");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##copy_of", original ? original->name.c_str() : "Pick a ship...")) {
+        for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
+            const ShipLayout* l = s->ship.get_layout();
+            if (!l)
+                continue;
+            ImGui::PushID(s->id);
+            const std::string label = s->name + "  (" + l->name + ")";
+            if (ImGui::Selectable(label.c_str(), original == s.get())) {
+                f.build_copy = s->id;
+                f.build_layout = static_cast<std::size_t>(l - layouts.data());
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("A new ship in the same layout, with every building it has, where it has it, and their\n"
+                          "settings (never what they hold): all paid for from the active bridge");
+    if (original) {
+        f.build_layout = static_cast<std::size_t>(original->ship.get_layout() - layouts.data());
+        ImGui::BeginDisabled(original->route.stops.empty());
+        bool route = f.build_copy_route && !original->route.stops.empty();
+        if (ImGui::Checkbox("Give it the same freight route", &route))
+            f.build_copy_route = route;
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip(original->route.stops.empty() ? "%s has no route"
+                                                            : "Its stops, stopped: start it in its Freight route window",
+                              original->name.c_str());
     }
     ImGui::Separator();
 
@@ -613,27 +700,38 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
     ImGui::Text("%dx%d, %d hull tiles, %zu ion thrusters", bounds.w, bounds.h, layout_hull_count(layout),
                 layout.engines.size());
 
+    if (original) {
+        const std::optional<Blueprint> buildings = copy_ship(original->ship);
+        ImGui::Text("A copy of %s, with its %zu buildings", original->name.c_str(),
+                    buildings ? buildings->buildings.size() : std::size_t{0});
+    }
+
     // What it costs, against what this bridge has.
     const Inventory& inv = current.ship.inventory();
     ImGui::TextColored(theme::kTextDim, "Costs (from %s)", current.name.c_str());
-    for (const ItemStack& s : layout.cost) {
+    for (const ItemStack& s : original ? world.copy_cost(original->id) : layout.cost) {
         const int have = inv.count(s.kind);
         AmountLine(ItemIcon(s.kind), Fraction(have, s.count), have >= s.count ? theme::kText : theme::kBad, true);
     }
 
     // Placed on the grid, docked to a free port of this ship's group the
     // player picks; where none fits it, launched undocked at once.
-    const FleetResult result = fleet.can_launch(current.id, layout);
+    const FleetResult result =
+        original ? world.can_copy_ship(current.id, original->id) : fleet.can_launch(current.id, layout);
     const bool fits = !fleet.launch_spots(current.id, layout).empty();
+    const bool copy_route = original && f.build_copy_route && !original->route.stops.empty();
     ImGui::BeginDisabled(result != FleetResult::Ok);
     if (theme::PrimaryButton(fits ? "Place it..." : "Build (undocked)", ImVec2(-1.0f, 0.0f))) {
         if (fits) {
-            StartPlacingShip(current.id, f.build_layout);
+            StartPlacingShip(current.id, f.build_layout, f.build_copy, copy_route);
         } else {
             int id = 0;
-            if (fleet.launch(current.id, layout, &id) == FleetResult::Ok) {
+            const FleetResult launched = original ? world.copy_ship(current.id, original->id, copy_route, &id)
+                                                  : fleet.launch(current.id, layout, &id);
+            if (launched == FleetResult::Ok) {
                 PlayUi(audio::Sound::GameShipBuilt);
-                SetMessage("Built " + fleet.find(id)->name + ", a " + layout.name +
+                SetMessage("Built " + fleet.find(id)->name + ", a " +
+                               (original ? "copy of " + original->name : std::string(layout.name)) +
                                ": no free docking port fits it, so it's undocked",
                            theme::kGood);
                 f.show_build = false;
