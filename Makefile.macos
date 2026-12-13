@@ -33,13 +33,17 @@ include Makefile.common
 # tools/macos/build_sdl.sh, put its bin/ first on PATH and build with
 # MACOSX_DEPLOYMENT_TARGET set, as .github/workflows/macos-app.yml does.
 #
-# The app is an optimized (-O2) build, made by a nested make in its own
-# build directory, so it never mixes objects with the everyday -O0 build.
-RELEASE_DIR = $(BUILD_DIR)/release
+# The app is an optimized (-O2) build without the debug menu, made by a
+# nested make in its own build directory, so it never mixes objects with the
+# everyday -O0 build. For playtesting, `make app APP_DEV_TOOLS=1` (or
+# `make dmg APP_DEV_TOOLS=1`) keeps the debug menu in, built in
+# build/release-dev so it never mixes objects with the plain release either.
+APP_DEV_TOOLS = 0
+RELEASE_DIR = $(BUILD_DIR)/release$(if $(filter 1,$(APP_DEV_TOOLS)),-dev)
 RELEASE_EXE = $(RELEASE_DIR)/$(notdir $(EXE))
 
 app:
-	$(MAKE) -f Makefile.macos BUILD_DIR=$(RELEASE_DIR) EXE=$(RELEASE_EXE) OPTFLAGS=-O2
+	$(MAKE) -f Makefile.macos BUILD_DIR=$(RELEASE_DIR) EXE=$(RELEASE_EXE) OPTFLAGS=-O2 DEV_TOOLS=$(APP_DEV_TOOLS)
 	tools/macos/make_app.sh $(RELEASE_EXE) "$(BUILD_DIR)/Ore in Orbit.app"
 
 # `make dmg` puts the app in build/Ore-in-Orbit.dmg, the usual way to hand
