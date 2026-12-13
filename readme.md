@@ -284,10 +284,11 @@ sector (a ship on its own is a group of one), drawn small as it's laid out
 with its free ports, green where it fits and red where it doesn't (hover
 one for why). Hovering a port shows where that group would go; clicking
 it docks. Right-click or Esc lets
-go of the port. Click a docked port to open its lanes, or to undock.
+go of the port.
 
 Each of the dock's 4 lanes is closed, or an express belt running one way
-or the other: inspect a docking port tile to set its lane (out of that
+or the other: click a docked port's lane tile for a small pop-over that
+sets that one lane, and has an Undock button for the whole port (out of that
 ship, or into it, shown as an arrow, >, <, v or ^, the way items go as the
 view is turned). A lane takes items belted into the port tile on one ship
 and puts them out of the facing tile on the other. Lane settings belong to

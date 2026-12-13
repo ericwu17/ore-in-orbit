@@ -642,6 +642,21 @@ void DrawCraftPanel(World& world, FleetShip& current, float width);
 // picker; for the bridge, whether its ship is a provider and its item
 // requests.
 void DrawInspectorWindow(Fleet& fleet, FleetShip& shown);
+// The lane of a docked port whose pop-over is open (clicking the lane on
+// the grid opens it): which way that one lane carries items, and undocking
+// the whole port.
+struct LaneUiState {
+    int ship = 0;
+    DockSide side = DockSide::Left;
+    int lane = 0;
+};
+extern LaneUiState g_lane;
+inline constexpr const char* kLanePopover = "##dock_lane";
+// Opens the pop-over for lane `lane` of ship `ship_id`'s port on `side`; it
+// must be called where DrawLanePopover is (the ship grid), so ImGui finds it.
+void OpenLanePopover(int ship_id, DockSide side, int lane);
+// The lane pop-over, while it's open.
+void DrawLanePopover(Fleet& fleet);
 // What a building is and what it's doing: for the grid's hover tooltip
 // (`in_tooltip`, which writes item names out and starts with its picture
 // and name) and the inspector window (where hovering an icon shows
