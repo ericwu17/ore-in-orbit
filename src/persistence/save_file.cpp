@@ -739,9 +739,15 @@ struct SaveAccess {
                     case Depart::Wait:    js["wait"] = stop.seconds; break;
                     case Depart::Holds:   js["holds"] = stop.count; break;
                     case Depart::Emptied: js["emptied"] = stop.count; break;
+                    case Depart::Full:    js["full"] = true; break;
+                    case Depart::Empty:   js["empty"] = true; break;
+                    case Depart::Idle:    js["idle"] = stop.seconds; break;
                     }
                     if (stop.item)
                         js["item"] = item_id(*stop.item);
+                    // Only with a time limit.
+                    if (stop.limit)
+                        js["limit"] = *stop.limit;
                     // Only for a docking stop.
                     if (stop.dock_with) {
                         js["dock_with"] = *stop.dock_with;
@@ -828,12 +834,21 @@ struct SaveAccess {
                     } else if (const auto holds = js.find("holds"); holds != js.end()) {
                         stop.depart = Depart::Holds;
                         stop.count = static_cast<int>(load_int(*holds, 0, 100'000'000));
+                    } else if (js.contains("full")) {
+                        stop.depart = Depart::Full;
+                    } else if (js.contains("empty")) {
+                        stop.depart = Depart::Empty;
+                    } else if (const auto idle = js.find("idle"); idle != js.end()) {
+                        stop.depart = Depart::Idle;
+                        stop.seconds = static_cast<int>(load_int(*idle, 0, 1'000'000));
                     } else {
                         stop.depart = Depart::Emptied;
                         stop.count = static_cast<int>(load_int(js.at("emptied"), 0, 100'000'000));
                     }
                     if (const auto item = js.find("item"); item != js.end())
                         stop.item = load_item(*item);
+                    if (const auto limit = js.find("limit"); limit != js.end())
+                        stop.limit = static_cast<int>(load_int(*limit, 0, 1'000'000));
                     if (const auto dock = js.find("dock_with"); dock != js.end()) {
                         stop.dock_with = static_cast<int>(load_int(*dock, 1, fleet.next_id - 1));
                         stop.port = load_dock_side(js.at("port"));
@@ -852,7 +867,7 @@ struct SaveAccess {
                     }
                     // A stop counting an item the game no longer knows
                     // waits a while instead.
-                    if (stop.depart != Depart::Wait && !stop.item)
+                    if (counts_item(stop.depart) && !stop.item)
                         stop.depart = Depart::Wait;
                     r.stops.push_back(stop);
                 }

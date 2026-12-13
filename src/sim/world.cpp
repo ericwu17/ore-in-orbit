@@ -43,6 +43,24 @@ int count_aboard(const Ship& ship, ItemKind kind) {
     return n;
 }
 
+Inventory aboard(const Ship& ship) {
+    Inventory all = ship.inventory();
+    for (const GridPos p : ship.placement_order())
+        if (const auto* hold = dynamic_cast<const CargoHold*>(ship.building_anchored_at(p)))
+            all.add(hold->get_stored().stacks());
+    return all;
+}
+
+CargoFill cargo_fill(const Ship& ship) {
+    CargoFill fill;
+    for (const GridPos p : ship.placement_order())
+        if (const auto* hold = dynamic_cast<const CargoHold*>(ship.building_anchored_at(p))) {
+            fill.held += hold->get_stored().total();
+            fill.capacity += kCargoCapacity;
+        }
+    return fill;
+}
+
 namespace {
 
 // Every engine charged (and at least one): ready to jump.
@@ -153,15 +171,64 @@ void World::arrive() {
 
 namespace {
 
-// Whether ship `s`, at its route's stop `stop` since `since`, may leave.
-bool may_leave(const FleetShip& s, const RouteStop& stop, Tick since, Tick now) {
+Tick seconds_to_ticks(int seconds) { return static_cast<Tick>(seconds) * kTicksPerSecond; }
+
+// The count a stop watching the cargo watches (see Route::last_count), or
+// none: an Idle stop watches everything aboard, a Wait stop nothing.
+std::optional<int> watched_count(const Ship& ship, const RouteStop& stop) {
+    switch (stop.depart) {
+    case Depart::Holds:
+    case Depart::Emptied:
+        return stop.item ? std::optional<int>(count_aboard(ship, *stop.item)) : std::nullopt;
+    case Depart::Full:
+    case Depart::Empty:
+        return cargo_fill(ship).held;
+    case Depart::Wait:
+    case Depart::Idle:
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+// Notes what ship `s` holds at tick `now`, at its route's stop `stop`: the
+// count its condition watches, or (Idle) everything, and since when it's
+// been so.
+void watch_cargo(const FleetShip& s, const RouteStop& stop, Route& route, Tick now) {
+    if (stop.depart == Depart::Idle) {
+        Inventory held = aboard(s.ship);
+        if (!route.last_aboard || *route.last_aboard != held) {
+            route.last_aboard = std::move(held);
+            route.unchanged_since = now;
+        }
+        return;
+    }
+    if (const std::optional<int> n = watched_count(s.ship, stop); n && *n != route.last_count) {
+        route.last_count = *n;
+        route.unchanged_since = now;
+    }
+}
+
+// Whether ship `s`, at its route's stop `stop` (watched so far by
+// watch_cargo), may leave at tick `now`.
+bool may_leave(const FleetShip& s, const RouteStop& stop, const Route& route, Tick now) {
+    const Tick there = now - *route.arrived;
+    if (watches_cargo(stop.depart) && stop.limit && there >= seconds_to_ticks(*stop.limit))
+        return true;
     switch (stop.depart) {
     case Depart::Wait:
-        return now - since >= static_cast<Tick>(stop.seconds) * kTicksPerSecond;
+        return there >= seconds_to_ticks(stop.seconds);
     case Depart::Holds:
         return stop.item && count_aboard(s.ship, *stop.item) >= stop.count;
     case Depart::Emptied:
         return stop.item && count_aboard(s.ship, *stop.item) <= stop.count;
+    case Depart::Full: {
+        const CargoFill fill = cargo_fill(s.ship);
+        return fill.capacity > 0 && fill.held >= fill.capacity;
+    }
+    case Depart::Empty:
+        return cargo_fill(s.ship).held == 0;
+    case Depart::Idle:
+        return route.last_aboard && now - route.unchanged_since >= seconds_to_ticks(stop.seconds);
     }
     return true;
 }
@@ -171,6 +238,7 @@ void leave_stop(Route& route) {
     route.arrived.reset();
     route.undocked_since.reset();
     route.last_count = -1;
+    route.last_aboard.reset();
     route.unchanged_since = 0;
 }
 
@@ -212,17 +280,10 @@ void World::run_routes() {
             route.undocked_since.reset();
             if (!route.arrived)
                 route.arrived = current_tick;
-            if (!may_leave(*s, stop, *route.arrived, current_tick)) {
-                // Watching a count that should move, to tell when it's stuck.
-                if (stop.depart != Depart::Wait && stop.item) {
-                    const int n = count_aboard(s->ship, *stop.item);
-                    if (n != route.last_count) {
-                        route.last_count = n;
-                        route.unchanged_since = current_tick;
-                    }
-                }
+            // Watching what it holds: to tell when it's idle, or stuck.
+            watch_cargo(*s, stop, route, current_tick);
+            if (!may_leave(*s, stop, route, current_tick))
                 continue;
-            }
             route.next = (route.next + 1) % static_cast<int>(route.stops.size());
             leave_stop(route);
             fleet.undock_all(s->id);
@@ -247,7 +308,7 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
         const RouteStop& stop = stops[i];
         if (stop.sector < 0 || stop.sector >= map.size())
             return RouteResult::NoSuchSector;
-        if (stop.depart != Depart::Wait && !stop.item)
+        if (counts_item(stop.depart) && !stop.item)
             return RouteResult::NoItem;
         if (stops.size() > 1 && stop.sector == stops[(i + 1) % stops.size()].sector)
             return RouteResult::SameSectorTwice;
@@ -257,6 +318,8 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
     for (RouteStop& stop : stops) {
         stop.count = std::max(0, stop.count);
         stop.seconds = std::max(0, stop.seconds);
+        if (stop.limit)
+            stop.limit = std::max(0, *stop.limit);
     }
     // Running on if it was (and still can), at the same stop if it's still
     // there, still waiting if it's the same stop.
@@ -271,8 +334,11 @@ RouteResult World::set_route(int ship, std::vector<RouteStop> stops) {
     route.next = route.stops.empty() ? 0 : std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1);
     if (was < 0 || route.stops.empty() || route.stops[static_cast<std::size_t>(route.next)].sector != was)
         leave_stop(route);
-    else
-        route.last_count = -1;  // the condition may have changed: watch it afresh
+    else {
+        // The condition may have changed: watch it afresh.
+        route.last_count = -1;
+        route.last_aboard.reset();
+    }
     return RouteResult::Ok;
 }
 
@@ -348,18 +414,34 @@ bool World::run_route(int ship, bool on) {
     return true;
 }
 
+bool World::go_to_stop(int ship, int stop) {
+    FleetShip* s = fleet.find(ship);
+    if (!s || stop < 0 || stop >= static_cast<int>(s->route.stops.size()))
+        return false;
+    Route& route = s->route;
+    // Leaving the stop it's docked at for another: off.
+    if (route.running && stop != route.next && (route.arrived || route.undocked_since))
+        fleet.undock_all(s->id);
+    route.next = stop;
+    leave_stop(route);
+    return true;
+}
+
 std::optional<int> World::route_progress(int ship) const {
     const FleetShip* s = fleet.find(ship);
     if (!s || !s->route.running || !s->route.arrived || s->route.stops.empty())
         return std::nullopt;
     const RouteStop& stop = s->route.stops[static_cast<std::size_t>(
         std::clamp(s->route.next, 0, static_cast<int>(s->route.stops.size()) - 1))];
-    if (stop.depart == Depart::Wait) {
-        const Tick waited = current_tick - *s->route.arrived;
-        const Tick wait = static_cast<Tick>(stop.seconds) * kTicksPerSecond;
+    const auto seconds_left = [](Tick waited, Tick wait) {
         return waited >= wait ? 0 : static_cast<int>((wait - waited + kTicksPerSecond - 1) / kTicksPerSecond);
-    }
-    return stop.item ? count_aboard(s->ship, *stop.item) : 0;
+    };
+    if (stop.depart == Depart::Wait)
+        return seconds_left(current_tick - *s->route.arrived, seconds_to_ticks(stop.seconds));
+    if (stop.depart == Depart::Idle)
+        return seconds_left(s->route.last_aboard ? current_tick - s->route.unchanged_since : 0,
+                            seconds_to_ticks(stop.seconds));
+    return watched_count(s->ship, stop).value_or(0);
 }
 
 std::optional<RouteStall> World::route_stall(int ship) const {
@@ -372,7 +454,12 @@ std::optional<RouteStall> World::route_stall(int ship) const {
     if (s->sector == stop.sector && s->route.undocked_since &&
         current_tick - *s->route.undocked_since >= kRouteDockStallTicks)
         return RouteStall::CantDock;
-    if (stop.depart == Depart::Wait || !stop.item || s->sector != stop.sector || s->route.last_count < 0)
+    if (stop.depart == Depart::Wait || stop.depart == Depart::Idle || stop.limit || s->sector != stop.sector ||
+        !s->route.arrived)
+        return std::nullopt;
+    if (stop.depart == Depart::Full && cargo_fill(s->ship).capacity == 0)
+        return RouteStall::NoHolds;
+    if (s->route.last_count < 0)
         return std::nullopt;
     const Tick still = current_tick - s->route.unchanged_since;
     // Waiting to fill up with an ore this sector has none left of: nothing

@@ -298,10 +298,9 @@ struct FleetUiState {
     std::optional<int> renaming;               // the ship whose tab is a name field
     char rename[64] = {};
     bool focus_rename = false;
-    // The Route window, for the ship shown: the stops as edited (set on
-    // the ship whenever they make a route), whose ship they are, and why
+    // The freight route in a bridge's inspector: the stops as edited (set
+    // on the ship whenever they make a route), whose ship they are, and why
     // they don't make one, if they don't.
-    bool show_route = false;
     std::vector<RouteStop> route_draft;
     int route_draft_ship = 0;
     std::optional<RouteResult> route_error;
@@ -400,6 +399,8 @@ void LookUpOrToggleEncyclopedia(const Ship& ship);
 const Building* InspectedBuilding(const Ship& ship, int ship_id);
 // Inspects the building covering `p` on ship `ship_id`.
 void Inspect(const Ship& ship, int ship_id, GridPos p);
+// Inspects ship `s`'s bridge.
+void InspectBridge(const FleetShip& s);
 
 // Back to building (from copying or pasting).
 void LeaveBlueprintTool();
@@ -659,9 +660,9 @@ void DrawCraftPanel(World& world, FleetShip& current, float width);
 // then what it's doing and, in a second column, what can be set: for a
 // machine, the recipe picker; for a collector, what it gathers (for both,
 // whether they run only on request); for a sorter or an unloader, the filter
-// picker; for the bridge, whether its ship is a provider and its item
-// requests.
-void DrawInspectorWindow(Fleet& fleet, FleetShip& shown);
+// picker; for the bridge, docking and its item requests, and under both
+// columns its ship's freight route.
+void DrawInspectorWindow(World& world, FleetShip& shown);
 // The lane of a docked port whose pop-over is open (clicking the lane on
 // the grid opens it): which way that one lane carries items, and undocking
 // the whole port.
@@ -699,9 +700,9 @@ void DrawFleetSection(World& world, const FleetShip& current);
 void DrawDocking(Fleet& fleet, const FleetShip& ship);
 // A docking port's side, for the player: "left", "right", "top", "bottom".
 const char* PortName(DockSide side);
-// The Route window: the stops of the ship shown's freight route, to edit,
-// start and stop.
-void DrawRouteWindow(World& world, FleetShip& current);
+// The freight route, in ship `current`'s bridge inspector: its stops, to
+// edit, send it on to, start and stop.
+void DrawRouteEditor(World& world, FleetShip& current);
 // Where ship `s` is, in a few words: its sector, or where it's bound and
 // how long till it gets there.
 std::string WhereLabel(const World& world, const FleetShip& s);

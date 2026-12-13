@@ -400,6 +400,169 @@ void test_route_stall() {
     assert(!world.route_stall(id));
 }
 
+// A ship's cargo holds, emptied: one placed on the starting hull.
+CargoHold& place_hold(Ship& ship) {
+    ship.inventory().add(ItemKind::CargoHold);
+    assert(ship.place(ItemKind::CargoHold, kCollectorA) == BuildResult::Ok);
+    return *dynamic_cast<CargoHold*>(ship.building_anchored_at(kCollectorA));
+}
+
+RouteStop when(int sector, Depart depart) {
+    RouteStop stop;
+    stop.sector = sector;
+    stop.depart = depart;
+    return stop;
+}
+
+// Leaving when the cargo holds are full (stuck with none aboard), when
+// they're empty, or once nothing has come aboard or gone off for a while.
+void test_more_conditions() {
+    {
+        World world;
+        const int id = world.get_fleet().flagship().id;
+        Ship& ship = world.flagship();
+        ship.inventory().add(ItemKind::FuelCell, 200);
+        const int next_door = world.get_map().at(0).neighbors.front();
+        assert(world.set_route(id, {when(0, Depart::Full), wait_at(next_door, 2)}) == RouteResult::Ok);
+        assert(world.run_route(id, true));
+        run(world, 3 * kTicksPerSecond);
+        assert(!world.get_fleet().flagship().in_transit());
+        assert(world.route_stall(id) == RouteStall::NoHolds);
+
+        CargoHold& hold = place_hold(ship);
+        run(world, 2);
+        assert(!world.route_stall(id) && !world.get_fleet().flagship().in_transit());
+        assert(world.route_progress(id) == 0);
+        for (int i = 0; i < kCargoCapacity - 1; ++i)
+            hold.receive(ItemKind::IronOre);
+        run(world, 2);
+        assert(!world.get_fleet().flagship().in_transit());
+        assert(world.route_progress(id) == kCargoCapacity - 1);
+        hold.receive(ItemKind::IronOre);
+        run(world, 2);
+        assert(world.get_fleet().flagship().in_transit());
+    }
+    {
+        World world;
+        const int id = world.get_fleet().flagship().id;
+        Ship& ship = world.flagship();
+        ship.inventory().add(ItemKind::FuelCell, 200);
+        const int next_door = world.get_map().at(0).neighbors.front();
+        CargoHold& hold = place_hold(ship);
+        for (int i = 0; i < 5; ++i)
+            hold.receive(ItemKind::Gear);
+        // The bridge's own stock doesn't count: only the holds.
+        assert(world.set_route(id, {when(0, Depart::Empty), wait_at(next_door, 2)}) == RouteResult::Ok);
+        assert(world.run_route(id, true));
+        run(world, 3 * kTicksPerSecond);
+        assert(!world.get_fleet().flagship().in_transit());
+        for (int i = 0; i < 5; ++i)
+            hold.unload(ItemKind::Gear);
+        run(world, 2);
+        assert(world.get_fleet().flagship().in_transit());
+    }
+    {
+        World world;
+        const int id = world.get_fleet().flagship().id;
+        Ship& ship = world.flagship();
+        ship.inventory().add(ItemKind::FuelCell, 200);
+        const int next_door = world.get_map().at(0).neighbors.front();
+        RouteStop idle = when(0, Depart::Idle);
+        idle.seconds = 3;
+        assert(world.set_route(id, {idle, wait_at(next_door, 2)}) == RouteResult::Ok);
+        assert(world.run_route(id, true));
+        run(world, 2 * kTicksPerSecond + 1);
+        assert(world.route_progress(id) == 1);
+        // Something coming aboard starts the clock again.
+        ship.inventory().add(ItemKind::Gear);
+        run(world, 2 * kTicksPerSecond + 1);
+        assert(!world.get_fleet().flagship().in_transit());
+        assert(world.route_progress(id) == 1);
+        run(world, kTicksPerSecond + 2);
+        assert(world.get_fleet().flagship().in_transit());
+    }
+}
+
+// A stop watching the cargo with a time limit leaves when it's up, met or
+// not, and isn't stuck meanwhile.
+void test_time_limit() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    Ship& ship = world.flagship();
+    ship.inventory().add(ItemKind::FuelCell, 200);
+    const int next_door = world.get_map().at(0).neighbors.front();
+    world.drain_sector(0, 0);
+    RouteStop fill = until(0, Depart::Holds, ItemKind::IronOre, 1'000'000);
+    fill.limit = 8;
+    assert(world.set_route(id, {fill, wait_at(next_door, 2)}) == RouteResult::Ok);
+    assert(world.run_route(id, true));
+    run(world, 7 * kTicksPerSecond);
+    assert(!world.get_fleet().flagship().in_transit());
+    assert(!world.route_stall(id));
+    run(world, kTicksPerSecond + 2);
+    assert(world.get_fleet().flagship().in_transit());
+    assert(world.get_fleet().flagship().transit->to == next_door);
+}
+
+// Sent on to a stop, a ship on a running route heads there now, the route
+// still running; a stopped route stays stopped, starting from that stop.
+void test_go_to_stop() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    world.flagship().inventory().add(ItemKind::FuelCell, 200);
+    const int next_door = world.get_map().at(0).neighbors.front();
+    assert(world.set_route(id, {wait_at(0, 100), wait_at(next_door, 100)}) == RouteResult::Ok);
+    assert(!world.go_to_stop(99, 0));
+    assert(!world.go_to_stop(id, 2) && !world.go_to_stop(id, -1));
+
+    // Stopped: it stays put, stopped, but starts from there.
+    assert(world.go_to_stop(id, 1));
+    const FleetShip& s = world.get_fleet().flagship();
+    assert(!s.route.running && s.route.next == 1);
+    run(world, 2 * kTicksPerSecond);
+    assert(!s.in_transit() && s.sector == 0);
+    assert(world.go_to_stop(id, 0));
+
+    // Running, waiting at home: off next door right away.
+    assert(world.run_route(id, true));
+    run(world, 5 * kTicksPerSecond + 1);
+    assert(!s.in_transit() && world.route_progress(id) == 95);
+    // The stop it's at: it waits it out afresh.
+    assert(world.go_to_stop(id, 0));
+    run(world, 2);
+    assert(world.route_progress(id) == 100);
+    assert(world.go_to_stop(id, 1));
+    assert(s.route.running && s.route.next == 1);
+    run(world, 2);
+    assert(s.in_transit() && s.transit->to == next_door && s.route.running);
+}
+
+// The new conditions and time limits come back from a save as they were.
+void test_save_conditions() {
+    World world;
+    const int id = world.get_fleet().flagship().id;
+    const int next_door = world.get_map().at(0).neighbors.front();
+    RouteStop full = when(0, Depart::Full);
+    full.limit = 90;
+    RouteStop idle = when(next_door, Depart::Idle);
+    idle.seconds = 12;
+    RouteStop empty = when(0, Depart::Empty);
+    RouteStop emptied = until(next_door, Depart::Emptied, ItemKind::Gear, 3);
+    emptied.limit = 0;
+    assert(world.set_route(id, {full, idle, empty, emptied}) == RouteResult::Ok);
+    assert(world.go_to_stop(id, 2));
+
+    std::ostringstream out;
+    write_save(out, "Conditions", 1'700'000'000, world);
+    std::istringstream in(out.str());
+    std::string error;
+    std::optional<LoadedSave> loaded = read_save(in, error);
+    assert(loaded);
+    const Route& back = loaded->world.get_fleet().flagship().route;
+    assert(back.stops == world.get_fleet().flagship().route.stops);
+    assert(back.next == 2 && !back.running);
+}
+
 // Places a row of transport belts on `ship` (from its stock), facing `d`.
 void belt_row(Ship& ship, int y, int x0, int x1, Direction d) {
     for (int x = x0; x <= x1; ++x) {
@@ -594,6 +757,10 @@ int main() {
     test_save_round_trip();
     test_loaded_jump_time();
     test_route_stall();
+    test_more_conditions();
+    test_time_limit();
+    test_go_to_stop();
+    test_save_conditions();
     std::puts("test_routes: all passed");
     return 0;
 }

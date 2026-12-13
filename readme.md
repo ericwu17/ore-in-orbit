@@ -252,7 +252,7 @@ fits it, it's launched undocked.
 The same window builds a copy of any ship of the fleet ("Or a copy of"):
 a new ship in its layout with every building it has, where it has it, and
 their settings (never what they hold), and, ticked, the same freight route
-(stopped, to start in its Route window). It costs the layout's cost and one
+(stopped, to start from its bridge's inspector). It costs the layout's cost and one
 of each of its buildings, all from the active bridge, and is placed the same
 way.
 
@@ -316,23 +316,44 @@ sideways and one upside down.
 
 #### Freight routes
 
-A ship can be given a freight route ("Freight route..." in the Fleet
-section, or "Add to this ship's route" on a sector's map card): up to 8
-stops in sectors on the map, each with a condition for leaving it: wait so
-many seconds, wait until the ship holds at least so many of an item, or
-until it holds at most so many. What it holds is counted in its bridge and
-cargo holds. A stop can also dock: pick a ship to dock with there, which
+A ship's freight route is set in its bridge's inspector (click the
+bridge), under the docking and request settings; "Add to this ship's
+route" on a sector's map card adds a stop and opens it. A route has up to 8
+stops in sectors on the map, each with a condition for leaving it:
+
+- **Wait**: so many seconds.
+- **Until it holds**: at least so many of an item.
+- **Until it holds at most**: so many of an item (0: until it has none).
+- **Until cargo full**: every cargo hold aboard is full. A ship with no
+  cargo holds never leaves such a stop, and its route says it's stuck.
+- **Until cargo empty**: every cargo hold aboard is empty.
+- **Until idle for**: nothing has come aboard or gone off for so many
+  seconds, so loading or unloading has stopped, however much it got.
+
+What it holds is counted in its bridge and cargo holds (the cargo
+conditions count only the cargo holds). Every condition but Wait can also
+have a time limit ("Or leave after"): the ship leaves once it has been at
+the stop that long, condition met or not. A stop with a time limit is never
+shown as stuck. A stop can also dock: pick a ship to dock with there, which
 of this ship's ports to use and which of the other ship's ports it docks
 to, and how each of the 4 lanes runs (out, in or closed). On arriving, the ship docks before it starts waiting out the
 stop, and undocks when it leaves. If it can't dock (the other ship isn't
 there, a port is taken, or the ships wouldn't fit), it waits, and after 5 seconds its route
-shows amber and says so. Started, it runs round them on its own, like a train: it waits
+shows amber and says so. Started, it runs round them on its own: it waits
 out each stop, then heads for the next, jump by jump through the sectors
 between (the fewest jumps), each as soon as its thrusters are charged, on
 the fuel cells in its bridge. Its tab shows
 "(R)", the map draws its route in teal with the stops numbered, and the
-Route window and Fleet section say where it's at ("at Tauos Expanse, 120
+bridge's inspector and the Fleet section say where it's at ("at Tauos Expanse, 120
 Iron ore aboard, till 500 Iron ore aboard"). Jumping it by hand stops it.
+
+The play button (▶) by a stop sends the ship to that stop now, leaving
+the one it's at or heading for, without starting or stopping the route.
+On a running route it undocks (if it's docked at a stop) and heads for
+that stop at once, finishing a jump already under way first. Pressing it on
+the stop it's already at restarts that stop's wait. On a stopped route it
+picks the stop the route starts from when it's started; the ship stays put
+until then. The `>` marks the stop it's at or heading for.
 
 A route can get stuck at a stop waiting on a count that won't move: a ship
 waiting to fill up with an ore its stop's sector has run out of, or one
@@ -347,10 +368,10 @@ the buildings on board, as for any ship. A miner can be its own hauler
 (collectors belting into its bridge, then unloaders into a provider at
 home), or a hauler can dock with a miner on its route and take its ore
 over the lanes, then dock at home to unload. More haulers on the same
-route move more: copy the ship (see The fleet), route and all. The Route
-window can also copy another ship's route onto the ship shown ("Copy the
-route of..."), replacing its stops; a route with a stop docking with the
-ship shown can't be copied onto it.
+route move more: copy the ship (see The fleet), route and all. The bridge's
+inspector can also copy another ship's route onto its ship ("Copy the
+route of..."), replacing its stops; a route with a stop docking with that
+ship can't be copied onto it.
 
 ### The star map
 
@@ -389,7 +410,7 @@ raw resource there (leaving out those it has none of).
 
 So a factory has to bring ore together from several places, and the way to
 do that, and to grow it, is freight: ships that run routes between the
-fields and the factory, like trains (see Freight routes, under The fleet).
+fields and the factory (see Freight routes, under The fleet).
 
 #### Running out
 
@@ -450,7 +471,7 @@ the recipe book.
   the game it first puts away the copy / paste tool, then closes what's
   open, one at a time (Build a new ship, the Shop, the
   encyclopedia, the inspector, the keys
-  overlay, the star map, the Freight route window, the War log, the
+  overlay, the star map, the War log, the
   Blueprints window), and then opens the pause menu, whose Main menu saves
   the game. The pause menu's settings set the effects and music volumes and
   rebind the keys.

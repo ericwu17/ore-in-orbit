@@ -493,7 +493,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // closes what's open, one at a time:
     // the Build a new ship window, the Shop, the
     // encyclopedia, the inspector, the keys overlay, the star map, the
-    // Freight route window, the War log, the Blueprints window. Not when it closed a dropdown or tooltip popup:
+    // War log, the Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
     // open last frame.
     static bool popup_was_open = false;
@@ -517,8 +517,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             LeaveBlueprintTool();
         else if (g_build.selected)
             g_build.selected.reset();
-        else if (g_fleet.show_route)
-            g_fleet.show_route = false;
         else if (g_fleet.show_build)
             g_fleet.show_build = false;
         else if (g_fleet.show_shop)
@@ -665,12 +663,11 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     DrawCraftPanel(world, shown, craft_w);
     if (!paused) {
         DrawBlueprintLibrary(blueprints_dir);
-        DrawRouteWindow(world, shown);
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
         DrawEncyclopediaWindow(world, shown);
         DrawWarLogWindow(world);
-        DrawInspectorWindow(world.get_fleet(), shown);
+        DrawInspectorWindow(world, shown);
         DrawKeysWindow();
     }
     // An act just done: its story, over everything.

@@ -21,7 +21,8 @@ std::string WhereLabel(const World& world, const FleetShip& s) {
 
 namespace {
 
-// A route stop's condition, in a few words ("till 500 Iron ore aboard").
+// A route stop's condition, in a few words ("till 500 Iron ore aboard"),
+// without its time limit.
 std::string DepartLabel(const RouteStop& stop) {
     switch (stop.depart) {
     case Depart::Wait:
@@ -31,9 +32,28 @@ std::string DepartLabel(const RouteStop& stop) {
     case Depart::Emptied:
         return "till " + (stop.count == 0 ? std::string("no") : "at most " + std::to_string(stop.count)) + " " +
                (stop.item ? item_name(*stop.item) : "?") + " aboard";
+    case Depart::Full:
+        return "till its cargo holds are full";
+    case Depart::Empty:
+        return "till its cargo holds are empty";
+    case Depart::Idle:
+        return "till nothing comes aboard or goes off for " + std::to_string(stop.seconds) + " s";
     }
     return "";
 }
+
+// The conditions' names, in Depart's order, and what each means.
+constexpr const char* kDepartNames[kDepartCount] = {
+    "Wait", "Until it holds", "Until it holds at most", "Until cargo full", "Until cargo empty", "Until idle for",
+};
+constexpr const char* kDepartTips[kDepartCount] = {
+    "Leave after so many seconds here",
+    "Leave once it holds at least so many of an item (in its bridge and cargo holds)",
+    "Leave once it holds at most so many of an item (in its bridge and cargo holds)",
+    "Leave once every cargo hold aboard is full",
+    "Leave once every cargo hold aboard is empty",
+    "Leave once nothing has come aboard or gone off (in its bridge and cargo holds) for so many seconds",
+};
 
 // How ship `s`'s route stands, in a line.
 std::string RouteStatus(const World& world, const FleetShip& s) {
@@ -41,7 +61,8 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
     if (route.stops.empty())
         return "No route";
     if (!route.running)
-        return "Route stopped (" + std::to_string(route.stops.size()) + " stops)";
+        return "Route stopped (" + std::to_string(route.stops.size()) + " stops" +
+               (route.next > 0 ? ", starts at stop " + std::to_string(route.next + 1) : std::string()) + ")";
     const RouteStop& stop = route.stops[static_cast<std::size_t>(
         std::clamp(route.next, 0, static_cast<int>(route.stops.size()) - 1))];
     const std::string name = world.get_map().at(stop.sector).name;
@@ -52,25 +73,45 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
         return "Route: bound for " + name + (can == JumpResult::NotCharged ? ", charging thrusters" : "");
     }
     const std::optional<int> at = world.route_progress(s.id);
-    const std::string what = stop.item ? LowerItemName(*stop.item) : "?";
+    const bool in_holds = stop.depart == Depart::Full || stop.depart == Depart::Empty;
+    const std::string what = in_holds ? std::string("its cargo holds") : stop.item ? LowerItemName(*stop.item) : "?";
     const FleetShip* dock = stop.dock_with ? world.get_fleet().find(*stop.dock_with) : nullptr;
     if (const std::optional<RouteStall> stall = world.route_stall(s.id)) {
         if (*stall == RouteStall::CantDock)
             return "Route stuck at " + name + ": it can't dock with " + (dock ? dock->name : "?") +
                    ". Is it here, with a docking port free?";
+        if (*stall == RouteStall::NoHolds)
+            return "Route stuck at " + name + ": it's waiting to fill its cargo holds, but has none. Build cargo "
+                   "holds on it, or change the stop";
         if (*stall == RouteStall::FieldRunOut)
             return "Route stuck at " + name + ": it has run out of " + what +
                    ", so the ship can't fill up. Move the stop, or lower its count";
-        return "Route stuck at " + name + ": no change in " + what + " aboard for " +
+        return "Route stuck at " + name + ": no change in " + what + (in_holds ? "" : " aboard") + " for " +
                std::to_string(kRouteStallTicks / kTicksPerSecond) + " s or more" +
-               (stop.depart == Depart::Emptied ? ". Is anything here taking it off?" : "");
+               (stop.depart == Depart::Emptied || stop.depart == Depart::Empty ? ". Is anything here taking it off?"
+                                                                               : "");
     }
     if (dock && s.route.undocked_since)
         return "Route: at " + name + ", docking with " + dock->name;
     if (stop.depart == Depart::Wait)
         return "Route: at " + name + ", leaving in " + std::to_string(at.value_or(stop.seconds)) + " s";
+    // A time limit: when it leaves at the latest.
+    std::string limit;
+    if (stop.limit && route.arrived) {
+        const Tick there = world.get_tick() - *route.arrived;
+        const Tick left = std::max<Tick>(0, static_cast<Tick>(*stop.limit) * kTicksPerSecond - there);
+        limit = ", or in " + std::to_string((left + kTicksPerSecond - 1) / kTicksPerSecond) + " s";
+    }
+    if (stop.depart == Depart::Idle)
+        return "Route: at " + name + ", leaving in " + std::to_string(at.value_or(stop.seconds)) +
+               " s if nothing more comes aboard or goes off" + limit;
+    if (in_holds) {
+        const CargoFill fill = cargo_fill(s.ship);
+        return "Route: at " + name + ", " + std::to_string(fill.held) + " / " + std::to_string(fill.capacity) +
+               " in its cargo holds, " + DepartLabel(stop) + limit;
+    }
     return "Route: at " + name + ", " + std::to_string(at.value_or(0)) + " " +
-           (stop.item ? item_name(*stop.item) : "?") + " aboard, " + DepartLabel(stop);
+           (stop.item ? item_name(*stop.item) : "?") + " aboard, " + DepartLabel(stop) + limit;
 }
 
 // The color to show it in: amber if it's stuck.
@@ -298,43 +339,39 @@ void DrawFleetSection(World& world, const FleetShip& current) {
     ImGui::SetItemTooltip("Every building on %s, with its settings, to paste onto another ship where it is\n"
                           "on this one (or save in the Blueprints window)",
                           current.name.c_str());
-    if (ImGui::Button(current.route.stops.empty() ? "Freight route...###route" : "Edit freight route...###route",
-                      ImVec2(-1.0f, 0.0f)))
-        g_fleet.show_route = true;
-    ImGui::SetItemTooltip("Stops in sectors this ship runs round on its own, like a train: at each it can dock\n"
-                          "with a ship there, waits until its condition is met, then undocks and jumps on");
-    if (!current.route.stops.empty())
+    if (current.route.stops.empty())
+        ImGui::TextColored(theme::kTextDim, "No freight route: click the bridge to set one");
+    else
         ImGui::TextColored(RouteStatusColor(world, current), "%s", RouteStatus(world, current).c_str());
 }
 
-void DrawRouteWindow(World& world, FleetShip& current) {
+void DrawRouteEditor(World& world, FleetShip& current) {
     FleetUiState& f = g_fleet;
-    if (!f.show_route)
-        return;
     const StarMap& map = world.get_map();
     const float fh = ImGui::GetFrameHeight();
-    // The draft follows the ship shown, and the ship's route while the
+    // The draft follows the ship inspected, and the ship's route while the
     // draft makes one.
     if (f.route_draft_ship != current.id || (!f.route_error && f.route_draft != current.route.stops)) {
         f.route_draft = current.route.stops;
         f.route_draft_ship = current.id;
         f.route_error.reset();
     }
-    ImGui::SetNextWindowSize(ImVec2(fh * 33.0f, 0.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-    const std::string title = "Freight route: " + current.name + "###route_window";
-    if (!ImGui::Begin(title.c_str(), &f.show_route, ImGuiWindowFlags_NoCollapse)) {
-        ImGui::End();
-        return;
-    }
-    ImGui::PushTextWrapPos(0.0f);
+    // The next control on this line if it fits in what's left of it (`w`
+    // wide), or else on the next.
+    const auto next_to = [](float w) {
+        ImGui::SameLine();
+        if (ImGui::GetContentRegionAvail().x < w)
+            ImGui::NewLine();
+    };
+    ImGui::PushID("route_editor");
+    ImGui::SeparatorText("Freight route");
     ImGui::TextColored(theme::kTextDim,
                        "The ship runs round these stops on its own, jumping as soon as its thrusters are "
                        "charged (keep fuel cells in its bridge). At each stop it waits until the condition is "
-                       "met: what it carries is counted in its bridge and cargo holds. A stop can dock with "
-                       "another ship first, its lanes open as set: load and unload it over belts through the "
-                       "docking port, and with unloaders and providers on board. It undocks to leave.");
-    ImGui::PopTextWrapPos();
+                       "met (or, if set, its time limit is up): what it carries is counted in its bridge and cargo "
+                       "holds. A stop can dock with another ship first, its lanes open as set: load and unload it "
+                       "over belts through the docking port, and with unloaders and providers on board. It undocks "
+                       "to leave. The play button by a stop sends the ship there now.");
     // Another ship's stops, to start from.
     {
         const Fleet& fleet = world.get_fleet();
@@ -386,9 +423,29 @@ void DrawRouteWindow(World& world, FleetShip& current) {
     for (std::size_t i = 0; i < stops.size(); ++i) {
         RouteStop& stop = stops[i];
         ImGui::PushID(static_cast<int>(i));
-        const bool next = current.route.running && !f.route_error && static_cast<int>(i) == current.route.next;
+        // The stop it's at or heading for (or, stopped, starts from).
+        const bool next = !f.route_error && static_cast<int>(i) == current.route.next;
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(next ? theme::kAccent : theme::kTextDim, "%s%zu.", next ? ">" : " ", i + 1);
+        ImGui::TextColored(next && current.route.running ? theme::kAccent : theme::kTextDim, "%s%zu.",
+                           next ? ">" : " ", i + 1);
+        ImGui::SameLine();
+        // Sending it there now, the route running or not as it was.
+        ImGui::BeginDisabled(f.route_error.has_value());
+        if (ImGui::ArrowButton("##go", ImGuiDir_Right) && world.go_to_stop(current.id, static_cast<int>(i))) {
+            PlayUi(audio::Sound::UiClick);
+            SetMessage(current.route.running
+                           ? current.name + " heads for stop " + std::to_string(i + 1) + " now"
+                           : current.name + "'s route will start at stop " + std::to_string(i + 1),
+                       theme::kGood);
+        }
+        ImGui::EndDisabled();
+        if (f.route_error)
+            ImGui::SetItemTooltip("Fix the route first");
+        else if (current.route.running)
+            ImGui::SetItemTooltip("Go to this stop now, leaving the one it's at or heading for "
+                                  "(the route keeps running)");
+        else
+            ImGui::SetItemTooltip("Start the route from this stop (it stays stopped till you start it)");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(fh * 7.0f);
         if (ImGui::BeginCombo("##sector", sector_name(stop.sector))) {
@@ -402,26 +459,34 @@ void DrawRouteWindow(World& world, FleetShip& current) {
             }
             ImGui::EndCombo();
         }
-        ImGui::SameLine();
-        static constexpr const char* kDepart[] = {"Wait", "Until it holds", "Until it holds at most"};
+        next_to(fh * 7.0f);
         ImGui::SetNextItemWidth(fh * 7.0f);
-        if (ImGui::BeginCombo("##depart", kDepart[static_cast<int>(stop.depart)])) {
-            for (int k = 0; k < 3; ++k)
-                if (ImGui::Selectable(kDepart[k], k == static_cast<int>(stop.depart))) {
+        if (ImGui::BeginCombo("##depart", kDepartNames[static_cast<int>(stop.depart)])) {
+            for (int k = 0; k < kDepartCount; ++k) {
+                if (ImGui::Selectable(kDepartNames[k], k == static_cast<int>(stop.depart))) {
                     stop.depart = static_cast<Depart>(k);
                     // Something to count: what the sector's field gives.
-                    if (stop.depart != Depart::Wait && !stop.item)
+                    if (counts_item(stop.depart) && !stop.item)
                         stop.item = map.at(stop.sector).field.value_or(ItemKind::IronOre);
                     if (stop.depart == Depart::Holds && stop.count == 0)
                         stop.count = 500;
                     if (stop.depart == Depart::Emptied)
                         stop.count = 0;
+                    if (!watches_cargo(stop.depart))
+                        stop.limit.reset();
                     changed = true;
                 }
+                ImGui::SetItemTooltip("%s", kDepartTips[k]);
+            }
             ImGui::EndCombo();
         }
-        ImGui::SameLine();
-        if (stop.depart == Depart::Wait) {
+        ImGui::SetItemTooltip("%s", kDepartTips[static_cast<int>(stop.depart)]);
+        next_to(fh * 5.0f);
+        if (stop.depart == Depart::Full || stop.depart == Depart::Empty) {
+            // Nothing to set: shown how it stands in the status below.
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(theme::kTextDim, "(cargo holds)");
+        } else if (stop.depart == Depart::Wait || stop.depart == Depart::Idle) {
             ImGui::SetNextItemWidth(fh * 4.5f);
             if (ImGui::InputInt("s##seconds", &stop.seconds, 5, 30)) {
                 stop.seconds = std::clamp(stop.seconds, 0, 3600);
@@ -433,7 +498,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
                 stop.count = std::clamp(stop.count, 0, 1'000'000);
                 changed = true;
             }
-            ImGui::SameLine();
+            next_to(fh * 5.0f);
             ImGui::SetNextItemWidth(fh * 5.0f);
             if (BeginIconCombo("##item", stop.item ? ItemIcon(*stop.item) : Icon{},
                                stop.item ? item_name(*stop.item) : "Pick an item")) {
@@ -446,7 +511,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
                 ImGui::EndCombo();
             }
         }
-        ImGui::SameLine();
+        next_to(fh * 5.5f);
         ImGui::BeginDisabled(i == 0);
         if (ImGui::ArrowButton("##up", ImGuiDir_Up))
             swap = {i - 1, i};
@@ -459,9 +524,27 @@ void DrawRouteWindow(World& world, FleetShip& current) {
         ImGui::SameLine();
         if (theme::DangerSmallButton("Remove"))
             remove = i;
+        ImGui::Indent(fh * 1.5f);
+        // A time limit on a condition watching the cargo.
+        if (watches_cargo(stop.depart)) {
+            bool limited = stop.limit.has_value();
+            if (ImGui::Checkbox("Or leave after", &limited)) {
+                stop.limit = limited ? std::optional<int>(120) : std::nullopt;
+                changed = true;
+            }
+            ImGui::SetItemTooltip("Leave anyway once it has been here this long, condition met or not");
+            if (stop.limit) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(fh * 4.5f);
+                int seconds = *stop.limit;
+                if (ImGui::InputInt("s##limit", &seconds, 10, 60)) {
+                    stop.limit = std::clamp(seconds, 0, 3600);
+                    changed = true;
+                }
+            }
+        }
         // Docking there: with which ship, and each lane's way, as this ship
         // sees it.
-        ImGui::Indent(fh * 1.5f);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(theme::kTextDim, "Dock with");
         ImGui::SameLine();
@@ -488,8 +571,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
             ImGui::EndCombo();
         }
         if (with) {
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(fh * 6.0f);
+            next_to(fh * 6.0f);
             ImGui::SetNextItemWidth(fh * 6.0f);
             if (ImGui::BeginCombo("##port", ("by its " + std::string(PortName(stop.port)) + " port").c_str())) {
                 for (const DockSide side : kDockSides)
@@ -501,7 +583,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
                 ImGui::EndCombo();
             }
             ImGui::SetItemTooltip("This ship's port that docks");
-            ImGui::SameLine();
+            next_to(fh * 6.0f);
             ImGui::SetNextItemWidth(fh * 6.0f);
             if (ImGui::BeginCombo("##their_port", ("to its " + std::string(PortName(stop.their_port)) + " port").c_str())) {
                 for (const DockSide side : kDockSides)
@@ -515,7 +597,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
             ImGui::SetItemTooltip("%s's port it docks to", with->name.c_str());
             static constexpr const char* kLane[] = {"Closed", "Out", "In"};  // PortMode's order
             for (std::size_t lane = 0; lane < stop.lanes.size(); ++lane) {
-                ImGui::SameLine();
+                next_to(fh * 3.6f);
                 ImGui::PushID(static_cast<int>(lane));
                 ImGui::SetNextItemWidth(fh * 3.6f);
                 PortMode& mode = stop.lanes[lane];
@@ -587,7 +669,7 @@ void DrawRouteWindow(World& world, FleetShip& current) {
                 ImGui::TextColored(theme::kTextDim, "A route needs two stops or more");
         }
     }
-    ImGui::End();
+    ImGui::PopID();
 }
 
 namespace {
@@ -682,7 +764,7 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
             f.build_copy_route = route;
         ImGui::EndDisabled();
         ImGui::SetItemTooltip(original->route.stops.empty() ? "%s has no route"
-                                                            : "Its stops, stopped: start it in its Freight route window",
+                                                            : "Its stops, stopped: start it from its bridge's inspector",
                               original->name.c_str());
     }
     ImGui::Separator();
@@ -839,10 +921,10 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
             stop.sector = index;
             stops.push_back(stop);
             world.set_route(current.id, stops);
-            g_fleet.show_route = true;
+            InspectBridge(current);
         }
-        ImGui::SetItemTooltip("A stop at %s on %s's freight route (opens the route)", s.name.c_str(),
-                              current.name.c_str());
+        ImGui::SetItemTooltip("A stop at %s on %s's freight route (opens its bridge, to edit the route)",
+                              s.name.c_str(), current.name.c_str());
     }
 
     // Jumping the ship shown here.

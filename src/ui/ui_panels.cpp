@@ -745,7 +745,8 @@ void DrawInspectorHeader(const Building& b) {
 
 }  // namespace
 
-void DrawInspectorWindow(Fleet& fleet, FleetShip& shown_group) {
+void DrawInspectorWindow(World& world, FleetShip& shown_group) {
+    Fleet& fleet = world.get_fleet();
     // The ship it's on: the one shown, or one docked with it.
     FleetShip* on = fleet.find(g_build.inspected_ship);
     if (!on) {
@@ -794,6 +795,9 @@ void DrawInspectorWindow(Fleet& fleet, FleetShip& shown_group) {
         ImGui::SeparatorText("Status");
         BuildingDetails(*b, false);
     }
+    // A bridge: its ship's freight route, across the window.
+    if (dynamic_cast<const Bridge*>(b))
+        DrawRouteEditor(world, shown_ship);
     ImGui::PopTextWrapPos();
     ImGui::End();
 }

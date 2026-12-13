@@ -10,11 +10,11 @@
 //
 // Freight routes (see fleet.h): every tick, each ship running a route
 // heads for its next stop, jumping as soon as it can, or, there, docks with
-// the stop's ship (if it names one) and waits until its condition is met,
-// then undocks from every ship and leaves (run_routes). It docks by the
-// port the stop names, to the other ship's port it names; while either
-// isn't free, the ships wouldn't fit, or the other ship isn't there, it
-// waits.
+// the stop's ship (if it names one) and waits until its condition is met
+// (or its time limit is up), then undocks from every ship and leaves
+// (run_routes). It docks by the port the stop names, to the other ship's
+// port it names; while either isn't free, the ships wouldn't fit, or the
+// other ship isn't there, it waits.
 //
 // Collectors gather from their sector's reserves (see sector.h), and what
 // runs out there is gone for good.
@@ -64,6 +64,7 @@ enum class RouteStall {
     FieldRunOut,  // waiting to hold an ore that has run out in this sector
     NoProgress,   // its count hasn't moved for kRouteStallTicks
     CantDock,     // it hasn't been able to dock for kRouteDockStallTicks
+    NoHolds,      // waiting to fill its cargo holds, with none aboard
 };
 
 // A ship at a docking stop that can't dock this long is stalled.
@@ -84,6 +85,16 @@ const char* describe(RouteResult result);
 
 // How many of `kind` ship `ship` carries: in its bridge and cargo holds.
 int count_aboard(const Ship& ship, ItemKind kind);
+// Everything it carries so.
+Inventory aboard(const Ship& ship);
+
+// What ship `ship`'s cargo holds hold between them, and how many items they
+// have room for in all (0 with none aboard).
+struct CargoFill {
+    int held = 0;
+    int capacity = 0;
+};
+CargoFill cargo_fill(const Ship& ship);
 
 // A short player-facing explanation ("Not every thruster is charged", ...).
 const char* describe(JumpResult result);
@@ -179,11 +190,21 @@ public:
     // Starts or stops ship `ship`'s route; starting needs two stops or more.
     // False if there's no such ship, or starting a route too short.
     bool run_route(int ship, bool on);
+    // Sends ship `ship` on to stop `stop` of its route (an index) now,
+    // leaving the stop it's at or heading for, without starting or stopping
+    // the route: running, it heads there next (undocking, if it's at a stop,
+    // unless that's the one: then it waits out its condition afresh);
+    // stopped, that's where it starts from. A jump under way finishes
+    // first. False if there's no such ship or stop.
+    bool go_to_stop(int ship, int stop);
     // Whether ship `ship` is waiting at its route's stop for its condition,
-    // and if so, how it stands: the count so far (Holds, Emptied) or the
-    // seconds left (Wait).
+    // and if so, how it stands: the count so far (Holds, Emptied: of its
+    // item; Full, Empty: in its cargo holds) or the seconds left (Wait;
+    // Idle, if nothing changes meanwhile).
     std::optional<int> route_progress(int ship) const;
-    // Whether ship `ship` is stuck at its route's stop, waiting on a
-    // count (Holds, Emptied) that can't or doesn't move, and why.
+    // Whether ship `ship` is stuck at its route's stop, waiting on a count
+    // (Holds, Emptied, Full, Empty) that can't or doesn't move, or to dock,
+    // and why. A stop with a time limit isn't stuck on its count: it leaves
+    // when the time is up.
     std::optional<RouteStall> route_stall(int ship) const;
 };

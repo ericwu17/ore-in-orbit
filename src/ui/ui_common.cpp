@@ -103,6 +103,11 @@ void Inspect(const Ship& ship, int ship_id, GridPos p) {
     g_build.inspected_building = b;
 }
 
+void InspectBridge(const FleetShip& s) {
+    if (const ShipLayout* layout = s.ship.get_layout())
+        Inspect(s.ship, s.id, layout_to_grid(*layout, layout->bridge));
+}
+
 Camera g_camera;
 
 BlueprintUiState g_blueprints;

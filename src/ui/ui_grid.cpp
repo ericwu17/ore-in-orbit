@@ -1289,7 +1289,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             const FleetShip* original = fleet.find(*placing.placing_copy);
             const bool route = placing.placing_copy_route && !fleet.find(id)->route.stops.empty();
             SetMessage("Built " + fleet.find(id)->name + ", a copy of " + (original ? original->name : "a ship") +
-                           (route ? ", with its route (start it in the Freight route window)" : ""),
+                           (route ? ", with its route (start it from its bridge's inspector)" : ""),
                        theme::kGood);
         } else if (launched == FleetResult::Ok) {
             PlayUi(audio::Sound::GameShipBuilt);

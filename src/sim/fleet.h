@@ -45,13 +45,13 @@
 // carries.
 //
 // Freight routes: a ship can be given a route, stops in sectors round which
-// it runs on its own once started (see World::run_routes), like a train: at
-// each stop it can dock with a ship there first, then waits until its
-// condition is met (a time, or holding at least or at most so many of an
-// item, in its bridge and cargo holds), undocks and heads for the next,
-// jump by jump, as soon as its thrusters are charged. What it carries is
-// loaded and unloaded by the buildings on board (docking lanes, providers,
-// unloaders, belts), as for any ship.
+// it runs on its own once started (see World::run_routes): at each stop it
+// can dock with a ship there first, then waits until its condition is met
+// (see Depart), undocks and heads for the next, jump by jump, as soon as its
+// thrusters are charged. The player can send it on to any stop of its route
+// at any time (World::go_to_stop). What it carries is loaded and unloaded by
+// the buildings on board (docking lanes, providers, unloaders, belts), as
+// for any ship.
 #pragma once
 
 #include "sim/building.h"
@@ -79,19 +79,35 @@ struct Transit {
     Tick arrives = 0;
 };
 
-// When a ship on a route leaves a stop.
+// When a ship on a route leaves a stop. What it holds is counted in its
+// bridge and cargo holds (count_aboard, world.h).
 enum class Depart {
     Wait,      // after `seconds` there
     Holds,     // holding at least `count` of `item`
     Emptied,   // holding at most `count` of `item`
+    Full,      // every cargo hold aboard full (never, with none)
+    Empty,     // nothing in any cargo hold
+    Idle,      // nothing it holds has changed for `seconds`
 };
+
+// How many kinds of Depart there are.
+constexpr int kDepartCount = 6;
+
+// Whether a stop's condition counts `item` (Holds, Emptied).
+constexpr bool counts_item(Depart d) { return d == Depart::Holds || d == Depart::Emptied; }
+// Whether it waits on what the ship holds, not the clock: everything but
+// Wait, which may also be given a time limit.
+constexpr bool watches_cargo(Depart d) { return d != Depart::Wait; }
 
 struct RouteStop {
     int sector = 0;
     Depart depart = Depart::Wait;
     std::optional<ItemKind> item = std::nullopt;  // Holds and Emptied: what to count
     int count = 0;
-    int seconds = 30;  // Wait
+    int seconds = 30;  // Wait and Idle
+    // A condition watching the cargo is given up after this many seconds
+    // there, if set: it leaves anyway.
+    std::optional<int> limit = std::nullopt;
     // Dock with this ship (an id) on arriving, before waiting out the
     // condition; none: no docking. Its lanes, as seen from the ship on the
     // route: In carries items aboard it, Out off it.
@@ -115,10 +131,13 @@ struct Route {
     int next = 0;
     // Since when it's been at stop `next` (none: not there yet).
     std::optional<Tick> arrived;
-    // At a Holds or Emptied stop: the count last seen, and since when it
-    // has been that (see World::route_stall). Not saved: a loaded game
-    // starts watching again.
+    // At a stop watching the cargo: the count last seen (Holds and
+    // Emptied: of its item; Full and Empty: in its cargo holds), and since
+    // when it has been that (see World::route_stall); at an Idle stop,
+    // everything it held, and since when. Not saved: a loaded game starts
+    // watching again.
     int last_count = -1;
+    std::optional<Inventory> last_aboard;
     Tick unchanged_since = 0;
     // Since when it has been at a docking stop without docking (not saved).
     std::optional<Tick> undocked_since;

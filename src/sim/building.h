@@ -71,6 +71,8 @@ public:
     bool has(const std::vector<ItemStack>& stacks) const;
     // Removes every stack; false (and no change) unless all are there.
     bool take(const std::vector<ItemStack>& stacks);
+
+    bool operator==(const Inventory&) const = default;
 };
 
 // The footprint a building of this kind will have when facing `facing`.
