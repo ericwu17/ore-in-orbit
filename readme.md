@@ -296,7 +296,9 @@ Each of the dock's 4 lanes is closed, or an express belt running one way
 or the other: click a docked port's lane tile for a small pop-over that
 sets that one lane (out of that ship, or into it, shown as an arrow, >, <,
 v or ^, the way items go as the view is turned), and has an Undock button
-for the ship across the port (and those docked on through it). A lane takes items belted into the port tile on one ship
+for the ship whose port it is (and those docked on through it), which
+leaves the ship across the port. A lane takes items belted into the port
+tile on one ship
 and puts them out of the facing tile on the other. Lane settings belong to
 the dock and are forgotten on undocking.
 

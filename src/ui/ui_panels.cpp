@@ -546,7 +546,8 @@ void OpenLanePopover(int ship_id, DockSide side, int lane) {
 
 // The pop-over of one lane of a docked port (OpenLanePopover): which way that
 // lane carries items, as arrows seen on screen, or closed; and undocking the
-// ship across it (and those docked on through it: Fleet::undock_from).
+// port's ship (and those docked on through it: Fleet::undock_from) from the
+// ship across it.
 void DrawLanePopover(Fleet& fleet) {
     if (!ImGui::BeginPopup(kLanePopover))
         return;
@@ -583,14 +584,14 @@ void DrawLanePopover(Fleet& fleet) {
             PlayUi(audio::Sound::UiConfirm);
         }
     ImGui::Separator();
-    if (ImGui::Button(("Undock " + other.name).c_str(), ImVec2(-FLT_MIN, 0.0f))) {
-        fleet.undock_from(other.id, ship->id);
+    if (ImGui::Button(("Undock " + ship->name).c_str(), ImVec2(-FLT_MIN, 0.0f))) {
+        fleet.undock_from(ship->id, other.id);
         PlayUi(audio::Sound::GameCargoLaunch);
         ImGui::CloseCurrentPopup();
     }
     ImGui::SetItemTooltip("Undocks %s from %s, taking along every ship docked on through it: what's on the "
                           "lanes between them goes back to each one's bridge",
-                          other.name.c_str(), ship->name.c_str());
+                          ship->name.c_str(), other.name.c_str());
     ImGui::EndPopup();
 }
 
