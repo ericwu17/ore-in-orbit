@@ -284,7 +284,9 @@ sector (a ship on its own is a group of one), drawn small as it's laid out
 with its free ports, green where it fits and red where it doesn't (hover
 one for why). Hovering a port shows where that group would go; clicking
 it docks. Right-click or Esc lets
-go of the port.
+go of the port. Docking and undocking (by hand or on a route) leave the
+view where it was: the ships on screen stay put, the same way up, and a
+ship that undocks drifts off from the group and fades away.
 
 Each of the dock's 4 lanes is closed, or an express belt running one way
 or the other: click a docked port's lane tile for a small pop-over that
