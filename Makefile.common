@@ -66,6 +66,13 @@ WARNINGS += -Wcast-align -Wnull-dereference -Wimplicit-fallthrough
 WARNINGS += -Wformat=2
 WARNINGS += -Wconversion   # implicit narrowing (double->float, int64->int, ...) needs a cast
 WARNINGS += -Wsign-conversion   # int<->unsigned too; clang's -Wconversion has it, g++'s doesn't
+# g++'s -Wnull-dereference is only checked with optimization on, and at -O1
+# it reports paths that can't happen, many inside libstdc++ itself (streambuf,
+# construct_at) where no change of ours can silence them. Keep it a warning
+# with g++, still an error with clang, whose check has no such false alarms.
+ifeq ($(findstring clang,$(shell $(CXX) --version 2>/dev/null)),)
+WARNINGS += -Wno-error=null-dereference
+endif
 
 # One list per layer (src/<layer>/). The simulation and the save files are
 # pure logic, no SDL/imgui/OpenGL: the headless tests link against exactly
