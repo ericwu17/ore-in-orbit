@@ -129,8 +129,10 @@ hollow one while every one there waits on a tech). Click it on the map to
 see what it asks for, how much is in, and what it pays. Mining elsewhere
 means hauling the goods home.
 
-There are two kinds of delivery, both listed in the War effort section of
-the right panel:
+There are two kinds of delivery, both listed in the War effort window (J,
+or War effort in the top bar). A tracker over the grid's top-left corner
+shows the act under way, its open requisitions and how far each quota has
+got (click its heading to fold it):
 
 - Requisitions, told in six acts, written out by hand: The call-up,
   Convoys, Forward depots, The drydocks, Iridium and The flagship. The war
@@ -185,7 +187,7 @@ feed deliveries, and only at home: away from home they take nothing.
 
 Each delivery made pays out currency (a placeholder name, set in one place
 in `deliveries.h`): one for every 25 raw resources its goods take. Currency
-buys techs and research in the Shop (the button beside Map, or from the deliveries list;
+buys techs and research in the Shop (in the top bar, or from the War effort window;
 no sector to visit), and techs unlock recipes and bigger ship layouts.
 Locked recipes show greyed out, marked with the tech that unlocks them
 ("T2"), and a delivery asking for something locked waits for its tech.
@@ -234,8 +236,8 @@ each by the time the map runs dry.
 
 ### The fleet
 
-The player commands a fleet. "Build a new ship...", in the right panel's
-Fleet section, opens a window to pick a layout and build a ship in it from
+The player commands a fleet. "Build a new ship...", at the top of the fleet
+panel (right), opens a window to pick a layout and build a ship in it from
 the active bridge of the ship on screen, for the layout's cost in plates
 and parts. The layouts, smallest first: Skiff (from the start: 100 iron
 plates, 40 copper plates, 20 gears, 10 circuits, so the second ship is
@@ -255,9 +257,10 @@ their settings (never what they hold), and, ticked, the same freight route
 of each of its buildings, all from the active bridge, and is placed the same
 way.
 
-Every ship keeps running while another is on screen; the tabs above the grid
-(or `[` and `]`) switch between them, and double-clicking a tab renames that
-ship. Deliveries are the fleet's: what any ship's providers deliver counts,
+Every ship keeps running while another is on screen; the fleet panel on the
+right has a row per ship, with where it is and how its route stands (amber
+when it's stuck). Clicking a row (or `[` and `]`) switches between them,
+and double-clicking one renames that ship. Deliveries are the fleet's: what any ship's providers deliver counts,
 the currency is shared, and a recipe unlocked is unlocked on every ship.
 
 #### Docking
@@ -271,7 +274,7 @@ ports face each other, lane to lane, so the second ship turns a quarter or
 half way round unless the ports are on opposite sides (left to right, top
 to bottom), and no hull of one ship (or of the ships docked to it) may
 overlap another's. Ships differ in size, so docked ships don't form a grid.
-Docked ships form a group that shows as one tab ("Flagship + Ship 2") and
+Docked ships form a group that shows as one row ("Flagship + Ship 2") and
 is drawn together on the grid. Two ships of one group never dock to each
 other again: when two groups dock, any other free ports that end up face to
 face across them dock too, with their lanes closed, so no two ports of a
@@ -347,9 +350,9 @@ there, a port is taken, or the ships wouldn't fit), it waits, and after 5 second
 shows amber and says so. Started, it runs round them on its own: it waits
 out each stop, then heads for the next, jump by jump through the sectors
 between (the fewest jumps), each as soon as its thrusters are charged, on
-the fuel cells in its bridge. Its tab shows
-"(R)", the map draws its route in teal with the stops numbered, and the
-bridge's inspector and the Fleet section say where it's at ("at Tauos Expanse, 120
+the fuel cells in its bridge. The map draws its route in teal with the
+stops numbered, and the bridge's inspector and its row in the fleet panel
+say where it's at ("at Tauos Expanse, 120
 Iron ore aboard, till 500 Iron ore aboard"). Jumping it by hand stops it.
 
 The play button (▶) by a stop sends the ship to that stop now, leaving
@@ -447,7 +450,7 @@ more is built on the ship: half a percent more for every building on it
 besides its bridge and engines, up to four times as long. A lean miner or
 hauler jumps at the map's pace; a factory of 200 buildings takes twice as
 long. The map's Jump button says how long. A ship in transit shows where it's bound and how long
-till it gets there, on its tab, on the map (moving along the link) and in a
+till it gets there, in its row of the fleet panel, on the map (moving along the link) and in a
 banner over its grid, where stars stream past behind it, bow to stern, and
 its ion thrusters trail plumes of glowing exhaust. In transit it gathers nothing, trades with no other
 ship and makes no deliveries, but its machines and belts run on what it
@@ -473,8 +476,8 @@ Shop's ? beside each tech, and clicking an item under a delivery.
 
 - **Escape**: back to the main menu (from the save list or the credits). In
   the game it first puts away the copy / paste tool, then closes what's
-  open, one at a time (Build a new ship, the Shop, the
-  encyclopedia, the inspector, the keys
+  open, one at a time (Build a new ship, the Shop, the War effort window,
+  the encyclopedia, the inspector, the keys
   overlay, the star map, the
   Blueprints window), and then opens the pause menu, whose Main menu saves
   the game. The pause menu's settings set the effects and music volumes and
@@ -496,8 +499,9 @@ Shop's ? beside each tech, and clicking an item under a delivery.
 - **Shift + right click a building**: copy its settings (recipe, target or
   filter, and running only on request). **Shift + left click / drag**: paste them onto each building
   that can take them.
-- **Right click an item in the build palette**, or click it under Hand-craft
-  in the right panel: hand-craft one (Shift: 5).
+- **Right click an item in the build palette**, or click it in the left
+  panel's Craft tab: hand-craft one (Shift: 5). The craft queue is at the
+  bottom of the left panel, whichever tab is open.
 - **Mouse wheel**: zoom the grid (about the cursor).
 - **W A S D** (hold), **middle drag**, or **left drag with nothing selected
   to build**: pan the grid. With an item selected, a left drag builds.
@@ -507,8 +511,8 @@ Shop's ? beside each tech, and clicking an item under a delivery.
 - **, / .**: turn the view of the ship (or docked group) shown a quarter
   left / right (or the arrow buttons at the grid's top-right corner); it
   swings round in a quick animation.
-- **[ / ]**: show the previous / next ship of the fleet (or click its tab
-  above the grid; double-click a tab to rename the ship).
+- **[ / ]**: show the previous / next ship of the fleet (or click its row
+  in the fleet panel; double-click a row to rename the ship).
 - **1–9**: pick the item to build. The palette lists every building
   unlocked, in a fixed order (faded when there are none in the bridge), so
   the keys stay put. **R** / **Shift+R**: turn what's being built (or a
@@ -516,7 +520,7 @@ Shop's ? beside each tech, and clicking an item under a delivery.
 - **Q** over a building: pick it to build, facing the same way and with its
   settings for new ones. **Q** anywhere else, or the selected item's key or
   icon again: build nothing, so left clicks only inspect.
-- **?** (the / key), or Keys under the grid: every control, in a list. The
+- **?** (the / key), or Keys in the top bar: every control, in a list. The
   bar under the grid shows the keys that do something right now.
 - **Ctrl+C** (Cmd+C on macOS): copy; drag a box over what to copy, and the
   copy is picked up to paste. **Ctrl+V** (Cmd+V): pick up the last copy.
@@ -524,8 +528,11 @@ Shop's ? beside each tech, and clicking an item under a delivery.
   **Escape** or **Q** puts it away (see Blueprints).
 - **Ctrl+Z** (Cmd+Z): undo the last build action on the ship shown (see
   Undo).
-- **B**: the Blueprints window (saved blueprints, import and export).
+- **B**, or Blueprints in the top bar: the Blueprints window (saved
+  blueprints, the clipboard, import and export).
 - **E**: the encyclopedia; over a building on the grid, its entry.
+- **J**: the War effort window: every delivery, and picking what the
+  quotas ask for.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
   simulation, give the bridge items, charge the thrusters,
   nearly run the sector out (20 of each left), complete any open delivery, give currency, grant any
@@ -568,8 +575,7 @@ items in them, nor the hull (the ship's layout fixes that). A building
 partly inside the box comes whole; the bridge and the engines never come. R
 turns a copy while pasting.
 
-"Copy this ship's buildings" (in the Fleet section, or a bridge's
-inspector) copies the whole of a ship: every building on it. Pasted, it
+"Copy this ship's buildings" (in a bridge's inspector) copies the whole of a ship: every building on it. Pasted, it
 goes where it was, on whichever ship is under the mouse (every layout sits
 centered on the grid alike), so a hauler set up once can be laid out again
 on an empty one; it doesn't turn. Saved in the Blueprints window, it keeps
@@ -806,18 +812,17 @@ One directory per layer under `src/`; includes name their layer
   - `ui_internal.h` — what the UI files share behind `ui.h`: the game
     screen's UI-only state (what's selected, the camera, the clipboard,
     the ship shown, the star map view) and the common helpers and widgets.
-  - `ui.cpp` — the game screen (`DrawPlaying`): its panels laid out, the
-    hint bar, banners and message toasts, the Keys window and the pause
+  - `ui.cpp` — the game screen (`DrawPlaying`): the top bar and its panels
+    laid out, the hint bar, banners and message toasts, the Keys window and the pause
     menu.
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
     ship): building, removing, copying and pasting with the mouse.
-  - `ui_panels.cpp` — the build palette (left) and the craft panel
-    (right): the war effort's deliveries, hand-crafting; the Shop window;
-    and the inspector window.
+  - `ui_panels.cpp` — the bridge panel (left: Build, Craft and Cargo tabs
+    over the craft queue), the war effort's tracker and window, the Shop
+    window, and the inspector window.
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and
     each act done.
-  - `ui_fleet.cpp` — the fleet's tabs and its section of the right panel,
-    the Docking part, the Build a new ship window, and the star map.
+  - `ui_fleet.cpp` — the fleet panel (right), the Docking part, the Build a new ship window, and the star map.
   - `ui_blueprints.cpp` — the Blueprints window.
   - `ui_menus.cpp` — the main menu, save list and credits.
   - `ui_debug.cpp` — the debug menu (Accent Grave) and the ImPlot demo window (F2).
