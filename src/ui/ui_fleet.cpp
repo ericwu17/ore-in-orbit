@@ -145,15 +145,6 @@ void DrawFleetStrip(World& world, float width) {
         ToggleEncyclopedia();
     ImGui::SetItemTooltip("Look up any item, building, tech or ship, and its supply chain (%s)",
                           KeyName(Action::Encyclopedia));
-    ImGui::SameLine();
-    {
-        // The War log, marked while it has dispatches not yet read.
-        const std::size_t unread = WarLogUnread(fleet.get_progress());
-        const std::string label = unread > 0 ? "War log (" + std::to_string(unread) + " new)###warlog" : "War log###warlog";
-        if (theme::SegmentedButton(label.c_str(), g_war.shown))
-            ToggleWarLog();
-        ImGui::SetItemTooltip("The War Office's briefings and reports (%s)", KeyName(Action::WarLog));
-    }
     ImGui::SameLine(0.0f, style.ItemSpacing.x * 3.0f);
     const float fh = ImGui::GetFrameHeight();
     // The ship tabs, in a strip of their own that scrolls sideways (with

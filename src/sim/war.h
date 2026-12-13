@@ -20,19 +20,12 @@
 // the player has earned and to what the map has left. They keep currency
 // coming between acts, and once the last act is done, the war goes on
 // through them. Some lines open only once an act is done.
-//
-// The war log lists the briefings and reports received so far
-// (war_log): it is worked out from the deliveries made, so it has nothing
-// of its own to save.
 #pragma once
 
 #include "sim/game_types.h"
 #include "sim/recipes.h"
 
-#include <cstddef>
 #include <vector>
-
-class Progress;
 
 // The sector every delivery is taken in: home.
 constexpr int kHomeSector = 0;
@@ -74,18 +67,3 @@ struct QuotaLine {
 
 const std::vector<QuotaLine>& quota_lines();
 int quota_line_count();
-
-// One entry of the war log: an act's briefing, or its report.
-struct Dispatch {
-    int act;
-    bool report;  // its report, not its briefing
-    const char* title() const;
-    const char* text() const;
-    bool operator==(const Dispatch&) const = default;
-};
-
-// The dispatches received so far, oldest first: each act's briefing once it
-// has opened, and its report once it's done.
-std::vector<Dispatch> war_log(const Progress& progress);
-// How many there are in all.
-int war_dispatch_count();

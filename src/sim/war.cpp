@@ -1,5 +1,4 @@
-// war.cpp — the acts of the war, the quota lines, and the war log (see
-// war.h).
+// war.cpp — the acts of the war and the quota lines (see war.h).
 #include "sim/war.h"
 
 #include "sim/deliveries.h"
@@ -121,26 +120,3 @@ int quota_line_count() {
     return static_cast<int>(quota_lines().size());
 }
 
-const char* Dispatch::title() const {
-    return war_acts()[static_cast<std::size_t>(act)].name;
-}
-
-const char* Dispatch::text() const {
-    const WarAct& a = war_acts()[static_cast<std::size_t>(act)];
-    return report ? a.report : a.briefing;
-}
-
-std::vector<Dispatch> war_log(const Progress& progress) {
-    std::vector<Dispatch> log;
-    const int now = progress.act();
-    for (int a = 0; a < war_act_count() && a <= now; ++a) {
-        log.push_back({a, false});
-        if (a < now)
-            log.push_back({a, true});
-    }
-    return log;
-}
-
-int war_dispatch_count() {
-    return 2 * war_act_count();
-}

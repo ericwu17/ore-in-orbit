@@ -23,7 +23,6 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <set>
 #include <string>
 
@@ -54,7 +53,7 @@ void test_tables() {
             }
         }
     }
-    assert(war_act_count() >= 5 && war_dispatch_count() == 2 * war_act_count());
+    assert(war_act_count() >= 5);
     for (const QuotaLine& line : quota_lines()) {
         assert(line.name && *line.name && line.blurb && *line.blurb);
         assert(line.goods.size() >= 3);
@@ -316,8 +315,7 @@ void test_balance() {
 // The acts, one after another: a new game posts the first act's
 // requisitions and a quota for each line open from the start, all at home;
 // an act's requisitions are made in any order, and the last one in posts
-// the next act's, and opens the lines waiting on it. The war log follows:
-// each act's briefing once it opens, its report once it's done.
+// the next act's, and opens the lines waiting on it.
 void test_acts() {
     Progress progress;
     assert(progress.act() == 0);
@@ -326,9 +324,6 @@ void test_acts() {
         assert(progress.act_requisitions(a).empty());
     for (int line = 0; line < quota_line_count(); ++line)
         assert(progress.quota_current(line).has_value() == (quota_lines()[static_cast<std::size_t>(line)].opens_after < 0));
-    assert((war_log(progress) == std::vector<Dispatch>{{0, false}}));
-    assert(std::strcmp(war_log(progress).front().title(), war_acts()[0].name) == 0);
-    assert(war_log(progress).front().text() == war_acts()[0].briefing);
     // The first act: open from the start, with what its brief says.
     for (const std::size_t d : progress.act_requisitions(0)) {
         assert(progress.open(d) && !progress.delivery(d).quota() && progress.delivery(d).act == 0);
@@ -358,12 +353,8 @@ void test_acts() {
             assert(progress.line_open(line) == (after <= a));
             assert(progress.quota_current(line).has_value() == (after <= a));
         }
-        const std::vector<Dispatch> log = war_log(progress);
-        assert(log.size() == static_cast<std::size_t>(2 * (a + 1) + (a + 1 < war_act_count() ? 1 : 0)));
-        assert(log[static_cast<std::size_t>(2 * a + 1)] == (Dispatch{a, true}));
     }
     assert(progress.act() == war_act_count());
-    assert(static_cast<int>(war_log(progress).size()) == war_dispatch_count());
     // After the last act, only the quotas: one open per line.
     assert(progress.open_deliveries().size() == static_cast<std::size_t>(quota_line_count()));
 }

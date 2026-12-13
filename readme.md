@@ -146,7 +146,7 @@ the right panel:
   the next act opens, told on a full-screen story screen (the game waits
   while it's up): the act's after-action report, then the next act's
   briefing. The last act's screen is the victory screen: the game is won,
-  with the War Office's last word (kept in the War log too), and the
+  with the War Office's last word, and the
   quotas go on for as long as the player keeps playing.
 - Standing quotas, from the start and for good: each line of goods asks for
   one quota at a time, the next posted as soon as the last is made. Fleet
@@ -174,9 +174,6 @@ the right panel:
     others, and one of goods from it says so; once every good is short, to
     the one with the most left. A quota the map can no longer fill is made
     up again, if nothing was delivered toward it yet; otherwise it says so.
-
-The War log (L, or the button above the grid) keeps the War Office's
-briefings and reports, the latest first, and marks what's new.
 
 Bring a ship home, belt the goods into a provider on it, and the provider
 hands them straight over, 12 a second, and they're used up. A provider
@@ -476,7 +473,7 @@ Shop's ? beside each tech, and clicking an item under a delivery.
   the game it first puts away the copy / paste tool, then closes what's
   open, one at a time (Build a new ship, the Shop, the
   encyclopedia, the inspector, the keys
-  overlay, the star map, the War log, the
+  overlay, the star map, the
   Blueprints window), and then opens the pause menu, whose Main menu saves
   the game. The pause menu's settings set the effects and music volumes and
   rebind the keys.
@@ -527,7 +524,6 @@ Shop's ? beside each tech, and clicking an item under a delivery.
   Undo).
 - **B**: the Blueprints window (saved blueprints, import and export).
 - **E**: the encyclopedia; over a building on the grid, its entry.
-- **L**: the War log: the War Office's briefings and reports.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
   simulation, give the bridge items, charge the thrusters,
   nearly run the sector out (20 of each left), complete any open delivery, give currency, grant any
@@ -761,8 +757,7 @@ One directory per layer under `src/`; includes name their layer
     (before and after, as blueprint pieces), and undoing the last one, all
     or nothing.
   - `war.h/.cpp` — the war effort's story and tables: the acts (briefing,
-    report, requisitions), the quota lines, and the war log, worked out from
-    the deliveries made.
+    report, requisitions) and the quota lines.
   - `deliveries.h/.cpp` — the deliveries Home asks for (the acts'
     requisitions, and the quotas, sized to what's earned and what the map
     has left), the techs (price, what each comes after, what it unlocks), the
@@ -817,7 +812,7 @@ One directory per layer under `src/`; includes name their layer
   - `ui_panels.cpp` — the build palette (left) and the craft panel
     (right): the war effort's deliveries, hand-crafting; the Shop window;
     and the inspector window.
-  - `ui_war.cpp` — the War log window.
+  - `ui_war.cpp` — the story screen when an act is done.
   - `ui_fleet.cpp` — the fleet's tabs and its section of the right panel,
     the Docking part, the Build a new ship window, and the star map.
   - `ui_blueprints.cpp` — the Blueprints window.

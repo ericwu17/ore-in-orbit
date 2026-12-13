@@ -102,54 +102,6 @@ float DrawDeliveryBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_
     return DrawBanner(title.c_str(), subtitle.c_str(), theme::kGood, theme::kAccent, false, grid_min, grid_size, false);
 }
 
-// The banner over the grid when dispatches come in from Home (see
-// sim/war.h): the game it follows (its progress), how many it last saw,
-// what it announces, and until when (ImGui::GetTime()) it shows.
-struct DispatchBanner {
-    const Progress* progress = nullptr;
-    std::size_t seen = 0;
-    std::string title;
-    std::string subtitle;
-    double until = 0.0;
-};
-DispatchBanner g_dispatch_banner;
-
-// Announces new dispatches in the War log, as DrawDeliveryBanner does a
-// delivery, `offset` under it: a new game's first orders (an act done, and
-// the next one's orders, have a story screen of their own instead).
-// Returns its height (0 when there's none).
-float DrawDispatchBanner(const Progress& progress, ImVec2 grid_min, ImVec2 grid_size, bool over_map, float offset) {
-    const std::vector<Dispatch> log = war_log(progress);
-    DispatchBanner& banner = g_dispatch_banner;
-    if (banner.progress != &progress) {
-        // A new or loaded game: nothing to announce, but a new game's orders.
-        banner = {&progress, progress.done_count() == 0 ? 0 : log.size(), "", "", 0.0};
-    }
-    if (log.size() > banner.seen) {
-        // An act's report among them: its story screen tells it all, and
-        // the next act's orders (see DrawStoryScreen).
-        bool report = false;
-        for (std::size_t i = banner.seen; i < log.size(); ++i)
-            report = report || log[i].report;
-        if (report) {
-            banner.until = 0.0;
-        } else {
-            banner.title = std::string("ORDERS FROM HOME: ") + log.back().title();
-            banner.subtitle = std::string("Read it in the War log (") + KeyName(Action::WarLog) + ")";
-            banner.until = ImGui::GetTime() + 7.0;
-        }
-    }
-    banner.seen = log.size();
-    if (ImGui::GetTime() >= banner.until)
-        return 0.0f;
-    if (over_map) {
-        banner.until = ImGui::GetTime() + 7.0;
-        return 0.0f;
-    }
-    return DrawBanner(banner.title.c_str(), banner.subtitle.c_str(), theme::kTeal, theme::kTeal, false, grid_min,
-                      grid_size, false, offset);
-}
-
 // The shown ship's last jump: which ship, to where, and when
 // (ImGui::GetTime()) it went. Drawn over the grid by DrawJumpTransition.
 struct JumpTransition {
@@ -294,8 +246,6 @@ void LeaveGame(Screen& screen) {
     g_fleet = {};
     g_map = {};
     g_banner = {};
-    g_dispatch_banner = {};
-    g_war = {};
     g_story = {};
     g_jump = {};
     g_build.inspected.reset();
@@ -450,7 +400,6 @@ void DrawKeysWindow() {
         {KeyName(Action::Undo), "Undo the last build: placing, removing, a paste or a settings change"},
         {KeyName(Action::Blueprints), "Blueprint library"},
         {KeyName(Action::Encyclopedia), "Encyclopedia (over a building: look it up)"},
-        {KeyName(Action::WarLog), "War log: the war effort's briefings and reports"},
         {KeyName(Action::StarMap), "Star map"},
         {ships.c_str(), "Previous / next ship"},
         {KeyName(Action::KeysList), "This list"},
@@ -493,7 +442,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // closes what's open, one at a time:
     // the Build a new ship window, the Shop, the
     // encyclopedia, the inspector, the keys overlay, the star map, the
-    // War log, the Blueprints window. Not when it closed a dropdown or tooltip popup:
+    // Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
     // open last frame.
     static bool popup_was_open = false;
@@ -523,8 +472,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_fleet.show_shop = false;
         else if (g_encyclopedia.shown)
             ToggleEncyclopedia();
-        else if (g_war.shown)
-            ToggleWarLog();
         else if (g_build.inspected) {
             g_build.inspected.reset();
             g_build.inspected_building = nullptr;
@@ -617,8 +564,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             bp.show_library = !bp.show_library;
         if (ActionPressed(Action::Encyclopedia))
             LookUpOrToggleEncyclopedia(hovered);
-        if (ActionPressed(Action::WarLog))
-            ToggleWarLog();
         if (ActionPressed(Action::Undo) && !g_map.shown)
             UndoBuildAction(hovered, hovered_ship->id);
     }
@@ -650,7 +595,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         DrawShipGrid(world, shown.id, grid_avail);
     }
     float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
-    delivery_h += DrawDispatchBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown, delivery_h);
     DrawToast(grid_min, grid_avail);
     // The jump over all of that, then where the ship came out.
     if (!g_map.shown) {
@@ -666,7 +610,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
         DrawEncyclopediaWindow(world, shown);
-        DrawWarLogWindow(world);
         DrawInspectorWindow(world, shown);
         DrawKeysWindow();
     }

@@ -909,7 +909,7 @@ void DeliveryGoods(const Progress& progress, std::size_t d) {
 
 // The war effort's deliveries, all taken at home: the act under way and
 // its requisitions (open, or waiting on a tech), then each quota line's
-// quota now; the points to spend, the Shop and the War log.
+// quota now; the points to spend, and the Shop.
 void DrawDeliveries(World& world, const FleetShip& current) {
     Progress& progress = world.get_fleet().get_progress();
     const std::string label = "War effort (" + std::to_string(progress.done_count()) + " made)###deliveries";
@@ -922,9 +922,6 @@ void DrawDeliveries(World& world, const FleetShip& current) {
         g_fleet.show_shop = true;
         PlayUi(audio::Sound::UiPanelOpen);
     }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("War log"))
-        ToggleWarLog();
     // Where they're taken.
     const StarMap& map = world.get_map();
     const char* home = map.at(kHomeSector).name.c_str();
