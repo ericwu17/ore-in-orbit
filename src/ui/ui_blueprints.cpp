@@ -174,12 +174,11 @@ void DrawBlueprintLibrary(const fs::path& dir) {
             }
             ImGui::SetItemTooltip("Put it on the system clipboard, as a blueprint string to share");
             ImGui::SameLine();
-            if (theme::PencilButton("##rename")) {
+            if (ImGui::SmallButton("Rename")) {
                 ui.renaming = slot.path;
                 std::snprintf(ui.new_name, sizeof ui.new_name, "%s", blueprint.name.c_str());
                 ui.focus_name = true;
             }
-            ImGui::SetItemTooltip("Rename");
             ImGui::SameLine();
             if (theme::DangerSmallButton("Delete")) {
                 ui.deleting = slot.path;

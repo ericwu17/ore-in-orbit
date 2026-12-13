@@ -116,10 +116,6 @@ bool SegmentedButton(const char* label, bool selected, ImVec2 size = ImVec2(0.0f
 // out like a text item.
 void KeyCap(const char* key);
 
-// A small square button with a drawn pencil icon, one text line tall, for
-// switching a displayed value into an edit field. Returns true when clicked.
-bool PencilButton(const char* str_id);
-
 // A small square button with a drawn cross, one text line tall, for closing
 // a section. Returns true when clicked.
 bool CloseButton(const char* str_id);
