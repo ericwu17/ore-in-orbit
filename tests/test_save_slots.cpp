@@ -31,40 +31,40 @@ fs::path new_save(const fs::path& dir, const std::string& name, const World& wor
 void test_slots(const fs::path& dir) {
     // No folder yet: no saves, and the first default name.
     assert(list_saves(dir).empty());
-    assert(next_default_name({}) == "Ship 1");
+    assert(next_default_name({}) == "New World");
 
     World early;
     World later;
     run(later, 600);
-    const fs::path first = new_save(dir, "Ship 1", early, 1'000);
-    const fs::path second = new_save(dir, "Ship 2", later, 2'000);
+    const fs::path first = new_save(dir, "New World", early, 1'000);
+    const fs::path second = new_save(dir, "New World 2", later, 2'000);
     assert(first != second);
 
     // Newest first.
     std::vector<SaveSlot> slots = list_saves(dir);
     assert(slots.size() == 2);
-    assert(slots[0].path == second && slots[0].header->name == "Ship 2" && slots[0].header->played == 600);
+    assert(slots[0].path == second && slots[0].header->name == "New World 2" && slots[0].header->played == 600);
     assert(slots[1].path == first && slots[1].header->saved_at == 1'000);
-    assert(next_default_name(slots) == "Ship 3");
+    assert(next_default_name(slots) == "New World 3");
 
     // Renaming keeps the file and when it was saved.
     std::string error;
     assert(rename_save(first, "Outpost", error));
     slots = list_saves(dir);
     assert(slots[1].path == first && slots[1].header->name == "Outpost" && slots[1].header->saved_at == 1'000);
-    assert(next_default_name(slots) == "Ship 1");
+    assert(next_default_name(slots) == "New World");
 
     // Copying makes a new file, the same game, saved now (so it comes first).
     const std::optional<fs::path> copy = copy_save(dir, second, error);
     assert(copy && *copy != second);
     slots = list_saves(dir);
     assert(slots.size() == 3);
-    assert(slots[0].path == *copy && slots[0].header->name == "Ship 2 (copy)" && slots[0].header->played == 600);
+    assert(slots[0].path == *copy && slots[0].header->name == "New World 2 (copy)" && slots[0].header->played == 600);
     const std::optional<LoadedSave> loaded = load_save_file(*copy, error);
     assert(loaded && loaded->world.get_tick() == 600);
 
     // Overwriting a save (as autosave does) replaces it whole.
-    assert(write_save_file(second, "Ship 2", early, error, 3'000));
+    assert(write_save_file(second, "New World 2", early, error, 3'000));
     const std::optional<LoadedSave> overwritten = load_save_file(second, error);
     assert(overwritten && overwritten->header.saved_at == 3'000 && overwritten->world.get_tick() == 0);
     assert(list_saves(dir).size() == 3);

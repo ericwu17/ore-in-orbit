@@ -28,6 +28,11 @@ struct SaveListUiState {
     // The save waiting for the player to confirm deleting it.
     std::optional<fs::path> deleting;
     std::string deleting_name;
+    // New game pressed: the page naming the new world shows instead of the
+    // list, until it starts the game or goes back.
+    bool naming_new_game = false;
+    char new_game_name[64] = {};
+    bool focus_new_game_name = false;
 };
 SaveListUiState g_saves;
 
@@ -69,6 +74,61 @@ constexpr Credit kCredits[] = {
     {"Roboto", "Interface text", "Christian Robertson", "Apache 2.0"},
     {"Cousine", "Headings and numbers", "Steve Matteson", "SIL OFL 1.1"},
 };
+
+// The page New game opens: a name for the new world (starting as
+// next_default_name()), Start (or Enter) to begin, Back (or Escape) to
+// return to the list. `message` is why starting failed, if it did.
+SaveSelectResult DrawNewGamePage(SaveListUiState& ui, std::string& message) {
+    SaveSelectResult result;
+    bool back = false;
+
+    BeginFullscreenPage("##new_game");
+    DrawPageStarfield();
+    const float fh = ImGui::GetFrameHeight();
+    const float width = std::min(ImGui::GetContentRegionAvail().x, fh * 24.0f);
+    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - width) * 0.5f);
+    ImGui::BeginChild("##new_game_page", ImVec2(width, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+
+    theme::SectionHeading("New game");
+    ImGui::TextColored(theme::kTextDim, "Name your world:");
+    if (ui.focus_new_game_name) {
+        ImGui::SetKeyboardFocusHere();
+        ui.focus_new_game_name = false;
+    }
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    const bool entered = ImGui::InputText("##world_name", ui.new_game_name, sizeof ui.new_game_name,
+                                          ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+    // Escape in the field goes straight back, rather than only leaving it.
+    if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        back = true;
+    const std::string name = Trimmed(ui.new_game_name);
+    if (name.empty())
+        ImGui::TextColored(theme::kTextDim, "A world needs a name.");
+    if (!message.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(theme::kBad, "%s", message.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::Spacing();
+
+    ImGui::BeginDisabled(name.empty());
+    if ((theme::PrimaryButton("Start") || entered) && !name.empty())
+        result = {SaveSelectResult::Action::NewGame, {}, name};
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Back") || ShortcutPressed(ImGuiKey_Escape))
+        back = true;
+
+    if (back) {
+        ui.naming_new_game = false;
+        message.clear();
+        result = {};
+    }
+
+    ImGui::EndChild();
+    ImGui::End();
+    return result;
+}
 
 }  // namespace
 
@@ -126,6 +186,8 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
         message.clear();
     }
     ui.drawn_frame = ImGui::GetFrameCount();
+    if (ui.naming_new_game)
+        return DrawNewGamePage(ui, message);
 
     SaveSelectResult result;
     // Changes to the list wait until it has been drawn.
@@ -140,8 +202,12 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
     ImGui::BeginChild("##saves", ImVec2(width, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
 
     theme::SectionHeading("Saves");
-    if (theme::PrimaryButton("New game"))
-        result.action = SaveSelectResult::Action::NewGame;
+    if (theme::PrimaryButton("New game")) {
+        ui.naming_new_game = true;
+        std::snprintf(ui.new_game_name, sizeof ui.new_game_name, "%s", next_default_name(ui.slots).c_str());
+        ui.focus_new_game_name = true;
+        message.clear();
+    }
     ImGui::SameLine();
     const bool popup_open = ImGui::IsPopupOpen(kDeletePopup);
     if (ImGui::Button("Back") || (!popup_open && ShortcutPressed(ImGuiKey_Escape)))
@@ -203,7 +269,7 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
                                       ImGuiSelectableFlags_AllowDoubleClick,
                                   ImVec2(0.0f, fh));
                 if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                    result = {SaveSelectResult::Action::Load, slot.path};
+                    result = {SaveSelectResult::Action::Load, slot.path, {}};
             }
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
@@ -214,14 +280,13 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
 
             ImGui::TableNextColumn();
             if (ImGui::SmallButton("Load"))
-                result = {SaveSelectResult::Action::Load, slot.path};
+                result = {SaveSelectResult::Action::Load, slot.path, {}};
             ImGui::SameLine();
-            if (theme::PencilButton("##rename")) {
+            if (ImGui::SmallButton("Rename")) {
                 ui.renaming = slot.path;
                 std::snprintf(ui.new_name, sizeof ui.new_name, "%s", header.name.c_str());
                 ui.focus_name = true;
             }
-            ImGui::SetItemTooltip("Rename");
             ImGui::SameLine();
             if (ImGui::SmallButton("Copy"))
                 copy_from = slot.path;

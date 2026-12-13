@@ -560,9 +560,10 @@ per-user data directory:
 - Windows: `%APPDATA%\OreInOrbit\OreInOrbit\saves\`
 
 The game saves when you leave it for the menu, when you close the window,
-and every minute while you play. The save list (Play) loads a save (Load,
-or double-click it), renames it (the pencil), copies it, or deletes it
-(after asking). Saves are JSON, so you can read them; one the game can't
+and every minute while you play. The save list (Play) starts a new game
+(New game asks for the world's name first, "New World" to begin with),
+loads a save (Load, or double-click it), renames it (Rename), copies it,
+or deletes it (after asking). Saves are JSON, so you can read them; one the game can't
 read stays in the list, greyed out, with the reason in its tooltip. That
 goes for saves from an older save format too (`kSaveVersion`): format 13
 came with the war effort, format 14 took enemies, weapons and combat

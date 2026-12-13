@@ -34,7 +34,8 @@ std::vector<SaveSlot> list_saves(const std::filesystem::path& dir);
 // needed).
 std::optional<std::filesystem::path> new_save_path(const std::filesystem::path& dir, std::string& error);
 
-// "Ship 1", "Ship 2", ...: the first such name no save in `slots` has.
+// "New World", "New World 2", "New World 3", ...: the first such name no
+// save in `slots` has. The name a new game's page starts with.
 std::string next_default_name(const std::vector<SaveSlot>& slots);
 
 // Writes the save, replacing the file only once the whole new one is on

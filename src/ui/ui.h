@@ -35,13 +35,16 @@ struct SaveSelectResult {
     };
     Action action = Action::None;
     std::filesystem::path path;  // Load: the save to load
+    std::string name;            // NewGame: what the player named it
 };
 
 // The save list: New game, and per save Load (or double-click), Rename,
-// Copy and Delete; Back or Escape returns to the menu. Rename, copy and
-// delete happen here, in the saves folder `saves_dir`. `message` is shown
-// under the buttons (why the last action failed): main.cpp puts load errors
-// in it, and it is cleared each time the screen opens.
+// Copy and Delete; Back or Escape returns to the menu. New game opens a page
+// asking for the new world's name (Start begins it, Back returns to the
+// list). Rename, copy and delete happen here, in the saves folder
+// `saves_dir`. `message` is shown under the buttons (why the last action
+// failed): main.cpp puts load and new-game errors in it, and it is cleared
+// each time the screen opens.
 SaveSelectResult DrawSaveSelect(Screen& screen, const std::filesystem::path& saves_dir, std::string& message);
 
 // The credits page: the libraries and fonts the game is built with. Back or

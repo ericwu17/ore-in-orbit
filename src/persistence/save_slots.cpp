@@ -51,7 +51,7 @@ std::optional<fs::path> new_save_path(const fs::path& dir, std::string& error) {
 
 std::string next_default_name(const std::vector<SaveSlot>& slots) {
     for (int n = 1;; ++n) {
-        const std::string name = "Ship " + std::to_string(n);
+        const std::string name = n == 1 ? "New World" : "New World " + std::to_string(n);
         const bool taken = std::any_of(slots.begin(), slots.end(),
                                        [&](const SaveSlot& s) { return s.header && s.header->name == name; });
         if (!taken)
