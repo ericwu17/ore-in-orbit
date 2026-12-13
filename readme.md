@@ -135,7 +135,9 @@ the right panel:
 - Requisitions, told in six acts, written out by hand: The call-up,
   Convoys, Forward depots, The drydocks, Iridium and The flagship. The war
   itself is fought at a distant front, never seen: home's part is to keep
-  the Navy supplied. Each act opens with a briefing from the War Office and
+  the Navy supplied. A new game opens on a full-screen story screen with
+  the first act's briefing (the game waits while it's up; Begin, or Enter,
+  Space or Escape, starts it). Each act opens with a briefing from the War Office and
   posts its two or three requisitions at once (transport plating, convoy
   hulls, lane beacons, drydock frames, iridium plating, the flagship's
   keel...), to make
@@ -812,7 +814,8 @@ One directory per layer under `src/`; includes name their layer
   - `ui_panels.cpp` — the build palette (left) and the craft panel
     (right): the war effort's deliveries, hand-crafting; the Shop window;
     and the inspector window.
-  - `ui_war.cpp` — the story screen when an act is done.
+  - `ui_war.cpp` — the story screens: a new game's opening briefing, and
+    each act done.
   - `ui_fleet.cpp` — the fleet's tabs and its section of the right panel,
     the Docking part, the Build a new ship window, and the star map.
   - `ui_blueprints.cpp` — the Blueprints window.

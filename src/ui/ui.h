@@ -69,10 +69,13 @@ bool TakeKeyBindingsChanged();
 // `paused` while it is open: main.cpp doesn't step the simulation then.
 void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesystem::path& blueprints_dir);
 
-// Whether the game screen is showing a full-screen story screen (an act
-// done, or the game won): main.cpp doesn't step the simulation then, as
-// while paused.
+// Whether the game screen is showing a full-screen story screen (the
+// opening briefing, an act done, or the game won): main.cpp doesn't step
+// the simulation then, as while paused.
 bool StoryScreenShowing();
+// A new game has just started: its first frame opens on the story screen
+// with the first act's briefing.
+void ShowOpeningBriefing();
 
 // What the debug menu asks of the frame loop, which steps the simulation.
 struct DebugControls {

@@ -288,6 +288,8 @@ int main(int, char**)
             {
                 if (start_session(session, request, saves_dir, save_list_message))
                 {
+                    if (request.action == SaveSelectResult::Action::NewGame)
+                        ShowOpeningBriefing();
                     screen = Screen::Playing;
                     tick_accumulator = 0.0f;
                 }

@@ -1,6 +1,7 @@
-// ui_war.cpp — the story screen: the full-screen cut when an act is done,
-// with its after-action report and the next act's briefing (see
-// sim/war.h). It is the only place the story is told.
+// ui_war.cpp — the story screen: the full-screen cut that opens a new game
+// with the first act's briefing, and the one when an act is done, with
+// its after-action report and the next act's briefing (see sim/war.h). It
+// is the only place the story is told.
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 
@@ -15,7 +16,11 @@ void FollowActs(const Progress& progress) {
     StoryUiState& s = g_story;
     const int act = progress.act();
     if (s.progress != &progress) {
-        s = {&progress, act, {}, 0.0};  // a new or loaded game: nothing to tell yet
+        // A new or loaded game: nothing to tell yet, but a new game's orders.
+        const bool opening = s.opening;
+        s = {&progress, act, {}, ImGui::GetTime(), false};
+        if (opening && act == 0)
+            s.queue.push_back(kOpeningStory);
         return;
     }
     for (; s.seen_act < act; ++s.seen_act) {
@@ -34,13 +39,14 @@ void DrawStoryScreen() {
             ImGui::CloseCurrentPopup();
         return;
     }
+    const int done = s.queue.front();
+    const bool opening = done == kOpeningStory;
     if (!ImGui::IsPopupOpen(kPopup)) {
         ImGui::OpenPopup(kPopup);
-        PlayUi(audio::Sound::GameDeliveryComplete);
+        PlayUi(opening ? audio::Sound::UiPanelOpen : audio::Sound::GameDeliveryComplete);
     }
-    const int done = s.queue.front();
-    const bool won = done + 1 >= war_act_count();
-    const WarAct& act = war_acts()[static_cast<std::size_t>(done)];
+    const bool won = !opening && done + 1 >= war_act_count();
+    const WarAct& act = war_acts()[static_cast<std::size_t>(opening ? 0 : done)];
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->Pos);
     ImGui::SetNextWindowSize(viewport->Size);
@@ -83,9 +89,10 @@ void DrawStoryScreen() {
         theme::DrawHazardStripes(draw, a, ImVec2(a.x + width, a.y + fh * 0.3f), color, alpha);
         ImGui::Dummy(ImVec2(width, fh * 0.9f));
     };
-    const std::string header = won ? "THE WAR EFFORT IS COMPLETE"
-                                   : "ACT " + std::to_string(done + 1) + " OF " + std::to_string(war_act_count()) +
-                                         " COMPLETE";
+    const std::string header = opening ? "ACT 1 OF " + std::to_string(war_act_count())
+                               : won   ? "THE WAR EFFORT IS COMPLETE"
+                                       : "ACT " + std::to_string(done + 1) + " OF " + std::to_string(war_act_count()) +
+                                           " COMPLETE";
     theme::PushMono(theme::kFontBody);
     centered(header.c_str(), won ? theme::kGood : theme::kTeal);
     theme::PopMono();
@@ -98,19 +105,33 @@ void DrawStoryScreen() {
         theme::PopMono();
     }
     rule(won ? theme::kGood : theme::kAccent);
-    ImGui::SetCursorPosX(x);
-    ImGui::TextColored(theme::kTextDim, "%s", won ? (std::string("Act ") + std::to_string(done + 1) + ", " + act.name +
-                                                    ": the after-action report").c_str()
-                                                 : "After-action report");
-    ImGui::SetCursorPosX(x);
-    ImGui::TextUnformatted(act.report);
-    ImGui::Dummy(ImVec2(0.0f, fh * 0.5f));
+    if (opening) {
+        ImGui::SetCursorPosX(x);
+        ImGui::TextColored(theme::kTextDim,
+                           "Home is at war, far beyond the charted sectors. Every delivery is taken at Home, and every "
+                           "crate goes to the front.");
+        ImGui::Dummy(ImVec2(0.0f, fh * 0.5f));
+        ImGui::SetCursorPosX(x);
+        ImGui::TextColored(theme::kTextDim, "Orders from Home");
+        ImGui::SetCursorPosX(x);
+        ImGui::TextUnformatted(act.briefing);
+    } else {
+        ImGui::SetCursorPosX(x);
+        ImGui::TextColored(theme::kTextDim, "%s",
+                           won ? (std::string("Act ") + std::to_string(done + 1) + ", " + act.name +
+                                  ": the after-action report")
+                                     .c_str()
+                               : "After-action report");
+        ImGui::SetCursorPosX(x);
+        ImGui::TextUnformatted(act.report);
+        ImGui::Dummy(ImVec2(0.0f, fh * 0.5f));
+    }
     if (won) {
         ImGui::SetCursorPosX(x);
         ImGui::TextColored(theme::kTextDim, "From the War Office");
         ImGui::SetCursorPosX(x);
         ImGui::TextUnformatted(war_epilogue());
-    } else {
+    } else if (!opening) {
         const WarAct& next = war_acts()[static_cast<std::size_t>(done + 1)];
         ImGui::SetCursorPosX(x);
         theme::PushMono(theme::kFontTitle);
@@ -129,7 +150,7 @@ void DrawStoryScreen() {
                                         ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) ||
                                         ImGui::IsKeyPressed(ImGuiKey_Space, false) ||
                                         ImGui::IsKeyPressed(ImGuiKey_Escape, false));
-    if (theme::PrimaryButton(won ? "Keep playing" : "Continue", button) || keys) {
+    if (theme::PrimaryButton(opening ? "Begin" : won ? "Keep playing" : "Continue", button) || keys) {
         s.queue.erase(s.queue.begin());
         s.shown_at = ImGui::GetTime();
         PlayUi(audio::Sound::UiPanelClose);
@@ -150,4 +171,8 @@ void DrawStoryScreen() {
 
 bool StoryScreenShowing() {
     return !ui::g_story.queue.empty();
+}
+
+void ShowOpeningBriefing() {
+    ui::g_story.opening = true;
 }
