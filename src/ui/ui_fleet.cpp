@@ -1,6 +1,6 @@
-// ui_fleet.cpp — the fleet: the ship tabs over the grid, the Fleet section
-// of the craft panel, docking (in a bridge's inspector), the Route and Build
-// a new ship windows, and the star map (see ui_internal.h).
+// ui_fleet.cpp — the fleet: the fleet panel (right) with a row per ship,
+// docking (in a bridge's inspector), the Route and Build a new ship windows,
+// and the star map (see ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -123,78 +123,48 @@ ImVec4 RouteStatusColor(const World& world, const FleetShip& s) {
 
 }  // namespace
 
-void DrawFleetStrip(World& world, float width) {
+void DrawFleetPanel(World& world, float width) {
     Fleet& fleet = world.get_fleet();
     FleetUiState& f = g_fleet;
     const ImGuiStyle& style = ImGui::GetStyle();
-    const float strip_right = ImGui::GetCursorScreenPos().x + width;
-    if (theme::SegmentedButton("Map", g_map.shown))
-        ShowStarMap(!g_map.shown);
-    ImGui::SetItemTooltip("The star map (%s): sectors, and jumping between them", KeyName(Action::StarMap));
-    ImGui::SameLine();
-    {
-        const std::string shop = "Shop (" + std::to_string(fleet.get_progress().points()) + " " + kPointsShort + ")";
-        if (theme::SegmentedButton(shop.c_str(), f.show_shop)) {
-            f.show_shop = !f.show_shop;
-            PlayUi(f.show_shop ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
-        }
-        ImGui::SetItemTooltip("Spend %s on new technology (the deliveries earn them)", kPointsName);
-    }
-    ImGui::SameLine();
-    if (theme::SegmentedButton("Encyclopedia", g_encyclopedia.shown))
-        ToggleEncyclopedia();
-    ImGui::SetItemTooltip("Look up any item, building, tech or ship, and its supply chain (%s)",
-                          KeyName(Action::Encyclopedia));
-    ImGui::SameLine(0.0f, style.ItemSpacing.x * 3.0f);
-    const float fh = ImGui::GetFrameHeight();
-    // The ship tabs, in a strip of their own that scrolls sideways (with
-    // the mouse wheel, or the arrows either side of it) when there are too
-    // many ships to fit. The arrows and the sizes come from the last frame.
-    const bool several = fleet.get_ships().size() > 1;
-    const float arrow_w = fh + style.ItemInnerSpacing.x;
-    if (f.tabs_overflow) {
-        ImGui::BeginDisabled(f.tabs_at_start);
-        if (ImGui::ArrowButton("##tabs_left", ImGuiDir_Left))
-            f.tabs_nudge = -1;
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("Scroll the ship tabs left");
-        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
-    }
-    const float tabs_w =
-        std::max(fh * 4.0f, strip_right - ImGui::GetCursorScreenPos().x - (f.tabs_overflow ? arrow_w : 0.0f) -
-                                (several ? f.tabs_hint_w + style.ItemSpacing.x : 0.0f));
-    ImGui::BeginChild("##ship_tabs", ImVec2(tabs_w, fh), ImGuiChildFlags_None,
-                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-                          ImGuiWindowFlags_NoBackground);
-    {
-        const ImGuiIO& io = ImGui::GetIO();
-        float scroll = ImGui::GetScrollX();
-        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
-            scroll -= (io.MouseWheel + io.MouseWheelH) * fh * 3.0f;
-        scroll += static_cast<float>(f.tabs_nudge) * tabs_w * 0.75f;
-        f.tabs_nudge = 0;
-        if (scroll != ImGui::GetScrollX())
-            ImGui::SetScrollX(std::clamp(scroll, 0.0f, ImGui::GetScrollMaxX()));
-    }
+    const ImVec2 size(width, ImGui::GetContentRegionAvail().y);
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    theme::DrawPlatePanel(ImGui::GetWindowDrawList(), min, ImVec2(min.x + size.x, min.y + size.y));
+    ImGui::BeginChild("##fleet_panel", size, ImGuiChildFlags_AlwaysUseWindowPadding,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    std::size_t groups = 0;
+    for (const std::unique_ptr<FleetShip>& s : fleet.get_ships())
+        groups += fleet.group(s->id).front() == s->id ? 1u : 0u;
+    const std::string heading = "Fleet (" + std::to_string(fleet.get_ships().size()) + ")###fleet";
+    theme::SectionHeading(heading.c_str());
+    if (ImGui::Button("Build a new ship...", ImVec2(-FLT_MIN, 0.0f)))
+        f.show_build = true;
+    ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from the active bridge, and comes out empty,\n"
+                          "docked to this ship. Or build a copy of a ship, buildings, settings and route too");
+    ImGui::Spacing();
+
+    // The rows, scrolling, over the switch-ships hint.
+    const float line = ImGui::GetTextLineHeight();
+    const float hint_h = groups > 1 ? line + style.ItemSpacing.y * 2.0f : 0.0f;
+    ImGui::BeginChild("##fleet_list", ImVec2(0.0f, std::max(line, ImGui::GetContentRegionAvail().y - hint_h)));
+    const float row_w = ImGui::GetContentRegionAvail().x;
+    const float pad = style.FramePadding.x;
+    const float wrap = row_w - pad * 2.0f;
     std::optional<int> show;
-    bool first = true;
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
-        // A docked group is one tab, under its leftmost ship.
+        // A docked group is one row, under its leftmost ship.
         const std::vector<int> group = fleet.group(s->id);
         if (group.front() != s->id)
             continue;
-        if (!first)
-            ImGui::SameLine();
-        first = false;
-        const Sector& sector = world.get_map().at(s->sector);
         const bool shown = std::find(group.begin(), group.end(), f.current) != group.end();
+        const int active = fleet.active_of(s->id);
         ImGui::PushID(s->id);
         if (f.renaming && std::find(group.begin(), group.end(), *f.renaming) != group.end()) {
             if (f.focus_rename) {
                 ImGui::SetKeyboardFocusHere();
                 f.focus_rename = false;
             }
-            ImGui::SetNextItemWidth(fh * 8.0f);
+            ImGui::SetNextItemWidth(-FLT_MIN);
             const bool done = ImGui::InputText("##rename", f.rename, sizeof f.rename,
                                                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
             if (done || ImGui::IsItemDeactivated()) {
@@ -202,66 +172,80 @@ void DrawFleetStrip(World& world, float width) {
                     fleet.rename(*f.renaming, Trimmed(f.rename));
                 f.renaming.reset();
             }
-        } else {
-            std::string names;
-            for (const int id : group)
-                names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
-            const std::string label = names + (s->route.running ? " (R)" : "") + "  \xc2\xb7  " + WhereLabel(world, *s);
-            if (theme::SegmentedButton(label.c_str(), shown && !g_map.shown))
-                show = fleet.active_of(s->id);
-            // Renames the ship whose bridge is active (the one the panels
-            // show).
-            const int active = fleet.active_of(s->id);
-            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                f.renaming = active;
-                std::snprintf(f.rename, sizeof f.rename, "%s", fleet.find(active)->name.c_str());
-                f.focus_rename = true;
-            }
-            const ShipLayout* layout = s->ship.get_layout();
-            if (group.size() > 1)
-                ImGui::SetItemTooltip("%zu ships docked together, in %s\nActive bridge: %s\nDouble-click to rename %s",
-                                      group.size(), sector.name.c_str(), fleet.find(active)->name.c_str(),
-                                      fleet.find(active)->name.c_str());
-            else
-                ImGui::SetItemTooltip("%s, a %s, %s %s%s\nDouble-click to rename", s->name.c_str(),
-                                      layout ? layout->name : "ship", s->in_transit() ? "bound for" : "in",
-                                      s->in_transit() ? world.get_map().at(s->transit->to).name.c_str()
-                                                      : sector.name.c_str(),
-                                      s->route.running ? "\nRunning its freight route" : "");
+            ImGui::PopID();
+            continue;
         }
-        // The shown ship's tab scrolls into view when it becomes the one
-        // shown (switched to, built, or the game loaded), if it's out of it.
-        if (shown && f.tabs_in_view != s->id) {
-            f.tabs_in_view = s->id;
-            const float left = ImGui::GetWindowPos().x;
-            if (ImGui::GetItemRectMin().x < left || ImGui::GetItemRectMax().x > left + ImGui::GetWindowWidth())
-                ImGui::SetScrollHereX(0.5f);
+        // What the row says: the names, where they are, and each route.
+        std::string names;
+        for (const int id : group)
+            names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
+        const std::string where = WhereLabel(world, *s);
+        struct Status {
+            std::string text;
+            ImVec4 color;
+        };
+        std::vector<Status> statuses;
+        for (const int id : group) {
+            const FleetShip& member = *fleet.find(id);
+            if (member.route.stops.empty())
+                continue;
+            statuses.push_back({(group.size() > 1 ? member.name + ": " : std::string()) + RouteStatus(world, member),
+                                RouteStatusColor(world, member)});
+        }
+        if (statuses.empty())
+            statuses.push_back({"No route", theme::kTextDim});
+        float h = pad + line * 2.0f + pad;
+        for (const Status& st : statuses)
+            h += ImGui::CalcTextSize(st.text.c_str(), nullptr, false, wrap).y;
+
+        const ImVec2 row_min = ImGui::GetCursorScreenPos();
+        if (ImGui::Selectable("##row", shown && !g_map.shown, ImGuiSelectableFlags_AllowDoubleClick, ImVec2(row_w, h)))
+            show = active;
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            f.renaming = active;
+            std::snprintf(f.rename, sizeof f.rename, "%s", fleet.find(active)->name.c_str());
+            f.focus_rename = true;
+        }
+        const ShipLayout* layout = s->ship.get_layout();
+        if (group.size() > 1)
+            ImGui::SetItemTooltip("%zu ships docked together\nActive bridge: %s\nDouble-click to rename %s",
+                                  group.size(), fleet.find(active)->name.c_str(), fleet.find(active)->name.c_str());
+        else
+            ImGui::SetItemTooltip("%s, a %s\nDouble-click to rename", s->name.c_str(), layout ? layout->name : "ship");
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 row_max(row_min.x + row_w, row_min.y + h);
+        draw->AddRect(row_min, row_max, theme::U32(theme::kFrameHover));
+        if (shown)
+            draw->AddRectFilled(row_min, ImVec2(row_min.x + 3.0f, row_max.y), theme::U32(theme::kAccent));
+        float y = row_min.y + pad;
+        draw->AddText(ImVec2(row_min.x + pad, y), theme::U32(theme::kText), names.c_str());
+        y += line;
+        draw->AddText(ImVec2(row_min.x + pad, y), theme::U32(theme::kTextDim), where.c_str());
+        y += line;
+        for (const Status& st : statuses) {
+            draw->AddText(nullptr, 0.0f, ImVec2(row_min.x + pad, y), theme::U32(st.color), st.text.c_str(), nullptr,
+                          wrap);
+            y += ImGui::CalcTextSize(st.text.c_str(), nullptr, false, wrap).y;
+        }
+        // The shown ship's row scrolls into view when it becomes the one
+        // shown (switched to, built, or the game loaded).
+        if (shown && f.list_in_view != s->id) {
+            f.list_in_view = s->id;
+            ImGui::SetScrollHereY(0.5f);
         }
         ImGui::PopID();
     }
-    f.tabs_overflow = ImGui::GetScrollMaxX() > 0.0f;
-    f.tabs_at_start = ImGui::GetScrollX() <= 0.0f;
-    f.tabs_at_end = ImGui::GetScrollX() >= ImGui::GetScrollMaxX();
     ImGui::EndChild();
-    if (f.tabs_overflow) {
-        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
-        ImGui::BeginDisabled(f.tabs_at_end);
-        if (ImGui::ArrowButton("##tabs_right", ImGuiDir_Right))
-            f.tabs_nudge = 1;
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("Scroll the ship tabs right");
-    }
-    if (several) {
-        ImGui::SameLine();
-        const float hint_x = ImGui::GetCursorScreenPos().x;
+    if (groups > 1) {
+        ImGui::Spacing();
         theme::KeyCap(KeyName(Action::PreviousShip));
         ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
         theme::KeyCap(KeyName(Action::NextShip));
         ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
-        ImGui::TextColored(theme::kTextDim, "switch ships");
-        f.tabs_hint_w = ImGui::GetItemRectMax().x - hint_x;
+        ImGui::TextColored(theme::kTextDim, "previous / next ship");
     }
-    // A ship's tab shows that ship's grid: off the star map, too.
+    ImGui::EndChild();
+    // A ship's row shows that ship's grid: off the star map, too.
     if (show) {
         SwitchToShip(*show);
         ShowStarMap(false);
@@ -316,24 +300,6 @@ void DrawDocking(Fleet& fleet, const FleetShip& ship) {
     if (ImGui::Button(("Copy " + ship.name + "'s buildings").c_str(), ImVec2(-FLT_MIN, 0.0f)))
         CopyWholeShip(ship);
     ImGui::SetItemTooltip("Every building on it, with its settings, to paste onto another ship where it is on this one");
-}
-
-void DrawFleetSection(World& world, const FleetShip& current) {
-    if (!theme::CollapsingSection("Fleet"))
-        return;
-    if (ImGui::Button("Build a new ship...", ImVec2(-1.0f, 0.0f)))
-        g_fleet.show_build = true;
-    ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from the active bridge, and comes out empty,\n"
-                          "docked to this ship. Or build a copy of a ship, buildings, settings and route too");
-    if (ImGui::Button("Copy this ship's buildings", ImVec2(-1.0f, 0.0f)))
-        CopyWholeShip(current);
-    ImGui::SetItemTooltip("Every building on %s, with its settings, to paste onto another ship where it is\n"
-                          "on this one (or save in the Blueprints window)",
-                          current.name.c_str());
-    if (current.route.stops.empty())
-        ImGui::TextColored(theme::kTextDim, "No freight route: click the bridge to set one");
-    else
-        ImGui::TextColored(RouteStatusColor(world, current), "%s", RouteStatus(world, current).c_str());
 }
 
 void DrawRouteEditor(World& world, FleetShip& current) {
@@ -1212,10 +1178,15 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     draw->PopClipRect();
 
     const float pad = ImGui::GetStyle().WindowPadding.x;
-    ImGui::SetCursorScreenPos(ImVec2(canvas_min.x + pad, canvas_max.y - ImGui::GetTextLineHeight() - pad));
-    ImGui::TextColored(theme::kTextDim,
-                       "Green diamond: Home, where deliveries are taken (hollow: waiting on a tech). Teal: this ship's route. "
-                       "Click a sector for details, a ship to switch to it");
+    // The legend along the bottom, wrapped to the map's width.
+    const char* legend = "Green diamond: Home, where deliveries are taken (hollow: waiting on a tech). Teal: this "
+                         "ship's route. Click a sector for details, a ship to switch to it";
+    const float legend_w = std::max(1.0f, canvas_max.x - canvas_min.x - pad * 2.0f);
+    const float legend_h = ImGui::CalcTextSize(legend, nullptr, false, legend_w).y;
+    ImGui::SetCursorScreenPos(ImVec2(canvas_min.x + pad, canvas_max.y - legend_h - pad));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + legend_w);
+    ImGui::TextColored(theme::kTextDim, "%s", legend);
+    ImGui::PopTextWrapPos();
     if (m.selected)
         DrawSectorPanel(world, current, *m.selected, ImVec2(canvas_min.x + pad, canvas_min.y + pad));
 }

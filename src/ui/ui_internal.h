@@ -4,15 +4,16 @@
 //
 // The UI is split by screen area, each file drawing one part:
 //   ui.cpp             the game screen (DrawPlaying): the layout of its panels,
-//                      the keys, the hint bar, banners and toasts, the pause
-//                      menu
+//                      the top bar, the keys, the hint bar, banners and
+//                      toasts, the pause menu
 //   ui_common.cpp      the state below, and the small widgets every part uses
 //                      (icon buttons, amount lines, searchable combos)
 //   ui_draw.cpp        drawing buildings, items and icons into a draw list
 //   ui_grid.cpp        the ship build grid: camera, building, copy and paste
-//   ui_panels.cpp      the build palette (left) and the craft panel (right),
-//                      with the deliveries; and the inspector window
-//   ui_fleet.cpp       the fleet's tabs and windows, and the star map
+//   ui_panels.cpp      the bridge panel (left: build, craft, cargo), the war
+//                      effort's tracker and window, the Shop; and the
+//                      inspector window
+//   ui_fleet.cpp       the fleet panel (right) and windows, and the star map
 //   ui_blueprints.cpp  the Blueprints window (the library)
 //   ui_war.cpp         the story screen when an act is done
 //   ui_encyclopedia.cpp the encyclopedia window (E): every item, tech and
@@ -111,6 +112,7 @@ enum class Action {
     Undo,
     Blueprints,
     Encyclopedia,
+    WarEffort,
     KeysList,
     TurnViewLeft,  // the ship view a quarter turn
     TurnViewRight,
@@ -172,6 +174,13 @@ struct BuildUiState {
     std::vector<GridPos> drag_placed;
     int drag_ship = 0;  // the ship the drag is on (of a docked group)
     bool show_keys = false;  // the keys overlay (?)
+    // The left panel's tab: what to build, hand-crafting, or the cargo.
+    enum class PanelTab {
+        Build,
+        Craft,
+        Cargo,
+    };
+    PanelTab tab = PanelTab::Build;
 };
 extern BuildUiState g_build;
 
@@ -322,17 +331,12 @@ struct FleetUiState {
     bool placing_copy_route = false;
     // The Shop window, where points buy techs.
     bool show_shop = false;
-    // The ship tabs' scrolling, as of the last frame: whether they're too
-    // many for the strip (and so get arrows), how far they're scrolled and
-    // whether to the end, an arrow's nudge to apply, the tab last scrolled
-    // into view (a group's leftmost ship), and the width of the "switch
-    // ships" hint after them.
-    bool tabs_overflow = false;
-    bool tabs_at_start = true;
-    bool tabs_at_end = true;
-    int tabs_nudge = 0;
-    std::optional<int> tabs_in_view;
-    float tabs_hint_w = 0.0f;
+    // The War effort window (J): every delivery, and picking the quotas'
+    // goods.
+    bool show_war_effort = false;
+    // The ship last scrolled into view in the fleet list (a group's first
+    // ship): the one shown scrolls into view when it changes.
+    std::optional<int> list_in_view;
 };
 extern FleetUiState g_fleet;
 
@@ -644,14 +648,19 @@ std::optional<ItemKind> ComboSearchItemOptions(std::optional<ItemKind> current);
 
 // ui_panels.cpp
 
-// The left panel: an icon per placeable item with its count (click to
-// build it, right click to hand-craft one), what is selected, its facing
-// and the settings new ones get, copying and pasting, and the cargo
-// (everything else in the inventory).
-void DrawBuildPalette(Ship& ship, float width);
-// The right panel: the open deliveries, the fleet, the bridge's craft
-// queue and hand-crafting.
-void DrawCraftPanel(World& world, FleetShip& current, float width);
+// The left panel, in three tabs: Build (an icon per placeable item with
+// its count: click to build it, right click to hand-craft one; then what is
+// selected, its facing and the settings new ones get, or while pasting, the
+// blueprint and what it costs), Craft (hand-crafting) and Cargo (everything
+// else in the inventory); and under them, always, the bridge's craft queue.
+void DrawBridgePanel(Ship& ship, float width);
+// The war effort's tracker, over the grid's top-left corner (`min`): the
+// act under way and its open requisitions, each quota line's quota in a
+// line, and the War effort window's button. Folds to its heading.
+void DrawWarTracker(World& world, ImVec2 min);
+// The War effort window (J), while it's open: every delivery taken at home,
+// the act's requisitions and the quota lines, with picking their goods.
+void DrawWarEffortWindow(World& world, const FleetShip& current);
 // The inspector window, while a building is inspected (clicked on the grid;
 // Esc or its cross closes it), where it was last moved to and at the size it
 // was last resized to (at first, in the middle of the screen): a heading with its picture and name,
@@ -686,14 +695,12 @@ void BuildingDetails(const Building& b, bool in_tooltip);
 
 // ui_fleet.cpp
 
-// The tabs over the grid, one per ship: a click shows that ship, a
-// double-click renames it. `width` is the column's: the ship tabs scroll
-// sideways in what's left of it when there are too many to fit.
-void DrawFleetStrip(World& world, float width);
+// The right panel: building a new ship, then a row per ship (a docked
+// group is one) with where it is and how its route stands: a click shows
+// that ship, a double-click renames it. Scrolls when they don't all fit.
+void DrawFleetPanel(World& world, float width);
 // The ship before or after the one shown (`step` -1 or 1), going round.
 void CycleShip(const Fleet& fleet, int step);
-// The fleet, in the right panel: building a new ship and the freight route.
-void DrawFleetSection(World& world, const FleetShip& current);
 // Docking, in ship `ship`'s bridge inspector: the ships docked with it and
 // whether its bridge is the active one, undocking each pair, and docking
 // another ship in its sector on either end.
@@ -759,7 +766,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail);
 
 // ui_blueprints.cpp
 
-// The Blueprints window (B, or Library in the left panel): the blueprints
+// The Blueprints window (B, or Blueprints in the top bar): the blueprints
 // saved in `dir`, to paste, rename, delete or copy as text, and saving the
 // clipboard into it or importing a blueprint copied as text.
 void DrawBlueprintLibrary(const std::filesystem::path& dir);

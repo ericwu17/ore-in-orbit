@@ -1,9 +1,8 @@
-// ui.cpp — the game screen (DrawPlaying): the build palette, the grid or
-// the star map, and the craft panel side by side, the fleet's tabs over
-// them and the hint bar under them, banners and toasts over the grid, the
-// windows over it all (the inspector, the keys), and the pause menu. Its
-// parts are in
-// the other ui_*.cpp files (see ui_internal.h).
+// ui.cpp — the game screen (DrawPlaying): the top bar across it, then the
+// bridge panel, the grid or the star map, and the fleet panel side by side,
+// the hint bar under the grid; the war effort's tracker, banners and toasts
+// over the grid, the windows over it all (the inspector, the keys), and the
+// pause menu. Its parts are in the other ui_*.cpp files (see ui_internal.h).
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 
@@ -252,6 +251,7 @@ void LeaveGame(Screen& screen) {
     g_build.inspected_building = nullptr;
     LeaveBlueprintTool();  // the clipboard stays, to paste into another game
     g_blueprints.show_library = false;
+    g_fleet.show_war_effort = false;
     g_build.show_keys = false;
     g_settings = {};
     g_undo.clear();
@@ -293,17 +293,15 @@ void Hint(const char* key, const char* does) {
 }
 
 // The bar under the grid (`min`, `width` across): the keys that do
-// something now, for the tool in hand, and the "Keys" button that opens
-// the overlay of all of them.
+// something now, for the tool in hand. (The top bar's Keys button opens
+// the overlay of all of them.)
 void DrawHintBar(ImVec2 min, float width) {
     const float fh = ImGui::GetFrameHeight();
     const BlueprintUiState& bp = g_blueprints;
     ImGui::SetCursorScreenPos(min);
     ImGui::BeginChild("##hints", ImVec2(width, fh), ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    const std::string keys_label = std::string(KeyName(Action::KeysList)) + " Keys";
-    const float keys_w = ImGui::CalcTextSize(keys_label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    ImGui::PushClipRect(min, ImVec2(min.x + width - keys_w - ImGui::GetStyle().ItemSpacing.x, min.y + fh), true);
+    ImGui::PushClipRect(min, ImVec2(min.x + width, min.y + fh), true);
     ImGui::SetCursorPosY((fh - ImGui::GetTextLineHeight()) * 0.5f);
     if (g_fleet.placing && !g_map.shown) {
         Hint("LMB", "launch it on the docking port nearest the mouse");
@@ -357,11 +355,80 @@ void DrawHintBar(ImVec2 min, float width) {
         Hint("Shift", "settings");
     }
     ImGui::PopClipRect();
-    ImGui::SetCursorPos(ImVec2(width - keys_w, 0.0f));
+    ImGui::EndChild();
+}
+
+// A button of the top bar: `label`, then its key in dim text, selected
+// (steel) while what it opens is open. Returns true when clicked.
+bool TopBarButton(const char* label, Action key, bool open, const char* tip) {
+    const std::string text = std::string(label) + "  " + KeyName(key);
+    const bool pressed = theme::SegmentedButton((text + "##" + label).c_str(), open);
+    ImGui::SetItemTooltip("%s (%s)", tip, KeyName(key));
+    ImGui::SameLine();
+    return pressed;
+}
+
+// The bar across the top of the game screen (`width` across): the pause
+// menu, the windows and views (the star map, the war effort, the Shop, the
+// encyclopedia, the blueprint library), and on the right the currency to
+// spend and the keys overlay.
+void DrawTopBar(World& world, bool& paused, float width) {
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const float fh = ImGui::GetFrameHeight();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    if (ImGui::Button("Menu")) {
+        paused = true;
+        PlayUi(audio::Sound::UiPanelOpen);
+    }
+    ImGui::SetItemTooltip("Pause: settings, the main menu (%s)", KeyName(Action::Pause));
+    ImGui::SameLine(0.0f, style.ItemSpacing.x * 3.0f);
+    if (TopBarButton("Map", Action::StarMap, g_map.shown, "The star map: sectors, and jumping between them"))
+        ShowStarMap(!g_map.shown);
+    FleetUiState& f = g_fleet;
+    if (TopBarButton("War effort", Action::WarEffort, f.show_war_effort,
+                     "Every delivery, the standing quotas, and picking what they ask for")) {
+        f.show_war_effort = !f.show_war_effort;
+        PlayUi(f.show_war_effort ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
+    }
+    {
+        const Progress& progress = world.get_fleet().get_progress();
+        const std::string shop = "Shop (" + std::to_string(progress.points()) + " " + kPointsShort + ")##shop";
+        if (theme::SegmentedButton(shop.c_str(), f.show_shop)) {
+            f.show_shop = !f.show_shop;
+            PlayUi(f.show_shop ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
+        }
+        ImGui::SetItemTooltip("Spend %s on new technology (the deliveries earn them)", kPointsName);
+        ImGui::SameLine();
+    }
+    if (TopBarButton("Encyclopedia", Action::Encyclopedia, g_encyclopedia.shown,
+                     "Look up any item, building, tech or ship, and its supply chain"))
+        ToggleEncyclopedia();
+    BlueprintUiState& bp = g_blueprints;
+    if (TopBarButton("Blueprints", Action::Blueprints, bp.show_library,
+                     "The blueprint library: saved blueprints, the clipboard, import and export.\n"
+                     "On the grid, copy an area and paste it with the keys")) {
+        bp.show_library = !bp.show_library;
+        PlayUi(bp.show_library ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
+    }
+    // On the right: the keys overlay, and before it the currency.
+    const std::string keys_label = std::string("Keys  ") + KeyName(Action::KeysList) + "##keys";
+    const float keys_w = ImGui::CalcTextSize(keys_label.c_str(), nullptr, true).x + style.FramePadding.x * 2.0f;
+    const Progress& progress = world.get_fleet().get_progress();
+    const std::string points = std::to_string(progress.points()) + " " + kPointsName + " to spend";
+    const float points_w = ImGui::CalcTextSize(points.c_str()).x;
+    const float right = min.x + width;
+    const float points_x = right - keys_w - style.ItemSpacing.x * 2.0f - points_w;
+    if (points_x > ImGui::GetCursorScreenPos().x) {
+        ImGui::SetCursorScreenPos(ImVec2(points_x, min.y));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(progress.points() > 0 ? theme::kAccent : theme::kTextDim, "%s", points.c_str());
+        ImGui::SameLine();
+    }
+    ImGui::SetCursorScreenPos(ImVec2(right - keys_w, min.y));
     if (theme::SegmentedButton(keys_label.c_str(), g_build.show_keys, ImVec2(keys_w, fh)))
         g_build.show_keys = !g_build.show_keys;
     ImGui::SetItemTooltip("Every key and mouse control (%s)", KeyName(Action::KeysList));
-    ImGui::EndChild();
+    ImGui::SetCursorScreenPos(ImVec2(min.x, min.y + fh));
 }
 
 // The keys overlay (? or the Keys button): every control, in a table.
@@ -400,6 +467,7 @@ void DrawKeysWindow() {
         {KeyName(Action::Undo), "Undo the last build: placing, removing, a paste or a settings change"},
         {KeyName(Action::Blueprints), "Blueprint library"},
         {KeyName(Action::Encyclopedia), "Encyclopedia (over a building: look it up)"},
+        {KeyName(Action::WarEffort), "War effort: every delivery and quota"},
         {KeyName(Action::StarMap), "Star map"},
         {ships.c_str(), "Previous / next ship"},
         {KeyName(Action::KeysList), "This list"},
@@ -440,7 +508,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // the docking port armed, or puts the copy / paste tool away, or the
     // building picked to place, then
     // closes what's open, one at a time:
-    // the Build a new ship window, the Shop, the
+    // the Build a new ship window, the Shop, the War effort window, the
     // encyclopedia, the inspector, the keys overlay, the star map, the
     // Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
@@ -470,6 +538,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_fleet.show_build = false;
         else if (g_fleet.show_shop)
             g_fleet.show_shop = false;
+        else if (g_fleet.show_war_effort)
+            g_fleet.show_war_effort = false;
         else if (g_encyclopedia.shown)
             ToggleEncyclopedia();
         else if (g_build.inspected) {
@@ -564,6 +634,10 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             bp.show_library = !bp.show_library;
         if (ActionPressed(Action::Encyclopedia))
             LookUpOrToggleEncyclopedia(hovered);
+        if (ActionPressed(Action::WarEffort)) {
+            g_fleet.show_war_effort = !g_fleet.show_war_effort;
+            PlayUi(g_fleet.show_war_effort ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
+        }
         if (ActionPressed(Action::Undo) && !g_map.shown)
             UndoBuildAction(hovered, hovered_ship->id);
     }
@@ -572,22 +646,27 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     BeginFullscreenPage("##playing", ImGuiWindowFlags_NoScrollWithMouse);
     const float fh = ImGui::GetFrameHeight();
     const float gap = ImGui::GetStyle().WindowPadding.x * 2.0f;
-    const float palette_w = fh * 11.0f;
-    const float craft_w = fh * 12.0f;
-    DrawBuildPalette(ship, palette_w);
-    ImGui::SameLine(0.0f, gap);
-    const ImVec2 column_min = ImGui::GetCursorScreenPos();
-    ImVec2 column_avail = ImGui::GetContentRegionAvail();
-    column_avail.x = std::max(0.0f, column_avail.x - craft_w - gap);
-    // The middle column: the fleet's tabs, the grid under them, and the
-    // hint bar under that.
-    DrawFleetStrip(world, column_avail.x);
-    const float strip_h = fh + ImGui::GetStyle().ItemSpacing.y;
-    const ImVec2 grid_min(column_min.x, column_min.y + strip_h);
-    const ImVec2 grid_avail(column_avail.x, std::max(0.0f, column_avail.y - strip_h * 2.0f));
-    ImGui::SetCursorScreenPos(grid_min);
-    // The strip may have switched ships, or renamed this one.
+    const float panel_w = fh * 11.0f;
+    const float fleet_w = fh * 12.0f;
+    // The top bar, across everything; under it the bridge panel (left),
+    // the grid or the star map with the hint bar under it, and the fleet
+    // panel (right).
+    DrawTopBar(world, paused, ImGui::GetContentRegionAvail().x);
+    ImGui::SetCursorScreenPos(
+        ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + ImGui::GetStyle().ItemSpacing.y));
+    const ImVec2 row_min = ImGui::GetCursorScreenPos();
+    const ImVec2 row_avail = ImGui::GetContentRegionAvail();
+    // The fleet panel first: it may switch ships, or rename this one.
+    ImGui::SetCursorScreenPos(ImVec2(row_min.x + row_avail.x - fleet_w, row_min.y));
+    DrawFleetPanel(world, fleet_w);
     FleetShip& shown = CurrentShip(world.get_fleet());
+    ImGui::SetCursorScreenPos(row_min);
+    DrawBridgePanel(shown.ship, panel_w);
+    const ImVec2 grid_min(row_min.x + panel_w + gap, row_min.y);
+    const float strip_h = fh + ImGui::GetStyle().ItemSpacing.y;
+    const ImVec2 grid_avail(std::max(0.0f, row_avail.x - panel_w - fleet_w - gap * 2.0f),
+                            std::max(0.0f, row_avail.y - strip_h));
+    ImGui::SetCursorScreenPos(grid_min);
     if (g_map.shown) {
         g_build.hover_cell.reset();
         DrawStarMap(world, shown, grid_avail);
@@ -601,14 +680,17 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         delivery_h += DrawTransitBanner(world, shown, grid_min, grid_avail, delivery_h);
         DrawJumpTransition(shown.id, grid_min, grid_avail);
         DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
+        // The war effort's tracker, over the grid's top-left corner (the
+        // star map has its sector panel there).
+        const float inset = ImGui::GetStyle().WindowPadding.x;
+        DrawWarTracker(world, ImVec2(grid_min.x + inset, grid_min.y + inset));
     }
     DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
-    ImGui::SetCursorScreenPos(ImVec2(column_min.x + column_avail.x + gap, column_min.y));
-    DrawCraftPanel(world, shown, craft_w);
     if (!paused) {
         DrawBlueprintLibrary(blueprints_dir);
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
+        DrawWarEffortWindow(world, shown);
         DrawEncyclopediaWindow(world, shown);
         DrawInspectorWindow(world, shown);
         DrawKeysWindow();
