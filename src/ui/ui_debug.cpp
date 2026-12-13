@@ -24,7 +24,7 @@ struct DebugGiveState {
 DebugGiveState g_debug_give;
 
 // The debug menu, while a game is on: pause and single-step the simulation,
-// give the bridge any items, reveal the map, charge the thrusters, and
+// give the bridge any items, charge the thrusters, and
 // complete deliveries. It is
 // a developer tool, so it is drawn in stock Dear ImGui (dark colors,
 // default sizes), not the game's theme.
@@ -107,9 +107,6 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
         ImGui::TextDisabled("In %s's bridge: %d", current.name.c_str(), inventory.count(give.kind));
 
         ImGui::SeparatorText("Travel");
-        if (ImGui::Button("Reveal the map"))
-            world.reveal_map();
-        ImGui::SameLine();
         if (ImGui::Button("Charge thrusters")) {
             // Straight in: thrusters take no fuel cells from belts.
             for (const GridPos p : current.ship.placement_order())

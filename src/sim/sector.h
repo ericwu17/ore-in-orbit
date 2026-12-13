@@ -13,9 +13,11 @@
 // one raw resource (kFieldReserveFactor times the usual reserves, gathered
 // kFieldBonus% faster), and sometimes a minor one of another at the usual
 // reserves; nothing else. Iron and copper never share a sector, so the
-// simplest component, a circuit, takes ore from two places. The
-// well-stocked sectors have a field each of iron, copper, silica and carbon
-// between them; iridium fields lie further out. So a factory has to bring
+// simplest component, a circuit, takes ore from two places. Every map has
+// the same number of fields of each ore (kFieldShares), spread so that
+// fields of one ore lie as far apart as they can. The well-stocked sectors
+// have a field each of iron, copper, silica and carbon between them;
+// iridium fields lie further out. So a factory has to bring
 // ore together from several places: haulers on freight routes (see
 // fleet.h) are how.
 //
@@ -28,8 +30,9 @@
 // makes there home. The other sectors hold more of what they have than
 // home does.
 //
-// What the player knows: a sector a ship has been to is visited. It and
-// its neighbors are known: shown on the map, with their resources.
+// The whole map is on show from the start, every sector with its
+// resources, for planning jumps and routes. A sector a ship has been to is
+// visited (ringed on the map).
 #pragma once
 
 #include "sim/reserves.h"
@@ -71,7 +74,7 @@ public:
     // About kStarMapSize sectors scattered around home (sector 0, visited),
     // each linked to its nearest neighbors and all of them reachable, laid
     // out, named and stocked from `seed`: the same seed, the same map, with
-    // the well-stocked sectors around home.
+    // the well-stocked sectors around home and the fields spread evenly.
     static StarMap generate(std::uint64_t seed);
 
     int size() const { return static_cast<int>(sectors.size()); }
@@ -79,9 +82,6 @@ public:
     Sector& at(int i) { return sectors[static_cast<std::size_t>(i)]; }
     const std::vector<Sector>& all() const { return sectors; }
     bool linked(int a, int b) const;
-    // Visited, or next to a sector that is: shown on the map, with what's
-    // there.
-    bool known(int i) const;
 
     // What every sector together has left of each raw resource.
     Reserves total_left() const;
@@ -107,3 +107,10 @@ constexpr int kFieldBonus = 50;
 // How many well-stocked sectors there are around home, home not counted:
 // between them, a field of each common ore.
 constexpr int kSafeSectors = 6;
+// How the sectors other than home share out the fields, by kRawResources
+// index (iron, copper, silica, carbon, iridium): of kStarMapSize - 1 = 23,
+// 4 iron, 5 copper, 5 silica, 5 carbon and 4 iridium. With each field
+// holding kFieldReserveFactor times kSectorReserves, which already allow
+// for how much more iron the factory eats than anything else, that gives
+// each ore about the same number of acts' worth.
+constexpr int kFieldShares[] = {4, 5, 5, 5, 4};
