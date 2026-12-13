@@ -391,6 +391,7 @@ void test_dock_geometry() {
     closing = fleet.dock_on(b, DockSide::Bottom);
     assert(closing && closing->on(d, DockSide::Top));
     // Undocked from a, b leaves alone: d still meets a through c.
+    assert(fleet.undocking_with(b, a) == (std::vector<int>{b}));
     assert(fleet.undock_from(b, a) && !fleet.docked(b));
     assert(fleet.group(a).size() == 3 && !fleet.dock_on(d, DockSide::Top));
     assert(fleet.dock(a, b) == FleetResult::Ok && fleet.dock_on(b, DockSide::Bottom));
@@ -430,6 +431,12 @@ void test_undock_from() {
     assert(fleet.set_port_lane(b, DockSide::Right, 0, PortMode::Out));
     // Only ships docked to each other.
     assert(!fleet.undock_from(c, a) && !fleet.undock_from(a, a));
+    assert(fleet.undocking_with(c, a).empty() && fleet.undocking_with(a, a).empty());
+    // What would leave, without leaving.
+    assert(fleet.undocking_with(b, a) == (std::vector<int>{b, c}));
+    assert(fleet.undocking_with(b, c) == (std::vector<int>{b, a}));
+    assert(fleet.undocking_with(c, b) == (std::vector<int>{c}));
+    assert(fleet.group(a).size() == 3);
     assert(fleet.undock_from(b, a));
     assert(!fleet.docked(a) && fleet.group(b) == (std::vector<int>{b, c}));
     // The lanes between the parts close; those within stay as they were.

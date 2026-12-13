@@ -1386,6 +1386,16 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                         s.fleet_ship->id == ship_id && g_build.selected == ItemKind::BeltTunnel, s.at, view_origin,
                         cell);
     }
+    // The ships that would leave, while the mouse is on a lane pop-over's
+    // Undock button.
+    if (!g_lane.would_leave.empty()) {
+        std::vector<Shown> leaving;
+        for (const Shown& s : view)
+            if (std::find(g_lane.would_leave.begin(), g_lane.would_leave.end(), s.fleet_ship->id) !=
+                g_lane.would_leave.end())
+                leaving.push_back(s);
+        DrawGhostHulls(draw, fleet, leaving, view_origin, cell, theme::U32(theme::kBad, 0.35f));
+    }
     // Docking: the armed port, and where the ship (and its group) whose port
     // the mouse is on in the picker would go.
     if (armed) {

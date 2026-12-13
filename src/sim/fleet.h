@@ -374,6 +374,10 @@ public:
     // between the two parts as undock does. The group splits in two. False
     // if the two aren't docked to each other.
     bool undock_from(int id, int from);
+    // The ships undock_from(id, from) would take away: `id` first, then
+    // those joined to `from` only through it. None if the two aren't docked
+    // to each other.
+    std::vector<int> undocking_with(int id, int from) const;
     // Sets lane `lane` of the dock between `a` and `b` (`a` its ship `a`,
     // numbered as `a`'s port numbers it); false if there's no such dock or
     // lane.

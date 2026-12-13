@@ -665,11 +665,13 @@ void DrawCraftPanel(World& world, FleetShip& current, float width);
 void DrawInspectorWindow(World& world, FleetShip& shown);
 // The lane of a docked port whose pop-over is open (clicking the lane on
 // the grid opens it): which way that one lane carries items, and undocking
-// the whole port.
+// its ship. While the mouse is on the Undock button, the ships that would
+// leave (set each frame by the pop-over; the grid shows them in red).
 struct LaneUiState {
     int ship = 0;
     DockSide side = DockSide::Left;
     int lane = 0;
+    std::vector<int> would_leave;
 };
 extern LaneUiState g_lane;
 inline constexpr const char* kLanePopover = "##dock_lane";

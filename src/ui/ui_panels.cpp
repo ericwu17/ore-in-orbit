@@ -539,7 +539,7 @@ char ArrowOf(Direction d) {
 LaneUiState g_lane;
 
 void OpenLanePopover(int ship_id, DockSide side, int lane) {
-    g_lane = {ship_id, side, lane};
+    g_lane = {ship_id, side, lane, {}};
     ImGui::OpenPopup(kLanePopover);
     PlayUi(audio::Sound::UiPanelOpen);
 }
@@ -549,6 +549,7 @@ void OpenLanePopover(int ship_id, DockSide side, int lane) {
 // port's ship (and those docked on through it: Fleet::undock_from) from the
 // ship across it.
 void DrawLanePopover(Fleet& fleet) {
+    g_lane.would_leave.clear();
     if (!ImGui::BeginPopup(kLanePopover))
         return;
     const LaneUiState lane = g_lane;
@@ -588,6 +589,8 @@ void DrawLanePopover(Fleet& fleet) {
         fleet.undock_from(ship->id, other.id);
         PlayUi(audio::Sound::GameCargoLaunch);
         ImGui::CloseCurrentPopup();
+    } else if (ImGui::IsItemHovered()) {
+        g_lane.would_leave = fleet.undocking_with(ship->id, other.id);
     }
     ImGui::SetItemTooltip("Undocks %s from %s, taking along every ship docked on through it: what's on the "
                           "lanes between them goes back to each one's bridge",

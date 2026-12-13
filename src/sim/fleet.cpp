@@ -382,11 +382,11 @@ bool Fleet::undock(int id) {
     return any;
 }
 
-bool Fleet::undock_from(int id, int from) {
+std::vector<int> Fleet::undocking_with(int id, int from) const {
     if (id == from || std::none_of(docks.begin(), docks.end(), [&](const Dock& d) {
             return (d.a == id && d.b == from) || (d.a == from && d.b == id);
         }))
-        return false;
+        return {};
     // The ships that stay: joined to `from` without going through `id`.
     std::vector<int> stays{from};
     for (std::size_t i = 0; i < stays.size(); ++i)
@@ -396,10 +396,21 @@ bool Fleet::undock_from(int id, int from) {
                 if (other != id && std::find(stays.begin(), stays.end(), other) == stays.end())
                     stays.push_back(other);
             }
-    const auto staying = [&](int ship) { return std::find(stays.begin(), stays.end(), ship) != stays.end(); };
+    std::vector<int> leaving{id};
+    for (const int member : group(id))
+        if (member != id && std::find(stays.begin(), stays.end(), member) == stays.end())
+            leaving.push_back(member);
+    return leaving;
+}
+
+bool Fleet::undock_from(int id, int from) {
+    const std::vector<int> leaving = undocking_with(id, from);
+    if (leaving.empty())
+        return false;
+    const auto goes = [&](int ship) { return std::find(leaving.begin(), leaving.end(), ship) != leaving.end(); };
     // Every dock between the two parts (each one `id`'s).
     for (auto it = docks.begin(); it != docks.end();) {
-        if (staying(it->a) == staying(it->b)) {
+        if (goes(it->a) == goes(it->b)) {
             ++it;
             continue;
         }
