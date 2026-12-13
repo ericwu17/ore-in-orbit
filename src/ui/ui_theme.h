@@ -135,7 +135,6 @@ void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, Frame frame, float alph
 enum class PixelIcon {
     Map,
     Shop,
-    War,
     Encyclopedia,
     Blueprints,
     Keys,

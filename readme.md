@@ -129,10 +129,11 @@ hollow one while every one there waits on a tech). Click it on the map to
 see what it asks for, how much is in, and what it pays. Mining elsewhere
 means hauling the goods home.
 
-There are two kinds of delivery, both listed in the War effort window (J,
-or War effort in the top bar). A tracker over the grid's top-left corner
-shows the act under way, its open requisitions and how far each quota has
-got (click its heading to fold it):
+There are two kinds of delivery, both listed in the war effort's tracker
+over the grid's top-left corner, headed with the act under way (click its
+heading to fold it). It lists every requisition of the act and each
+standing quota, what they want and how much is in, where to pick the
+quotas' goods, and the currency to spend:
 
 - Requisitions, told in six acts, written out by hand: The call-up,
   Convoys, Forward depots, The drydocks, Iridium and The flagship. The war
@@ -187,7 +188,7 @@ feed deliveries, and only at home: away from home they take nothing.
 
 Each delivery made pays out currency (a placeholder name, set in one place
 in `deliveries.h`): one for every 25 raw resources its goods take. Currency
-buys techs and research in the Shop (in the top bar, or from the War effort window;
+buys techs and research in the Shop (in the top bar, or from the war effort's tracker;
 no sector to visit), and techs unlock recipes and bigger ship layouts.
 Locked recipes show greyed out, marked with the tech that unlocks them
 ("T2"), and a delivery asking for something locked waits for its tech.
@@ -476,7 +477,7 @@ Shop's ? beside each tech, and clicking an item under a delivery.
 
 - **Escape**: back to the main menu (from the save list or the credits). In
   the game it first puts away the copy / paste tool, then closes what's
-  open, one at a time (Build a new ship, the Shop, the War effort window,
+  open, one at a time (Build a new ship, the Shop,
   the encyclopedia, the inspector, the keys
   overlay, the star map, the
   Blueprints window), and then opens the pause menu, whose Main menu saves
@@ -531,8 +532,6 @@ Shop's ? beside each tech, and clicking an item under a delivery.
 - **B**, or Blueprints in the top bar: the Blueprints window (saved
   blueprints, the clipboard, import and export).
 - **E**: the encyclopedia; over a building on the grid, its entry.
-- **J**: the War effort window: every delivery, and picking what the
-  quotas ask for.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
   simulation, give the bridge items, charge the thrusters,
   nearly run the sector out (20 of each left), complete any open delivery, give currency, grant any
@@ -818,7 +817,7 @@ One directory per layer under `src/`; includes name their layer
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
     ship): building, removing, copying and pasting with the mouse.
   - `ui_panels.cpp` — the bridge panel (left: Build, Craft and Cargo tabs
-    over the craft queue), the war effort's tracker and window, the Shop
+    over the craft queue), the war effort's tracker, the Shop
     window, and the inspector window.
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and
     each act done.

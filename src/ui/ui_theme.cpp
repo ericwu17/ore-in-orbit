@@ -330,7 +330,7 @@ void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, Frame frame, float alph
 namespace {
 
 // The icons, one character per art pixel (see PaletteColor).
-constexpr std::array<std::array<const char*, 16>, 10> kIcons = {{
+constexpr std::array<std::array<const char*, 16>, 9> kIcons = {{
     // Map: stars joined, the one here amber.
     {{"................", "..........kk....", ".........kTTk...", ".........kTtk...", "..kk......kk....",
       ".kTTk....k......", ".kttk...k.......", "..kk.k.k........", "......kkk.......", "......kAak......",
@@ -341,11 +341,6 @@ constexpr std::array<std::array<const char*, 16>, 10> kIcons = {{
       "..kAak.aa..kdk..", "..kAak.aa..kdk..", "..kaak.aa..kdk..", "..kaak.aa..kdk..", "..kaak.aa..kdk..",
       "..kaadk...kddk..", "...kaddkkkkdk...", "....kaddddddk...", ".....kkkkkk.....", "................",
       "................"}},
-    // War: a red pennant on a pole.
-    {{"................", "...kk...........", "...kgkkkkkkkk...", "...kgkrrrrrrrk..", "...kgkrrwrrrrk..",
-      "...kgkrwwwrrk...", "...kgkrrwrrrrk..", "...kgkrrrrrrrk..", "...kgkkkkkkkk...", "...kgk..........",
-      "...kgk..........", "...kgk..........", "...kgk..........", "..kkkkk.........", "..kgggk.........",
-      "..kkkkk........."}},
     // Encyclopedia: a book.
     {{"................", "..kkkkkkkkkkk...", "..kssssssssSk...", "..kskwwwwwksk...", "..kskkkkkkksk...",
       "..kskwwwwksSk...", "..kskkkkkkksk...", "..ksssssssssk...", "..ksssaaassSk...", "..ksssaaasssk...",

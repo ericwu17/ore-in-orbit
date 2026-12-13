@@ -11,7 +11,7 @@
 //   ui_draw.cpp        drawing buildings, items and icons into a draw list
 //   ui_grid.cpp        the ship build grid: camera, building, copy and paste
 //   ui_panels.cpp      the bridge panel (left: build, craft, cargo), the war
-//                      effort's tracker and window, the Shop; and the
+//                      effort's tracker, the Shop; and the
 //                      inspector window
 //   ui_fleet.cpp       the fleet panel (right) and windows, and the star map
 //   ui_blueprints.cpp  the Blueprints window (the library)
@@ -112,7 +112,6 @@ enum class Action {
     Undo,
     Blueprints,
     Encyclopedia,
-    WarEffort,
     KeysList,
     TurnViewLeft,  // the ship view a quarter turn
     TurnViewRight,
@@ -331,9 +330,6 @@ struct FleetUiState {
     bool placing_copy_route = false;
     // The Shop window, where points buy techs.
     bool show_shop = false;
-    // The War effort window (J): every delivery, and picking the quotas'
-    // goods.
-    bool show_war_effort = false;
     // The ship last scrolled into view in the fleet list (a group's first
     // ship): the one shown scrolls into view when it changes.
     std::optional<int> list_in_view;
@@ -654,13 +650,11 @@ std::optional<ItemKind> ComboSearchItemOptions(std::optional<ItemKind> current);
 // blueprint and what it costs), Craft (hand-crafting) and Cargo (everything
 // else in the inventory); and under them, always, the bridge's craft queue.
 void DrawBridgePanel(Ship& ship, float width);
-// The war effort's tracker, over the grid's top-left corner (`min`): the
-// act under way and its open requisitions, each quota line's quota in a
-// line, and the War effort window's button. Folds to its heading.
-void DrawWarTracker(World& world, ImVec2 min);
-// The War effort window (J), while it's open: every delivery taken at home,
-// the act's requisitions and the quota lines, with picking their goods.
-void DrawWarEffortWindow(World& world, const FleetShip& current);
+// The war effort's tracker, over the grid's top-left corner (`min`), at
+// most `max_h` tall (it scrolls past that): every delivery taken at home,
+// the act's requisitions and the quota lines, with picking their goods,
+// and the points to spend. Folds to its heading, the act under way.
+void DrawWarTracker(World& world, const FleetShip& current, ImVec2 min, float max_h);
 // The inspector window, while a building is inspected (clicked on the grid;
 // Esc or its cross closes it), where it was last moved to and at the size it
 // was last resized to (at first, in the middle of the screen): a heading with its picture and name,

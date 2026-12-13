@@ -1,6 +1,5 @@
 // ui_panels.cpp — the game screen's bridge panel (left: build, craft and
-// cargo, over the craft queue), the war effort's tracker and window, the
-// Shop, and the inspector window (see ui_internal.h).
+// cargo, over the craft queue), the war effort's tracker, the Shop, and the inspector window (see ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -1019,8 +1018,9 @@ void DrawDeliveries(World& world, const FleetShip& current) {
     // The act under way, and its requisitions: the open ones first.
     const int act = progress.act();
     if (act < war_act_count()) {
-        const std::string heading = "Act " + std::to_string(act + 1) + " of " + std::to_string(war_act_count()) +
-                                    ": " + war_acts()[static_cast<std::size_t>(act)].name;
+        // (The tracker's heading names the act.)
+        const std::string heading =
+            "Requisitions, act " + std::to_string(act + 1) + " of " + std::to_string(war_act_count());
         theme::SubHeading(heading.c_str());
         std::vector<std::size_t> reqs;
         for (const std::size_t d : progress.act_requisitions(act))
@@ -1109,91 +1109,30 @@ void DrawDeliveries(World& world, const FleetShip& current) {
     ImGui::PopTextWrapPos();
 }
 
-// What delivery `d` has in of what it wants, over all its goods.
-std::pair<int, int> DeliveredTotal(const Progress& progress, std::size_t d) {
-    int have = 0;
-    int need = 0;
-    for (const ItemStack& s : progress.delivery(d).wants) {
-        have += std::min(progress.delivered(d, s.kind), s.count);
-        need += s.count;
-    }
-    return {have, need};
-}
-
 }  // namespace
 
-void DrawWarEffortWindow(World& world, const FleetShip& current) {
-    FleetUiState& f = g_fleet;
-    if (!f.show_war_effort)
-        return;
-    const float fh = ImGui::GetFrameHeight();
-    ImGui::SetNextWindowSize(ImVec2(fh * 20.0f, fh * 26.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-    if (ImGui::Begin("War effort", &f.show_war_effort, ImGuiWindowFlags_NoCollapse)) {
-        theme::DecorateWindow();
-        DrawDeliveries(world, current);
-    }
-    ImGui::End();
-}
-
-void DrawWarTracker(World& world, ImVec2 min) {
+void DrawWarTracker(World& world, const FleetShip& current, ImVec2 min, float max_h) {
     Progress& progress = world.get_fleet().get_progress();
     const float fh = ImGui::GetFrameHeight();
     ImGui::SetCursorScreenPos(min);
-    theme::BeginFramedChild("##war_tracker", ImVec2(fh * 12.0f, 0.0f),
+    theme::BeginFramedChild("##war_tracker", ImVec2(fh * 16.0f, 0.0f),
                             ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
-                            ImGuiWindowFlags_NoScrollbar);
+                            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     const int act = progress.act();
     const std::string heading =
         act < war_act_count()
             ? "Act " + std::to_string(act + 1) + ": " + war_acts()[static_cast<std::size_t>(act)].name + "###tracker"
             : std::string("War effort###tracker");
     if (theme::CollapsingSection(heading.c_str())) {
-        ImGui::PushTextWrapPos(0.0f);
-        if (progress.open_deliveries().empty())
-            ImGui::TextColored(theme::kWarnText, "No delivery can be made yet: buy a tech in the Shop");
-        // The act's open requisitions, with their goods.
-        if (act < war_act_count())
-            for (const std::size_t d : progress.act_requisitions(act)) {
-                if (!progress.open(d))
-                    continue;
-                const Delivery& delivery = progress.delivery(d);
-                ImGui::PushID(static_cast<int>(d));
-                ImGui::TextUnformatted(delivery.name.c_str());
-                ImGui::SameLine();
-                ImGui::TextColored(theme::kGood, "+%d %s", delivery.points, kPointsShort);
-                DeliveryGoods(progress, d);
-                ImGui::PopID();
-            }
-        // A line per open quota: how much of it is in.
-        for (int line = 0; line < quota_line_count(); ++line) {
-            const std::optional<std::size_t> now = progress.quota_current(line);
-            if (!progress.line_open(line) || !now)
-                continue;
-            const Delivery& delivery = progress.delivery(*now);
-            const auto [have, need] = DeliveredTotal(progress, *now);
-            ImGui::PushID(1'000'000 + line);
-            ImGui::TextColored(theme::kTextDim, "%s", delivery.name.c_str());
-            const std::string amount = Fraction(have, need);
-            ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(amount.c_str()).x);
-            ImGui::TextColored(have >= need ? theme::kGood : theme::kText, "%s", amount.c_str());
-            if (ImGui::BeginItemTooltip()) {
-                ImGui::Text("%s: +%d %s", delivery.name.c_str(), delivery.points, kPointsShort);
-                for (const ItemStack& s : delivery.wants)
-                    AmountLine(ItemIcon(s.kind), Fraction(progress.delivered(*now, s.kind), s.count), theme::kText,
-                               true);
-                ImGui::EndTooltip();
-            }
-            ImGui::PopID();
-        }
-        ImGui::PopTextWrapPos();
-        ImGui::Spacing();
-        const std::string open = std::string("War effort (") + KeyName(Action::WarEffort) + ")";
-        if (theme::Button(open.c_str(), ImVec2(-FLT_MIN, 0.0f))) {
-            g_fleet.show_war_effort = !g_fleet.show_war_effort;
-            PlayUi(g_fleet.show_war_effort ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
-        }
-        ImGui::SetItemTooltip("Every delivery, the standing quotas, and picking what they ask for");
+        // The heading stays put; what's under it scrolls, in what's left of
+        // `max_h` below the heading.
+        const float used = ImGui::GetCursorScreenPos().y - min.y + ImGui::GetStyle().WindowPadding.y;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, std::max(fh, max_h - used)));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        ImGui::BeginChild("##war_tracker_body", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
+        ImGui::PopStyleColor();
+        DrawDeliveries(world, current);
+        ImGui::EndChild();
     }
     theme::EndFramedChild();
 }

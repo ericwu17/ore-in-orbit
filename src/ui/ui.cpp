@@ -251,7 +251,6 @@ void LeaveGame(Screen& screen) {
     g_build.inspected_building = nullptr;
     LeaveBlueprintTool();  // the clipboard stays, to paste into another game
     g_blueprints.show_library = false;
-    g_fleet.show_war_effort = false;
     g_build.show_keys = false;
     g_settings = {};
     g_undo.clear();
@@ -370,7 +369,7 @@ bool TopBarButton(theme::PixelIcon icon, const char* label, Action key, bool ope
 }
 
 // The bar across the top of the game screen (`width` across): the pause
-// menu, the windows and views (the star map, the war effort, the Shop, the
+// menu, the windows and views (the star map, the Shop, the
 // encyclopedia, the blueprint library), and on the right the currency to
 // spend and the keys overlay.
 void DrawTopBar(World& world, bool& paused, float width) {
@@ -386,11 +385,6 @@ void DrawTopBar(World& world, bool& paused, float width) {
     if (TopBarButton(theme::PixelIcon::Map, "Map", Action::StarMap, g_map.shown, "The star map: sectors, and jumping between them"))
         ShowStarMap(!g_map.shown);
     FleetUiState& f = g_fleet;
-    if (TopBarButton(theme::PixelIcon::War, "War effort", Action::WarEffort, f.show_war_effort,
-                     "Every delivery, the standing quotas, and picking what they ask for")) {
-        f.show_war_effort = !f.show_war_effort;
-        PlayUi(f.show_war_effort ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
-    }
     {
         const Progress& progress = world.get_fleet().get_progress();
         const std::string shop = "Shop (" + std::to_string(progress.points()) + " " + kPointsShort + ")##shop";
@@ -472,7 +466,6 @@ void DrawKeysWindow() {
         {KeyName(Action::Undo), "Undo the last build: placing, removing, a paste or a settings change"},
         {KeyName(Action::Blueprints), "Blueprint library"},
         {KeyName(Action::Encyclopedia), "Encyclopedia (over a building: look it up)"},
-        {KeyName(Action::WarEffort), "War effort: every delivery and quota"},
         {KeyName(Action::StarMap), "Star map"},
         {ships.c_str(), "Previous / next ship"},
         {KeyName(Action::KeysList), "This list"},
@@ -513,9 +506,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // the docking port armed, or puts the copy / paste tool away, or the
     // building picked to place, then
     // closes what's open, one at a time:
-    // the Build a new ship window, the Shop, the War effort window, the
-    // encyclopedia, the inspector, the keys overlay, the star map, the
-    // Blueprints window. Not when it closed a dropdown or tooltip popup:
+    // the Build a new ship window, the Shop, the encyclopedia, the
+    // inspector, the keys overlay, the star map, the Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
     // open last frame.
     static bool popup_was_open = false;
@@ -543,8 +535,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_fleet.show_build = false;
         else if (g_fleet.show_shop)
             g_fleet.show_shop = false;
-        else if (g_fleet.show_war_effort)
-            g_fleet.show_war_effort = false;
         else if (g_encyclopedia.shown)
             ToggleEncyclopedia();
         else if (g_build.inspected) {
@@ -639,10 +629,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             bp.show_library = !bp.show_library;
         if (ActionPressed(Action::Encyclopedia))
             LookUpOrToggleEncyclopedia(hovered);
-        if (ActionPressed(Action::WarEffort)) {
-            g_fleet.show_war_effort = !g_fleet.show_war_effort;
-            PlayUi(g_fleet.show_war_effort ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
-        }
         if (ActionPressed(Action::Undo) && !g_map.shown)
             UndoBuildAction(hovered, hovered_ship->id);
     }
@@ -688,14 +674,13 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         // The war effort's tracker, over the grid's top-left corner (the
         // star map has its sector panel there).
         const float inset = ImGui::GetStyle().WindowPadding.x;
-        DrawWarTracker(world, ImVec2(grid_min.x + inset, grid_min.y + inset));
+        DrawWarTracker(world, shown, ImVec2(grid_min.x + inset, grid_min.y + inset), grid_avail.y - inset * 2.0f);
     }
     DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
     if (!paused) {
         DrawBlueprintLibrary(blueprints_dir);
         DrawBuildShipWindow(world, shown);
         DrawShopWindow(world);
-        DrawWarEffortWindow(world, shown);
         DrawEncyclopediaWindow(world, shown);
         DrawInspectorWindow(world, shown);
         DrawKeysWindow();
