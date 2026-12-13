@@ -251,7 +251,7 @@ void DeliveryRows(const World& world, ItemKind kind) {
     const std::vector<std::size_t> wanting = deliveries_wanting(progress, kind);
     if (wanting.empty())
         return;
-    ImGui::SeparatorText("Deliveries wanting it");
+    theme::SubHeading("Deliveries wanting it");
     for (const std::size_t d : wanting) {
         const Delivery& delivery = progress.delivery(d);
         int count = 0;
@@ -293,12 +293,12 @@ void DrawItemEntry(const World& world, const FleetShip& shown, ItemKind kind) {
     ImGui::TextUnformatted(item_description(kind));
 
     if (is_building(kind)) {
-        ImGui::SeparatorText("Stats");
+        theme::SubHeading("Stats");
         BuildingStats(kind);
     }
 
     // Where it comes from.
-    ImGui::SeparatorText("Made by");
+    theme::SubHeading("Made by");
     const std::vector<ItemKind> collectors = collectors_gathering(kind);
     if (!collectors.empty()) {
         Label("Gathered from the sector by");
@@ -324,7 +324,7 @@ void DrawItemEntry(const World& world, const FleetShip& shown, ItemKind kind) {
     // What it's wanted for: the deliveries first, the goals, then the
     // recipes.
     DeliveryRows(world, kind);
-    ImGui::SeparatorText("Used in");
+    theme::SubHeading("Used in");
     bool used = false;
     for (const Recipe* r : recipes_using(kind)) {
         RecipeRow(*r, progress);
@@ -369,13 +369,13 @@ void DrawTechEntry(const World& world, std::size_t t) {
     ImGui::Spacing();
     ImGui::TextUnformatted(tech.blurb);
     if (!progress.bought(t)) {
-        if (ImGui::SmallButton("Open the Shop")) {
+        if (theme::SmallButton("Open the Shop")) {
             g_fleet.show_shop = true;
             PlayUi(audio::Sound::UiPanelOpen);
         }
     }
 
-    ImGui::SeparatorText("Unlocks");
+    theme::SubHeading("Unlocks");
     for (const ItemKind kind : tech.unlocks) {
         ItemLink(kind, fh * 1.5f);
         ImGui::SameLine();
@@ -390,7 +390,7 @@ void DrawTechEntry(const World& world, std::size_t t) {
             TextLinkTo(ShipEntry(l));
         }
 
-    ImGui::SeparatorText("In the tree");
+    theme::SubHeading("In the tree");
     std::vector<Entry> before;
     for (const std::size_t p : tech_prerequisites(t))
         before.push_back(TechEntry(p));
@@ -410,7 +410,7 @@ void DrawTechEntry(const World& world, std::size_t t) {
 
     const std::vector<std::size_t> opens = progress.deliveries_opened_by(t);
     if (!opens.empty()) {
-        ImGui::SeparatorText("Deliveries waiting on it");
+        theme::SubHeading("Deliveries waiting on it");
         for (const std::size_t d : opens) {
             ImGui::Text("%s", progress.delivery(d).name.c_str());
             ImGui::SameLine();
@@ -462,14 +462,14 @@ void DrawShipEntry(const World& world, std::size_t l) {
     EndEntryHeader();
     ImGui::Spacing();
     ImGui::TextUnformatted(layout.description);
-    ImGui::SeparatorText("Hull");
+    theme::SubHeading("Hull");
     const GridSize bounds = layout_bounds(layout);
     ImGui::Text("%d cells of hull, %dx%d; %zu engines", layout_hull_count(layout), bounds.w, bounds.h,
                 layout.engines.size());
     DrawLayoutPicture(layout);
     ImGui::TextColored(theme::kTextDim, "Bridge amber, engines red-brown");
 
-    ImGui::SeparatorText("Cost");
+    theme::SubHeading("Cost");
     if (&layout == &starter_layout())
         ImGui::TextColored(theme::kTextDim, "A new game's flagship is one. Another costs:");
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
@@ -510,7 +510,7 @@ std::optional<Entry> DrawEntryList(const Progress& progress) {
                         kinds.push_back(k);
                 if (kinds.empty())
                     continue;
-                ImGui::SeparatorText(CategoryName(category));
+                theme::SubHeading(CategoryName(category));
                 IconFlow flow;
                 flow.Start(icon);
                 for (const ItemKind k : kinds) {
@@ -541,11 +541,11 @@ std::optional<Entry> DrawEntryList(const Progress& progress) {
             if (!shows(EntryName(entry)))
                 continue;
             if (!headed && searching)
-                ImGui::SeparatorText(heading);
+                theme::SubHeading(heading);
             headed = true;
             if (!searching && subheading_of(i) != group) {
                 group = subheading_of(i);
-                ImGui::SeparatorText(group.c_str());
+                theme::SubHeading(group.c_str());
             }
             note(entry);
             ImGui::PushID(static_cast<int>(i));
@@ -634,16 +634,17 @@ void DrawEncyclopediaWindow(const World& world, const FleetShip& shown) {
         ImGui::End();
         return;
     }
+    theme::DecorateWindow();
     const Progress& progress = world.get_fleet().get_progress();
 
     // The top row: back and forward through the entries seen, and the search.
     ImGui::BeginDisabled(e.back.empty());
-    const bool back = ImGui::ArrowButton("##back", ImGuiDir_Left);
+    const bool back = theme::ArrowButton("##back", ImGuiDir_Left);
     ImGui::SetItemTooltip("Back (mouse back button)");
     ImGui::EndDisabled();
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::BeginDisabled(e.forward.empty());
-    const bool forward = ImGui::ArrowButton("##forward", ImGuiDir_Right);
+    const bool forward = theme::ArrowButton("##forward", ImGuiDir_Right);
     ImGui::SetItemTooltip("Forward");
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -656,7 +657,7 @@ void DrawEncyclopediaWindow(const World& world, const FleetShip& shown) {
                                                 ImGuiInputTextFlags_EnterReturnsTrue);
     if (e.search[0] != '\0') {
         ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        if (ImGui::SmallButton("Clear"))
+        if (theme::SmallButton("Clear"))
             e.search[0] = '\0';
     }
     const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);

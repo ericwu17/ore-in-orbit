@@ -360,9 +360,10 @@ void DrawHintBar(ImVec2 min, float width) {
 
 // A button of the top bar: `label`, then its key in dim text, selected
 // (steel) while what it opens is open. Returns true when clicked.
-bool TopBarButton(const char* label, Action key, bool open, const char* tip) {
+bool TopBarButton(theme::PixelIcon icon, const char* label, Action key, bool open, const char* tip) {
     const std::string text = std::string(label) + "  " + KeyName(key);
-    const bool pressed = theme::SegmentedButton((text + "##" + label).c_str(), open);
+    const bool pressed = theme::IconButton(icon, (text + "##" + label).c_str(), ImVec2(0.0f, 0.0f),
+                                           open ? theme::ButtonKind::Selected : theme::ButtonKind::Normal);
     ImGui::SetItemTooltip("%s (%s)", tip, KeyName(key));
     ImGui::SameLine();
     return pressed;
@@ -376,16 +377,16 @@ void DrawTopBar(World& world, bool& paused, float width) {
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const float fh = ImGui::GetFrameHeight();
     const ImGuiStyle& style = ImGui::GetStyle();
-    if (ImGui::Button("Menu")) {
+    if (theme::IconButton(theme::PixelIcon::Menu, "Menu")) {
         paused = true;
         PlayUi(audio::Sound::UiPanelOpen);
     }
     ImGui::SetItemTooltip("Pause: settings, the main menu (%s)", KeyName(Action::Pause));
     ImGui::SameLine(0.0f, style.ItemSpacing.x * 3.0f);
-    if (TopBarButton("Map", Action::StarMap, g_map.shown, "The star map: sectors, and jumping between them"))
+    if (TopBarButton(theme::PixelIcon::Map, "Map", Action::StarMap, g_map.shown, "The star map: sectors, and jumping between them"))
         ShowStarMap(!g_map.shown);
     FleetUiState& f = g_fleet;
-    if (TopBarButton("War effort", Action::WarEffort, f.show_war_effort,
+    if (TopBarButton(theme::PixelIcon::War, "War effort", Action::WarEffort, f.show_war_effort,
                      "Every delivery, the standing quotas, and picking what they ask for")) {
         f.show_war_effort = !f.show_war_effort;
         PlayUi(f.show_war_effort ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
@@ -393,18 +394,19 @@ void DrawTopBar(World& world, bool& paused, float width) {
     {
         const Progress& progress = world.get_fleet().get_progress();
         const std::string shop = "Shop (" + std::to_string(progress.points()) + " " + kPointsShort + ")##shop";
-        if (theme::SegmentedButton(shop.c_str(), f.show_shop)) {
+        if (theme::IconButton(theme::PixelIcon::Shop, shop.c_str(), ImVec2(0.0f, 0.0f),
+                              f.show_shop ? theme::ButtonKind::Selected : theme::ButtonKind::Normal)) {
             f.show_shop = !f.show_shop;
             PlayUi(f.show_shop ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
         }
         ImGui::SetItemTooltip("Spend %s on new technology (the deliveries earn them)", kPointsName);
         ImGui::SameLine();
     }
-    if (TopBarButton("Encyclopedia", Action::Encyclopedia, g_encyclopedia.shown,
+    if (TopBarButton(theme::PixelIcon::Encyclopedia, "Encyclopedia", Action::Encyclopedia, g_encyclopedia.shown,
                      "Look up any item, building, tech or ship, and its supply chain"))
         ToggleEncyclopedia();
     BlueprintUiState& bp = g_blueprints;
-    if (TopBarButton("Blueprints", Action::Blueprints, bp.show_library,
+    if (TopBarButton(theme::PixelIcon::Blueprints, "Blueprints", Action::Blueprints, bp.show_library,
                      "The blueprint library: saved blueprints, the clipboard, import and export.\n"
                      "On the grid, copy an area and paste it with the keys")) {
         bp.show_library = !bp.show_library;
@@ -412,7 +414,8 @@ void DrawTopBar(World& world, bool& paused, float width) {
     }
     // On the right: the keys overlay, and before it the currency.
     const std::string keys_label = std::string("Keys  ") + KeyName(Action::KeysList) + "##keys";
-    const float keys_w = ImGui::CalcTextSize(keys_label.c_str(), nullptr, true).x + style.FramePadding.x * 2.0f;
+    const float keys_w = ImGui::CalcTextSize(keys_label.c_str(), nullptr, true).x + style.FramePadding.x * 2.0f +
+                         16.0f * theme::IconScale() + style.ItemInnerSpacing.x;
     const Progress& progress = world.get_fleet().get_progress();
     const std::string points = std::to_string(progress.points()) + " " + kPointsName + " to spend";
     const float points_w = ImGui::CalcTextSize(points.c_str()).x;
@@ -425,7 +428,8 @@ void DrawTopBar(World& world, bool& paused, float width) {
         ImGui::SameLine();
     }
     ImGui::SetCursorScreenPos(ImVec2(right - keys_w, min.y));
-    if (theme::SegmentedButton(keys_label.c_str(), g_build.show_keys, ImVec2(keys_w, fh)))
+    if (theme::IconButton(theme::PixelIcon::Keys, keys_label.c_str(), ImVec2(keys_w, fh),
+                          g_build.show_keys ? theme::ButtonKind::Selected : theme::ButtonKind::Normal))
         g_build.show_keys = !g_build.show_keys;
     ImGui::SetItemTooltip("Every key and mouse control (%s)", KeyName(Action::KeysList));
     ImGui::SetCursorScreenPos(ImVec2(min.x, min.y + fh));
@@ -442,6 +446,7 @@ void DrawKeysWindow() {
         ImGui::End();
         return;
     }
+    theme::DecorateWindow();
     const std::string build = BuildKeys();
     const std::string turn = TurnKeys();
     const std::string pan = PanKeys() + ", MMB drag";
@@ -713,21 +718,22 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     if (ImGui::BeginPopupModal(kPausePopup, nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        theme::DecorateWindow();
         const ImVec2 button_size = {fh * 8.0f, fh * 1.6f};
         if (show_settings) {
             theme::SectionHeading("Keys");
             DrawKeyBindings(std::min(fh * 16.0f, viewport->WorkSize.y * 0.6f));
             ImGui::Spacing();
-            if (ImGui::Button("Back", button_size))
+            if (theme::Button("Back", button_size))
                 show_settings = false;
         } else {
             if (theme::PrimaryButton("Resume", button_size)) {
                 paused = false;
                 PlayUi(audio::Sound::UiPanelClose);
             }
-            if (ImGui::Button("Settings", button_size))
+            if (theme::Button("Settings", button_size))
                 show_settings = true;
-            if (ImGui::Button("Main menu", button_size)) {
+            if (theme::Button("Main menu", button_size)) {
                 paused = false;
                 LeaveGame(screen);
             }

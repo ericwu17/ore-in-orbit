@@ -42,27 +42,27 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
     const float fh = ImGui::GetFrameHeight();
     ImGui::SetNextWindowSize(ImVec2(fh * 14.0f, 0.0f), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Debug", open)) {
-        ImGui::SeparatorText("Simulation");
+        theme::SubHeading("Simulation");
         const Tick tick = world.get_tick();
         ImGui::Text("Tick %llu (%.1f s)", static_cast<unsigned long long>(tick),
                     static_cast<double>(tick) / kTicksPerSecond);
-        if (ImGui::Button(debug.sim_paused ? "Resume" : "Pause", ImVec2(fh * 4.0f, 0.0f)))
+        if (theme::Button(debug.sim_paused ? "Resume" : "Pause", ImVec2(fh * 4.0f, 0.0f)))
             debug.sim_paused = !debug.sim_paused;
         ImGui::SameLine();
         // Held down, the step buttons repeat.
         ImGui::BeginDisabled(!debug.sim_paused);
         ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-        if (ImGui::Button("Step"))
+        if (theme::Button("Step"))
             debug.ticks_to_step += 1;
         ImGui::SameLine();
-        if (ImGui::Button("Step 1 s"))
+        if (theme::Button("Step 1 s"))
             debug.ticks_to_step += static_cast<int>(kTicksPerSecond);
         ImGui::PopItemFlag();
         ImGui::EndDisabled();
         if (debug.sim_paused)
             ImGui::TextDisabled("Simulation paused");
 
-        ImGui::SeparatorText("Give items");
+        theme::SubHeading("Give items");
         DebugGiveState& give = g_debug_give;
         ImGui::SetNextItemWidth(-1.0f);
         if (ImGui::BeginCombo("##give_item", item_name(give.kind), ImGuiComboFlags_HeightLarge)) {
@@ -97,48 +97,48 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
             give.count = std::max(give.count, 1);
         FleetShip& current = CurrentShip(world.get_fleet());
         Inventory& inventory = current.ship.inventory();
-        if (ImGui::Button("Give"))
+        if (theme::Button("Give"))
             inventory.add(give.kind, give.count);
         ImGui::SameLine();
-        if (ImGui::Button("Give every item"))
+        if (theme::Button("Give every item"))
             for (int i = 0; i < kItemKindCount; ++i)
                 if (!is_layout_part(static_cast<ItemKind>(i)))
                     inventory.add(static_cast<ItemKind>(i), give.count);
         ImGui::TextDisabled("In %s's bridge: %d", current.name.c_str(), inventory.count(give.kind));
 
-        ImGui::SeparatorText("Travel");
-        if (ImGui::Button("Charge thrusters")) {
+        theme::SubHeading("Travel");
+        if (theme::Button("Charge thrusters")) {
             // Straight in: thrusters take no fuel cells from belts.
             for (const GridPos p : current.ship.placement_order())
                 if (auto* t = dynamic_cast<Thruster*>(current.ship.building_anchored_at(p)))
                     t->refuel(t->room());
         }
         ImGui::SetItemTooltip("Fills every ion thruster on %s with fuel cells", current.name.c_str());
-        if (ImGui::Button("Nearly run out"))
+        if (theme::Button("Nearly run out"))
             world.drain_sector(current.sector, 20);
         ImGui::SetItemTooltip("Leaves 20 of each raw resource in %s", world.get_map().at(current.sector).name.c_str());
 
-        ImGui::SeparatorText("Deliveries");
+        theme::SubHeading("Deliveries");
         Progress& progress = world.get_fleet().get_progress();
         ImGui::Text("Done: %zu, %lld %s earned all game", progress.done_count(), progress.earned(), kPointsName);
         for (const std::size_t d : progress.open_deliveries()) {
             ImGui::PushID(static_cast<int>(d));
-            if (ImGui::Button("Complete"))
+            if (theme::Button("Complete"))
                 progress.complete(d);
             ImGui::SameLine();
             ImGui::Text("D%zu: %s", d + 1, progress.delivery(d).name.c_str());
             ImGui::PopID();
         }
 
-        ImGui::SeparatorText("Shop");
+        theme::SubHeading("Shop");
         ImGui::Text("%d %s", progress.points(), kPointsName);
-        if (ImGui::Button("Give 100"))
+        if (theme::Button("Give 100"))
             progress.add_points(100);
         ImGui::SetItemTooltip("100 %s to spend in the Shop", kPointsName);
         for (int r = 0; r < kResearchCount; ++r) {
             const auto line = static_cast<Research>(r);
             ImGui::PushID(2000 + r);
-            if (ImGui::Button("+1 level"))
+            if (theme::Button("+1 level"))
                 progress.set_research_level(line, progress.research_level(line) + 1);
             ImGui::SameLine();
             ImGui::Text("%s: level %d", research_line(line).name, progress.research_level(line));
@@ -148,14 +148,14 @@ void DrawDebugWindow(World& world, DebugControls& debug, bool* open) {
             if (!progress.for_sale(t))
                 continue;
             ImGui::PushID(static_cast<int>(1000 + t));
-            if (ImGui::Button("Grant"))
+            if (theme::Button("Grant"))
                 progress.grant(t);
             ImGui::SameLine();
             ImGui::Text("%s", all_techs()[t].name);
             ImGui::PopID();
         }
 
-        ImGui::SeparatorText("Widgets");
+        theme::SubHeading("Widgets");
         static bool show_imgui_demo = false;
         ImGui::Checkbox("ImGui demo window", &show_imgui_demo);
         if (show_imgui_demo)

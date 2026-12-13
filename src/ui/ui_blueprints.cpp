@@ -63,6 +63,7 @@ void DrawBlueprintLibrary(const fs::path& dir) {
         ImGui::End();
         return;
     }
+    theme::DecorateWindow();
     bool refresh = false;
     std::optional<fs::path> use;  // the blueprint to pick up, once the list is drawn
     bool commit_rename = false;
@@ -77,14 +78,14 @@ void DrawBlueprintLibrary(const fs::path& dir) {
     }
     ImGui::SetItemTooltip("Keep what was last copied, by name");
     ImGui::SameLine();
-    if (ImGui::Button("Copy clipboard as text")) {
+    if (theme::Button("Copy clipboard as text")) {
         ImGui::SetClipboardText(blueprint_to_string(*bp.clipboard).c_str());
         say("Copied as text: paste it anywhere to share it", theme::kGood);
     }
     ImGui::SetItemTooltip("Put what was last copied on the system clipboard, as a blueprint string");
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Import text")) {
+    if (theme::Button("Import text")) {
         const char* text = ImGui::GetClipboardText();
         std::string error;
         std::optional<Blueprint> imported = blueprint_from_string(text ? text : "", error);
@@ -164,17 +165,17 @@ void DrawBlueprintLibrary(const fs::path& dir) {
             ImGui::TextUnformatted(BlueprintSummary(blueprint).c_str());
 
             ImGui::TableNextColumn();
-            if (ImGui::SmallButton("Use"))
+            if (theme::SmallButton("Use"))
                 use = slot.path;
             ImGui::SetItemTooltip("Pick it up to paste");
             ImGui::SameLine();
-            if (ImGui::SmallButton("Copy text")) {
+            if (theme::SmallButton("Copy text")) {
                 ImGui::SetClipboardText(blueprint_to_string(blueprint).c_str());
                 say("Copied \"" + blueprint.name + "\" as text", theme::kGood);
             }
             ImGui::SetItemTooltip("Put it on the system clipboard, as a blueprint string to share");
             ImGui::SameLine();
-            if (ImGui::SmallButton("Rename")) {
+            if (theme::SmallButton("Rename")) {
                 ui.renaming = slot.path;
                 std::snprintf(ui.new_name, sizeof ui.new_name, "%s", blueprint.name.c_str());
                 ui.focus_name = true;
@@ -191,6 +192,7 @@ void DrawBlueprintLibrary(const fs::path& dir) {
 
     // Naming the clipboard, to save it.
     if (ImGui::BeginPopupModal(kSaveBlueprintPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        theme::DecorateWindow();
         ImGui::TextUnformatted("Name:");
         if (ui.focus_save) {
             ImGui::SetKeyboardFocusHere();
@@ -217,7 +219,7 @@ void DrawBlueprintLibrary(const fs::path& dir) {
             close = true;
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel") || ShortcutPressed(ImGuiKey_Escape))
+        if (theme::Button("Cancel") || ShortcutPressed(ImGuiKey_Escape))
             close = true;
         if (close)
             ImGui::CloseCurrentPopup();
@@ -228,6 +230,7 @@ void DrawBlueprintLibrary(const fs::path& dir) {
     if (ui.deleting && !ImGui::IsPopupOpen(kDeleteBlueprintPopup))
         ImGui::OpenPopup(kDeleteBlueprintPopup);
     if (ImGui::BeginPopupModal(kDeleteBlueprintPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        theme::DecorateWindow();
         ImGui::Text("Delete \"%s\"? This can't be undone.", ui.deleting_name.c_str());
         ImGui::Spacing();
         bool close = false;
@@ -240,7 +243,7 @@ void DrawBlueprintLibrary(const fs::path& dir) {
             refresh = close = true;
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel") || ShortcutPressed(ImGuiKey_Escape))
+        if (theme::Button("Cancel") || ShortcutPressed(ImGuiKey_Escape))
             close = true;
         if (close) {
             ui.deleting.reset();

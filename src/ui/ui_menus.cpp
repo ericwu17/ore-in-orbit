@@ -71,8 +71,8 @@ constexpr Credit kCredits[] = {
     {"ImPlot", "Plots", "Evan Pezent", "MIT"},
     {"nlohmann::json", "Saves and blueprints", "Niels Lohmann", "MIT"},
     {"stb_image", "Loading images", "Sean Barrett", "MIT or public domain"},
-    {"Roboto", "Interface text", "Christian Robertson", "Apache 2.0"},
-    {"Cousine", "Headings and numbers", "Steve Matteson", "SIL OFL 1.1"},
+    {"Chakra Petch", "Interface text", "Cadson Demak", "SIL OFL 1.1"},
+    {"Silkscreen", "Headings and numbers", "Jason Kottke", "SIL OFL 1.1"},
 };
 
 // The page New game opens: a name for the new world (starting as
@@ -116,7 +116,7 @@ SaveSelectResult DrawNewGamePage(SaveListUiState& ui, std::string& message) {
         result = {SaveSelectResult::Action::NewGame, {}, name};
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Back") || ShortcutPressed(ImGuiKey_Escape))
+    if (theme::Button("Back") || ShortcutPressed(ImGuiKey_Escape))
         back = true;
 
     if (back) {
@@ -169,10 +169,10 @@ void DrawMainMenu(Screen& screen) {
     if (theme::PrimaryButton("Play", button_size))
         screen = Screen::SaveSelect;
     ImGui::SetCursorPosX(button_x);
-    if (ImGui::Button("Settings", button_size))
+    if (theme::Button("Settings", button_size))
         screen = Screen::Settings;
     ImGui::SetCursorPosX(button_x);
-    if (ImGui::Button("Credits", button_size))
+    if (theme::Button("Credits", button_size))
         screen = Screen::Credits;
 
     ImGui::End();
@@ -210,7 +210,7 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
     }
     ImGui::SameLine();
     const bool popup_open = ImGui::IsPopupOpen(kDeletePopup);
-    if (ImGui::Button("Back") || (!popup_open && ShortcutPressed(ImGuiKey_Escape)))
+    if (theme::Button("Back") || (!popup_open && ShortcutPressed(ImGuiKey_Escape)))
         screen = Screen::MainMenu;
     if (!message.empty()) {
         ImGui::PushTextWrapPos(0.0f);
@@ -279,16 +279,16 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
             ImGui::TextUnformatted(FormatPlayed(header.played).c_str());
 
             ImGui::TableNextColumn();
-            if (ImGui::SmallButton("Load"))
+            if (theme::SmallButton("Load"))
                 result = {SaveSelectResult::Action::Load, slot.path, {}};
             ImGui::SameLine();
-            if (ImGui::SmallButton("Rename")) {
+            if (theme::SmallButton("Rename")) {
                 ui.renaming = slot.path;
                 std::snprintf(ui.new_name, sizeof ui.new_name, "%s", header.name.c_str());
                 ui.focus_name = true;
             }
             ImGui::SameLine();
-            if (ImGui::SmallButton("Copy"))
+            if (theme::SmallButton("Copy"))
                 copy_from = slot.path;
             ImGui::SameLine();
             if (theme::DangerSmallButton("Delete")) {
@@ -305,6 +305,7 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
         ImGui::OpenPopup(kDeletePopup);
     bool refresh = false;
     if (ImGui::BeginPopupModal(kDeletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        theme::DecorateWindow();
         ImGui::Text("Delete \"%s\"? This can't be undone.", ui.deleting_name.c_str());
         ImGui::Spacing();
         bool close = false;
@@ -314,7 +315,7 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
             refresh = close = true;
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel") || ShortcutPressed(ImGuiKey_Escape))
+        if (theme::Button("Cancel") || ShortcutPressed(ImGuiKey_Escape))
             close = true;
         if (close) {
             ui.deleting.reset();
@@ -355,7 +356,7 @@ void DrawSettings(Screen& screen) {
 
     theme::SectionHeading("Settings");
     // Escape is the key list's while it waits for a key.
-    if (ImGui::Button("Back") || (!CapturingKey() && ShortcutPressed(ImGuiKey_Escape)))
+    if (theme::Button("Back") || (!CapturingKey() && ShortcutPressed(ImGuiKey_Escape)))
         screen = Screen::MainMenu;
     ImGui::Spacing();
     theme::SectionHeading("Keys");
@@ -374,7 +375,7 @@ void DrawCredits(Screen& screen) {
     ImGui::BeginChild("##credits_list", ImVec2(width, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
 
     theme::SectionHeading("Credits");
-    if (ImGui::Button("Back") || ShortcutPressed(ImGuiKey_Escape))
+    if (theme::Button("Back") || ShortcutPressed(ImGuiKey_Escape))
         screen = Screen::MainMenu;
     ImGui::Spacing();
 
