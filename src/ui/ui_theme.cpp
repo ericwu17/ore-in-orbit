@@ -26,6 +26,9 @@ namespace ui::theme {
 namespace {
 
 ImFont* g_mono = nullptr;
+float g_dpi_scale = 1.0f;
+float g_ui_scale = 1.0f;          // asked for
+float g_applied_ui_scale = 1.0f;  // the style is sized for
 
 void LoadFonts() {
     ImFontConfig config;
@@ -44,8 +47,10 @@ void LoadFonts() {
                                          static_cast<int>(sizeof(kSilkscreenTtf)), kFontBody, &pixel);
 }
 
-void ApplyImGuiStyle(float dpi_scale) {
-    ImGuiStyle& style = ImGui::GetStyle();
+// Builds the style from ImGui's defaults, so it can be built again for a
+// new scale (ScaleAllSizes multiplies what's there).
+void ApplyImGuiStyle(float scale) {
+    ImGuiStyle style;
     ImGui::StyleColorsDark(&style);  // fills the few colors not set below
 
     style.FontSizeBase = kFontBody;
@@ -136,8 +141,9 @@ void ApplyImGuiStyle(float dpi_scale) {
     c[ImGuiCol_ModalWindowDimBg]      = Rgb(0, 0, 0, 140);
 
     // Sizes above are in unscaled pixels; scale them (and the fonts) once.
-    style.ScaleAllSizes(dpi_scale);
-    style.FontScaleDpi = dpi_scale;
+    style.ScaleAllSizes(scale);
+    style.FontScaleDpi = scale;
+    ImGui::GetStyle() = style;
 }
 
 void ApplyImPlotStyle() {
@@ -218,10 +224,27 @@ void DrawHeading(ImVec2 min, float width, float text_h, const std::string& text,
 
 }  // namespace
 
-void ApplyTheme(float dpi_scale) {
+void ApplyTheme(float dpi_scale, float ui_scale) {
+    g_dpi_scale = dpi_scale;
+    g_ui_scale = g_applied_ui_scale = ui_scale;
     LoadFonts();
-    ApplyImGuiStyle(dpi_scale);
+    ApplyImGuiStyle(dpi_scale * ui_scale);
     ApplyImPlotStyle();
+}
+
+float UiScale() {
+    return g_ui_scale;
+}
+
+void SetUiScale(float ui_scale) {
+    g_ui_scale = ui_scale;
+}
+
+void ApplyPendingUiScale() {
+    if (g_ui_scale == g_applied_ui_scale)
+        return;
+    g_applied_ui_scale = g_ui_scale;
+    ApplyImGuiStyle(g_dpi_scale * g_ui_scale);
 }
 
 void PushMono(float size) {

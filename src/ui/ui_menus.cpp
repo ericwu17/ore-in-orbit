@@ -4,9 +4,11 @@
 #include "ui/ui_internal.h"
 
 #include "persistence/save_slots.h"
+#include "persistence/settings_file.h"
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <ctime>
 
@@ -350,13 +352,37 @@ const char* ui::SettingsHeading(SettingsPage page) {
     return page == SettingsPage::Keys ? "Keyboard controls" : "Settings";
 }
 
+// The UI scale slider, `width` wide, in steps of 5%. It applies the new
+// scale only when let go: resizing the UI mid-drag would move the slider out
+// from under the mouse.
+static void UiScaleSlider(float width) {
+    static int percent = 100;  // shown, while dragged
+    static bool dragging = false;
+    if (!dragging)
+        percent = static_cast<int>(std::lround(theme::UiScale() * 100.0f));
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::SliderInt("UI scale", &percent, static_cast<int>(kUiScaleMin * 100.0f),
+                         static_cast<int>(kUiScaleMax * 100.0f), "%d%%", ImGuiSliderFlags_AlwaysClamp))
+        percent = (percent + 2) / 5 * 5;
+    dragging = ImGui::IsItemActive();
+    ImGui::SetItemTooltip("The size of the menus, panels and text, on top of the display's own scaling");
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        theme::SetUiScale(static_cast<float>(percent) / 100.0f);
+}
+
 void ui::DrawSettingsPage(SettingsPage& page, ImVec2 button_size, float keys_height) {
     if (page == SettingsPage::Keys) {
         DrawKeyBindings(keys_height);
         return;
     }
+    // The sliders line up, after the widest label.
+    const float slider_w =
+        button_size.x - ImGui::CalcTextSize("UI scale").x - ImGui::GetStyle().ItemInnerSpacing.x;
+    theme::SubHeading("Graphics");
+    UiScaleSlider(slider_w);
+    ImGui::Spacing();
     theme::SubHeading("Volume");
-    VolumeSliders(button_size.x - ImGui::CalcTextSize("Effects").x - ImGui::GetStyle().ItemInnerSpacing.x);
+    VolumeSliders(slider_w);
     ImGui::Spacing();
     if (theme::Button("Keyboard controls", button_size))
         page = SettingsPage::Keys;

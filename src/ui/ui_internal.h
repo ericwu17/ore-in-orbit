@@ -803,7 +803,7 @@ void DrawBlueprintLibrary(const std::filesystem::path& dir);
 void PlayUi(audio::Sound sound, float gain = 1.0f);
 // ImGui::Checkbox, sounding the switch on or off.
 bool SoundCheckbox(const char* label, bool* v);
-// The effects and music volume sliders, `width` wide (the settings).
+// The effects and music volume sliders, each `width` wide (the settings).
 void VolumeSliders(float width);
 // Plays the sounds of `events`, what happened in `world` since the last
 // frame (World::take_events), as heard from the ship on screen. Call once a

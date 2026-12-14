@@ -193,7 +193,7 @@ int main(int, char**)
     SDL_ShowWindow(window);
 
     // Persistence: the window layout (imgui.ini), the settings (settings.json:
-    // the volumes and the rebound keys), the saves/ folder and the
+    // the volumes, the UI scale and the rebound keys), the saves/ folder and the
     // blueprints/ folder (the blueprint library, shared by every game) live
     // in SDL's per-user app-data directory (SDL_GetPrefPath takes an org and
     // an app name — created if needed):
@@ -224,8 +224,9 @@ int main(int, char**)
     io.IniFilename = ini_path.c_str();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    // Setup the font, Dear ImGui / ImPlot styles and DPI scaling (ui_theme.h)
-    ui::theme::ApplyTheme(main_scale);
+    // Setup the font, Dear ImGui / ImPlot styles and DPI scaling, times the
+    // player's UI scale (ui_theme.h)
+    ui::theme::ApplyTheme(main_scale, settings.ui_scale);
     // The item and building sprites (ui/sprites.h)
     ui::sprites::Load();
 
@@ -260,7 +261,9 @@ int main(int, char**)
                 done = true;
         }
 
-        // Start the Dear ImGui frame
+        // Start the Dear ImGui frame, at the UI scale the Settings menu last
+        // asked for.
+        ui::theme::ApplyPendingUiScale();
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
@@ -307,16 +310,18 @@ int main(int, char**)
         }
         DrawDevWindows(screen, session.world, debug);
         PlayFrameSounds();
-        // The volumes changed (in the pause menu): saved once the slider is
-        // let go, not on every step of the drag. A key rebound (in the
-        // Settings menu): saved right away.
+        // The volumes changed (in the Settings menu): saved once the slider
+        // is let go, not on every step of the drag. A key rebound or a new
+        // UI scale (applied when its slider is let go): saved right away.
         const audio::Volumes v = audio::GetVolumes();
         const bool volumes_changed =
             (v.effects != saved_volumes.effects || v.music != saved_volumes.music) && !ImGui::IsAnyItemActive();
-        if (TakeKeyBindingsChanged() || volumes_changed)
+        const float ui_scale = ui::theme::UiScale();
+        if (TakeKeyBindingsChanged() || volumes_changed || ui_scale != settings.ui_scale)
         {
             settings.effects_volume = v.effects;
             settings.music_volume = v.music;
+            settings.ui_scale = ui_scale;
             settings.key_bindings = KeyBindingsToSave();
             std::string error;
             if (!write_settings_file(settings_path, settings, error))

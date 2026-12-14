@@ -1,6 +1,7 @@
 // test_settings.cpp — headless tests for the settings file
 // (persistence/settings_file.h): a round trip, rebound keys, and the
-// defaults for a file that's missing, broken or out of range.
+// defaults for a file that's missing, broken or out of range (the volumes
+// and the UI scale).
 #include "persistence/settings_file.h"
 
 #include <cassert>
@@ -27,9 +28,10 @@ void write_text(const fs::path& path, const std::string& text) {
 void test_round_trip() {
     const fs::path path = scratch_file();
     std::string error;
-    assert(write_settings_file(path, {.effects_volume = 0.25f, .music_volume = 0.75f, .key_bindings = {}}, error));
+    assert(write_settings_file(
+        path, {.effects_volume = 0.25f, .music_volume = 0.75f, .ui_scale = 1.5f, .key_bindings = {}}, error));
     const Settings read = read_settings_file(path);
-    assert(read.effects_volume == 0.25f && read.music_volume == 0.75f);
+    assert(read.effects_volume == 0.25f && read.music_volume == 0.75f && read.ui_scale == 1.5f);
     assert(read.key_bindings.empty());
 }
 
@@ -54,6 +56,7 @@ void test_defaults() {
     fs::remove(path);
     Settings read = read_settings_file(path);
     assert(read.effects_volume == defaults.effects_volume && read.music_volume == defaults.music_volume);
+    assert(read.ui_scale == 1.0f);
     write_text(path, "not json at all");
     read = read_settings_file(path);
     assert(read.effects_volume == defaults.effects_volume && read.music_volume == defaults.music_volume);
@@ -64,6 +67,13 @@ void test_defaults() {
     write_text(path, R"({"effects_volume": "loud", "music_volume": -1})");
     read = read_settings_file(path);
     assert(read.effects_volume == defaults.effects_volume && read.music_volume == 0.0f);
+    // The UI scale: clamped to its bounds, or the default if not a number.
+    write_text(path, R"({"ui_scale": 9})");
+    assert(read_settings_file(path).ui_scale == kUiScaleMax);
+    write_text(path, R"({"ui_scale": 0.1})");
+    assert(read_settings_file(path).ui_scale == kUiScaleMin);
+    write_text(path, R"({"ui_scale": "big"})");
+    assert(read_settings_file(path).ui_scale == defaults.ui_scale);
     fs::remove_all(path.parent_path());
 }
 

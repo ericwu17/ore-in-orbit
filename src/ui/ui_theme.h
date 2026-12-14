@@ -79,16 +79,26 @@ constexpr ImVec4 kItemPlaceable = kAccent;
 constexpr ImVec4 kItemOutline   = kBevelDark;
 
 // Unscaled font sizes, as passed to ImGui::PushFont(nullptr, size); the DPI
-// scale is applied on top by style.FontScaleDpi. The pixel font (PushMono)
+// scale times the UI scale is applied on top by style.FontScaleDpi. The pixel font (PushMono)
 // snaps them to a whole multiple of its 8 px design size (see PushMono).
 constexpr float kFontSmall = 12.5f;
 constexpr float kFontBody  = 16.0f;
 constexpr float kFontTitle = 20.0f;
 constexpr float kFontHuge  = 30.0f;
 
-// Loads the embedded UI fonts and installs the ImGui and ImPlot styles. Call
+// Loads the embedded UI fonts and installs the ImGui and ImPlot styles,
+// sized for the display's `dpi_scale` times the player's `ui_scale`. Call
 // once, after both contexts exist and before the first frame.
-void ApplyTheme(float dpi_scale);
+void ApplyTheme(float dpi_scale, float ui_scale);
+// The player's UI scale (the Settings menu's), on top of the DPI scale: the
+// one asked for last, even if not applied yet.
+float UiScale();
+// Asks for a new UI scale. It takes effect at ApplyPendingUiScale(), so no
+// window sees the style change partway through a frame.
+void SetUiScale(float ui_scale);
+// Rebuilds the ImGui style for the UI scale asked for, if it changed. Call
+// between frames, before ImGui::NewFrame().
+void ApplyPendingUiScale();
 
 // The pixel font, Silkscreen (headings, numbers, key caps), near `size`:
 // at the multiple of its 8 px design size nearest it (12.5 and 16 are 16, 20
