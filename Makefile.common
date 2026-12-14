@@ -8,12 +8,15 @@
 #   EXE               the executable's file name
 #   BUILD_DIR         where objects go (one per platform, so builds never collide)
 #   CXX               the compiler
-#   LIBS              link flags for the app (not the headless tests)
+#   LIBS              link flags for the app (not the headless tests), SDL3's included
+#   SDL_CFLAGS        compile flags to find SDL3's headers (<SDL3/SDL.h>)
 # and may set:
+#   SDL_DEPS          files to make before compiling the app (the macOS build's
+#                     static SDL3, built from source); the app relinks when they change
 #   PLATFORM_CXXFLAGS extra compile flags
 #   PLATFORM_SOURCES  extra app sources (.cpp, or Objective-C++ .mm)
 #
-# Layout mirrors imgui/examples/example_sdl2_opengl3/Makefile, with our own
+# Layout mirrors imgui/examples/example_sdl3_opengl3/Makefile, with our own
 # sources under src/ (one subdirectory per layer: sim/, persistence/, ui/,
 # audio/, app/) and all object files under $(BUILD_DIR), mirroring that tree
 # (keeping the imgui submodule pristine).
@@ -45,7 +48,7 @@ CXXFLAGS += -Isrc
 # Vendored headers are treated as system headers so they can't trip the
 # warnings-as-errors build of our own sources.
 CXXFLAGS += -isystem $(IMGUI_DIR) -isystem $(IMGUI_DIR)/backends -isystem $(IMPLOT_DIR) -isystem $(THIRD_PARTY_DIR)
-CXXFLAGS += $(shell sdl2-config --cflags)
+CXXFLAGS += $(SDL_CFLAGS)
 CXXFLAGS += $(PLATFORM_CXXFLAGS)
 # Saves are JSON (vendored nlohmann::json): never write an enum as a number
 # by mistake; src/persistence/ writes each one by name. Set for every file,
@@ -94,7 +97,7 @@ TEST_EXES    := $(patsubst tests/%.cpp,$(BUILD_DIR)/%,$(TEST_SOURCES))
 
 IMGUI_SOURCES  = $(IMGUI_DIR)/imgui.cpp $(IMGUI_DIR)/imgui_demo.cpp $(IMGUI_DIR)/imgui_draw.cpp
 IMGUI_SOURCES += $(IMGUI_DIR)/imgui_tables.cpp $(IMGUI_DIR)/imgui_widgets.cpp
-IMGUI_SOURCES += $(IMGUI_DIR)/backends/imgui_impl_sdl2.cpp $(IMGUI_DIR)/backends/imgui_impl_opengl3.cpp
+IMGUI_SOURCES += $(IMGUI_DIR)/backends/imgui_impl_sdl3.cpp $(IMGUI_DIR)/backends/imgui_impl_opengl3.cpp
 
 IMPLOT_SOURCES = $(IMPLOT_DIR)/implot.cpp $(IMPLOT_DIR)/implot_items.cpp $(IMPLOT_DIR)/implot_demo.cpp
 
@@ -114,8 +117,14 @@ OUR_CPP_OBJS := $(APP_CPP_OBJS) $(TEST_OBJS)
 
 all: $(EXE)
 
-$(EXE): $(OBJS)
-	$(CXX) -o $@ $^ $(LIBS)
+$(EXE): $(OBJS) $(SDL_DEPS)
+	$(CXX) -o $@ $(OBJS) $(LIBS)
+
+# The app's objects include SDL's headers: they wait for SDL_DEPS (when the
+# platform has any). Order-only, so the headless tests never wait for it, and
+# an SDL rebuild doesn't recompile everything (the .d files track the headers
+# actually used).
+$(APP_CPP_OBJS) $(APP_MM_OBJS) $(VENDOR_CPP_OBJS): | $(SDL_DEPS)
 
 # Our own code: full warning set, warnings as errors.
 $(OUR_CPP_OBJS): $(BUILD_DIR)/%.o: %.cpp

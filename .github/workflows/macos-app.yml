@@ -2,10 +2,9 @@
 # Ore-in-Orbit.dmg (Actions tab > the run > Artifacts). It downloads as the
 # .dmg itself, not wrapped in a zip.
 #
-# Runs on macOS 11 (Big Sur) and later, Apple Silicon. Homebrew's SDL only
-# runs on the runner's macOS version or newer, so SDL is built from source
-# with MACOSX_DEPLOYMENT_TARGET (tools/macos/build_sdl.sh) and cached, and the
-# game is compiled with the same target.
+# Runs on macOS 11 (Big Sur) and later, Apple Silicon: Makefile.macos
+# builds for MACOSX_DEPLOYMENT_TARGET 11.0 and links SDL3 statically, built
+# from source (tools/macos/build_sdl.sh) into deps/, which is cached.
 #
 # The app is ad-hoc signed, not notarized, so Gatekeeper blocks its first
 # launch: after that, System Settings > Privacy & Security > Open Anyway.
@@ -16,11 +15,6 @@ on:
   push:
   workflow_dispatch:   # also allows a manual run from the Actions tab
 
-env:
-  # 11.0 is the first macOS on Apple Silicon, so the lowest useful target for
-  # an arm64 build. Clang and CMake both read this variable.
-  MACOSX_DEPLOYMENT_TARGET: "11.0"
-
 jobs:
   app:
     runs-on: macos-15   # Apple Silicon
@@ -29,25 +23,26 @@ jobs:
         with:
           submodules: true   # imgui and implot
 
-      # SDL takes a few minutes to build: reuse it until the versions in
-      # build_sdl.sh or the deployment target change.
+      # SDL takes a few minutes to build: reuse it until build_sdl.sh (which
+      # pins its version) or Makefile.macos (which sets the deployment
+      # target) changes.
       - name: Cache SDL
         id: sdl-cache
         uses: actions/cache@v4
         with:
-          path: ~/sdl
-          key: sdl-${{ runner.os }}-${{ runner.arch }}-macos${{ env.MACOSX_DEPLOYMENT_TARGET }}-${{ hashFiles('tools/macos/build_sdl.sh') }}
+          path: deps
+          key: sdl3-static-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/macos/build_sdl.sh', 'Makefile.macos') }}
 
-      - name: Build SDL
-        if: steps.sdl-cache.outputs.cache-hit != 'true'
-        run: tools/macos/build_sdl.sh ~/sdl
+      # The restored library keeps its old timestamp, older than the
+      # checked-out build_sdl.sh it depends on: without this, make would
+      # build SDL all over again.
+      - name: Mark the cached SDL up to date
+        if: steps.sdl-cache.outputs.cache-hit == 'true'
+        run: touch deps/*/lib/libSDL3.a
 
-      # Its sdl2-config goes first on PATH, ahead of any Homebrew SDL on the runner.
-      - name: Use the built SDL
-        run: echo "$HOME/sdl/bin" >> "$GITHUB_PATH"
-
-      # make_app.sh fails if anything in the bundle still points outside it,
-      # and prints the macOS version the bundle needs.
+      # Builds SDL first if the cache missed. make_app.sh fails if the binary
+      # links anything that isn't part of macOS, and prints the macOS version
+      # the bundle needs.
       - name: Build app
         run: make -j"$(sysctl -n hw.ncpu)" dmg
 

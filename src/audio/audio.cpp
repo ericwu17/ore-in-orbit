@@ -2,15 +2,17 @@
 // thread (see audio.h).
 //
 // Every clip is decoded once, at Init(), to mono float samples at the
-// device's rate (SDL converts whatever the WAV holds), so mixing is a sum.
-// The audio thread reads the voices; the main thread starts and stops them
-// with the device locked.
+// mixer's rate (SDL converts whatever the WAV holds), so mixing is a sum.
+// The mix goes into an SDL audio stream bound to the default playback
+// device, which converts it to whatever the hardware wants. The audio thread
+// reads the voices (in the stream's callback, with the stream locked); the
+// main thread starts and stops them with the stream locked too.
 #include "audio/audio.h"
 
 #include "audio/embedded_sounds.h"
 #include "audio/playlist.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <array>
@@ -26,7 +28,8 @@ namespace audio {
 namespace {
 
 constexpr int kRate = 44100;          // what the mixer runs at (and the effects are made at)
-constexpr Uint16 kBufferFrames = 1024;  // per callback: about 23 ms of latency
+constexpr int kBufferFrames = 1024;  // per device buffer: about 23 ms of latency
+constexpr SDL_AudioSpec kMixSpec{.format = SDL_AUDIO_F32, .channels = 1, .freq = kRate};
 
 // A decoded sound: mono float samples at kRate.
 struct Clip {
@@ -61,33 +64,35 @@ struct Voice {
 };
 
 struct State {
-    SDL_AudioDeviceID device = 0;  // 0: no audio, everything is a no-op
+    SDL_AudioStream* stream = nullptr;  // null: no audio, everything is a no-op
     std::array<Clip, kSoundCount> sounds;
     std::array<Clip, kMusicCount> music;
 
-    // Read by the audio thread: changed only with the device locked.
+    // Read by the audio thread: changed only with the stream locked.
     std::array<Voice, kMaxVoices> voices;
     std::array<Track, 2> tracks;  // the music: one playing, maybe one fading out
     float effects_gain = 0.0f;
     float music_gain = 0.0f;
+    std::array<float, kBufferFrames> mix_buffer{};  // the audio thread's own
 
     // The main thread's own.
     Volumes volumes;
     std::optional<MusicMood> mood;  // what PlayMusic() last asked for; none: stopped
     Playlist playlist;
-    std::array<Uint32, kSoundCount> last_start{};  // SDL_GetTicks() of each sound's last start
+    std::array<Uint64, kSoundCount> last_start{};  // SDL_GetTicks() of each sound's last start
     std::uint64_t serial = 0;
 };
 
 State g;
 
-// RAII for SDL_LockAudioDevice: the audio thread doesn't run while held.
-class DeviceLock {
+// RAII for SDL_LockAudioStream: the stream's callback (the audio thread's
+// mixing) doesn't run while held.
+class StreamLock {
 public:
-    DeviceLock() { SDL_LockAudioDevice(g.device); }
-    ~DeviceLock() { SDL_UnlockAudioDevice(g.device); }
-    DeviceLock(const DeviceLock&) = delete;
-    DeviceLock& operator=(const DeviceLock&) = delete;
+    StreamLock() { SDL_LockAudioStream(g.stream); }
+    ~StreamLock() { SDL_UnlockAudioStream(g.stream); }
+    StreamLock(const StreamLock&) = delete;
+    StreamLock& operator=(const StreamLock&) = delete;
 };
 
 // The embedded WAV at `path`, decoded to a Clip; empty (and reported) if it
@@ -98,22 +103,20 @@ Clip Decode(const std::string& path) {
     SDL_AudioSpec spec;
     Uint8* data = nullptr;
     Uint32 size = 0;
-    if (file.empty() ||
-        !SDL_LoadWAV_RW(SDL_RWFromConstMem(file.data(), static_cast<int>(file.size())), 1, &spec, &data, &size)) {
+    if (file.empty() || !SDL_LoadWAV_IO(SDL_IOFromConstMem(file.data(), file.size()), true, &spec, &data, &size)) {
         std::printf("Sound %s: %s\n", path.c_str(), file.empty() ? "not embedded" : SDL_GetError());
         return clip;
     }
-    SDL_AudioStream* stream = SDL_NewAudioStream(spec.format, spec.channels, spec.freq, AUDIO_F32SYS, 1, kRate);
-    if (stream && SDL_AudioStreamPut(stream, data, static_cast<int>(size)) == 0 && SDL_AudioStreamFlush(stream) == 0) {
-        clip.samples.resize(static_cast<std::size_t>(SDL_AudioStreamAvailable(stream)) / sizeof(float));
-        const int got = SDL_AudioStreamGet(stream, clip.samples.data(),
-                                           static_cast<int>(clip.samples.size() * sizeof(float)));
-        clip.samples.resize(static_cast<std::size_t>(std::max(got, 0)) / sizeof(float));
+    Uint8* converted = nullptr;
+    int converted_size = 0;
+    if (SDL_ConvertAudioSamples(&spec, data, static_cast<int>(size), &kMixSpec, &converted, &converted_size)) {
+        const float* samples = reinterpret_cast<const float*>(converted);
+        clip.samples.assign(samples, samples + static_cast<std::size_t>(converted_size) / sizeof(float));
     } else {
         std::printf("Sound %s: %s\n", path.c_str(), SDL_GetError());
     }
-    SDL_FreeAudioStream(stream);
-    SDL_FreeWAV(data);
+    SDL_free(converted);
+    SDL_free(data);
     return clip;
 }
 
@@ -124,10 +127,8 @@ float Amplitude(float volume) {
     return v * v;
 }
 
-// The audio thread: fills `bytes` with the music and every effect playing.
-void Mix(void*, Uint8* bytes, int len) {
-    float* out = reinterpret_cast<float*>(bytes);
-    const std::size_t n = static_cast<std::size_t>(len) / sizeof(float);
+// The audio thread: fills out[0..n) with the music and every effect playing.
+void Mix(float* out, std::size_t n) {
     std::fill(out, out + n, 0.0f);
 
     for (Track& t : g.tracks) {
@@ -170,25 +171,34 @@ void Mix(void*, Uint8* bytes, int len) {
         out[i] = std::clamp(out[i], -1.0f, 1.0f);
 }
 
+// The stream's callback, on the audio thread (with the stream locked): the
+// device wants `additional` more bytes, mixed a buffer at a time.
+void FeedStream(void*, SDL_AudioStream* stream, int additional, int) {
+    std::size_t frames = static_cast<std::size_t>(std::max(additional, 0)) / sizeof(float);
+    while (frames > 0) {
+        const std::size_t n = std::min(frames, g.mix_buffer.size());
+        Mix(g.mix_buffer.data(), n);
+        SDL_PutAudioStreamData(stream, g.mix_buffer.data(), static_cast<int>(n * sizeof(float)));
+        frames -= n;
+    }
+}
+
 }  // namespace
 
 bool Init() {
-    if (g.device)
+    if (g.stream)
         return true;
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         std::printf("No sound: SDL_InitSubSystem(audio): %s\n", SDL_GetError());
         return false;
     }
-    SDL_AudioSpec want{};
-    want.freq = kRate;
-    want.format = AUDIO_F32SYS;
-    want.channels = 1;
-    want.samples = kBufferFrames;
-    want.callback = Mix;
-    // No allowed changes: SDL converts to whatever the hardware wants.
-    g.device = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
-    if (!g.device) {
-        std::printf("No sound: SDL_OpenAudioDevice(): %s\n", SDL_GetError());
+    // A request, not a promise: the device may pick another buffer size.
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(kBufferFrames).c_str());
+    // The default playback device, through a stream that converts the mix
+    // (kMixSpec) to whatever the hardware wants. It starts paused.
+    g.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &kMixSpec, FeedStream, nullptr);
+    if (!g.stream) {
+        std::printf("No sound: SDL_OpenAudioDeviceStream(): %s\n", SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return false;
     }
@@ -198,27 +208,27 @@ bool Init() {
         g.music[static_cast<std::size_t>(i)] = Decode(std::string("music/") + kMusicNames[static_cast<std::size_t>(i)] + ".wav");
     g.playlist = Playlist(std::random_device{}());
     SetVolumes(g.volumes);
-    SDL_PauseAudioDevice(g.device, 0);
+    SDL_ResumeAudioStreamDevice(g.stream);
     return true;
 }
 
 void Shutdown() {
-    if (!g.device)
+    if (!g.stream)
         return;
-    SDL_CloseAudioDevice(g.device);
+    SDL_DestroyAudioStream(g.stream);  // closes its device too
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     g = State{};
 }
 
 void Play(Sound sound, float gain) {
     const std::size_t index = static_cast<std::size_t>(sound);
-    if (!g.device || g.sounds[index].samples.empty())
+    if (!g.stream || g.sounds[index].samples.empty())
         return;
-    const Uint32 now = SDL_GetTicks();
+    const Uint64 now = SDL_GetTicks();
     if (g.last_start[index] != 0 && now - g.last_start[index] < kRetriggerMs)
         return;
-    g.last_start[index] = std::max<Uint32>(now, 1);
-    DeviceLock lock;
+    g.last_start[index] = std::max<Uint64>(now, 1);
+    StreamLock lock;
     // A free voice, or else the oldest.
     Voice* voice = &g.voices.front();
     for (Voice& v : g.voices) {
@@ -235,7 +245,7 @@ void Play(Sound sound, float gain) {
 namespace {
 
 // Starts `music` from the top, fading in over `fade_ms`, in a free slot (or
-// the quieter one). With the device locked.
+// the quieter one). With the stream locked.
 void StartSong(Music music, unsigned fade_ms) {
     Track* slot = &g.tracks.front();
     for (Track& t : g.tracks) {
@@ -260,9 +270,9 @@ void StartSong(Music music, unsigned fade_ms) {
 }  // namespace
 
 void PlayMusic(MusicMood mood) {
-    if (!g.device)
+    if (!g.stream)
         return;
-    DeviceLock lock;
+    StreamLock lock;
     if (g.mood != mood) {
         // A new mood: everything playing fades out, and the new mood's
         // music starts now, with no gap.
@@ -292,10 +302,10 @@ void PlayMusic(MusicMood mood) {
 }
 
 void StopMusic() {
-    if (!g.device || !g.mood)
+    if (!g.stream || !g.mood)
         return;
     g.mood.reset();
-    DeviceLock lock;
+    StreamLock lock;
     for (Track& t : g.tracks) {
         t.target = 0.0f;
         t.step = std::max(t.step, FadeStep(kCrossfadeMs));
@@ -308,9 +318,9 @@ Volumes GetVolumes() {
 
 void SetVolumes(const Volumes& volumes) {
     g.volumes = volumes;
-    if (!g.device)
+    if (!g.stream)
         return;
-    DeviceLock lock;
+    StreamLock lock;
     g.effects_gain = Amplitude(volumes.effects);
     g.music_gain = Amplitude(volumes.music);
 }

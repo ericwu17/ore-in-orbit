@@ -1,15 +1,15 @@
-# Ore in Orbit — SDL2 + OpenGL3 + Dear ImGui (Windows, MinGW-w64 / MSYS2)
+# Ore in Orbit — SDL3 + OpenGL3 + Dear ImGui (Windows, MinGW-w64 / MSYS2)
 #
 # Setup (from https://www.msys2.org):
 #   1. Install MSYS2, then from the "MSYS2 MinGW 64-bit" shell:
-#        pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-SDL2 mingw-w64-x86_64-make
+#        pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-sdl3 mingw-w64-x86_64-pkgconf mingw-w64-x86_64-make
 #   2. Build & run (from the repo root, same shell):
 #        mingw32-make && ./ore-in-orbit.exe
 #      (the top-level Makefile detects Windows and includes this file;
 #      equivalent: mingw32-make -f Makefile.windows)
 #
 # Build from the MSYS2 MinGW64 shell (not plain cmd): make needs the POSIX
-# sh from MSYS2 for the mkdir/test rules, and sdl2-config on the PATH.
+# sh from MSYS2 for the mkdir/test rules, and pkg-config (finding SDL3) on the PATH.
 #
 # Only the Windows-specific settings live here; every rule is in
 # Makefile.common. The macOS-only platform_macos.mm is NOT built here.
@@ -22,10 +22,11 @@ BUILD_DIR = build-windows
 # mingw-w64 g++ explicitly.
 CXX = g++
 
-# -lmingw32 must precede -lSDL2main -lSDL2 (from sdl2-config) for the
-# SDL main() entry-point shims to link; -lopengl32 for the direct
+# SDL3's main() entry-point shim is header-only (SDL_main.h, included by
+# main.cpp), so no SDL main library; -lopengl32 for the direct
 # glViewport/glClear calls in main.cpp; gdi32/imm32 are standard GUI
-# dependencies (mirrors imgui/examples/example_sdl2_opengl3).
-LIBS  = -lmingw32 $(shell sdl2-config --libs) -lgdi32 -lopengl32 -limm32
+# dependencies (mirrors imgui/examples/example_sdl3_opengl3).
+SDL_CFLAGS = $(shell pkg-config --cflags sdl3)
+LIBS  = $(shell pkg-config --libs sdl3) -lgdi32 -lopengl32 -limm32
 
 include Makefile.common

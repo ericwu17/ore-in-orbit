@@ -1,6 +1,6 @@
-// main.cpp — application bootstrap and frame loop (SDL2 + OpenGL3).
+// main.cpp — application bootstrap and frame loop (SDL3 + OpenGL3).
 //
-// Structure copied from imgui/examples/example_sdl2_opengl3, with the
+// Structure copied from imgui/examples/example_sdl3_opengl3, with the
 // simulation and UI calls plugged into the frame loop:
 //   1. poll events          (SDL -> ImGui backends)
 //   2. advance simulation   (while playing; fixed timestep: exactly
@@ -23,7 +23,7 @@
 #endif
 
 #include "imgui.h"
-#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdl3.h"
 #include "imgui_impl_opengl3.h"
 #include "implot.h"
 
@@ -45,8 +45,9 @@
 #include <string>
 #include <utility>
 
-#include <SDL.h>
-#include <SDL_opengl.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>  // in the file with main(): SDL's entry point where a platform needs one (Windows)
+#include <SDL3/SDL_opengl.h>
 
 #ifdef _WIN32
 #include <windows.h>  // SetProcessDPIAware()
@@ -127,22 +128,20 @@ static bool start_session(Session& session, const SaveSelectResult& request, con
 }
 
 // The app takes no command-line arguments, but main keeps this signature:
-// on Windows SDL_main.h renames main to SDL_main(int, char*[]), which
-// SDL2main calls, so a parameterless main would not build there.
+// where SDL_main.h supplies the entry point (Windows), it renames main to
+// SDL_main(int, char*[]) and calls that, so a parameterless main would not
+// build there.
 int main(int, char**)
 {
     // Setup SDL
 #ifdef _WIN32
     ::SetProcessDPIAware();
 #endif
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
+    if (!SDL_Init(SDL_INIT_VIDEO))
     {
         printf("Error: SDL_Init(): %s\n", SDL_GetError());
         return 1;
     }
-#ifdef SDL_HINT_IME_SHOW_UI
-    SDL_SetHint(SDL_HINT_IME_SHOW_UI, "1");
-#endif
 
     // Select GL version + let the backend select a GLSL version
 #if defined(__APPLE__)
@@ -163,9 +162,12 @@ int main(int, char**)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-    float main_scale = ImGui_ImplSDL2_GetContentScaleForDisplay(0);
-    const Uint32 window_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
-    SDL_Window* window = SDL_CreateWindow("Ore in Orbit", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, (int)(1280 * main_scale), (int)(800 * main_scale), window_flags);
+    float main_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
+    if (main_scale <= 0.0f)  // 0 on failure
+        main_scale = 1.0f;
+    // Created hidden and shown once centered, so it never flashes elsewhere.
+    const SDL_WindowFlags window_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    SDL_Window* window = SDL_CreateWindow("Ore in Orbit", (int)(1280 * main_scale), (int)(800 * main_scale), window_flags);
     if (window == nullptr)
     {
         printf("Error: SDL_CreateWindow(): %s\n", SDL_GetError());
@@ -187,6 +189,8 @@ int main(int, char**)
     }
     SDL_GL_MakeCurrent(window, gl_context);
     SDL_GL_SetSwapInterval(1);  // enable vsync
+    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    SDL_ShowWindow(window);
 
     // Persistence: the window layout (imgui.ini), the settings (settings.json:
     // the volumes and the rebound keys), the saves/ folder and the
@@ -226,7 +230,7 @@ int main(int, char**)
     ui::sprites::Load();
 
     // Setup Platform/Renderer backends
-    ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
+    ImGui_ImplSDL3_InitForOpenGL(window, gl_context);
     ImGui_ImplOpenGL3_Init(nullptr);
 
     // Our state: which screen is up, and the game being played (the whole
@@ -249,16 +253,16 @@ int main(int, char**)
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
-            ImGui_ImplSDL2_ProcessEvent(&event);
-            if (event.type == SDL_QUIT)
+            ImGui_ImplSDL3_ProcessEvent(&event);
+            if (event.type == SDL_EVENT_QUIT)
                 done = true;
-            if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(window))
+            if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))
                 done = true;
         }
 
         // Start the Dear ImGui frame
         ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplSDL2_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
         // 2. Advance the simulation (fixed timestep, see step_world), and
@@ -341,13 +345,13 @@ int main(int, char**)
 
     // Cleanup
     ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplSDL2_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
     ui::sprites::Unload();  // after the renderer freed its texture
     ImPlot::DestroyContext();
     ImGui::DestroyContext();
     audio::Shutdown();
 
-    SDL_GL_DeleteContext(gl_context);
+    SDL_GL_DestroyContext(gl_context);
     SDL_DestroyWindow(window);
     SDL_Quit();
 

@@ -17,7 +17,7 @@ in
 pkgs.mkShell {
   nativeBuildInputs = [ pkgs.pkg-config ];
 
-  buildInputs = [ pkgs.SDL2 ] ++ runtimeLibs;
+  buildInputs = [ pkgs.sdl3 ] ++ runtimeLibs;
 
   # SDL dlopen()s these at runtime, so the linker's rpath doesn't cover them.
   shellHook = ''

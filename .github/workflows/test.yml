@@ -13,9 +13,10 @@ jobs:
         with:
           submodules: true   # imgui and implot, needed for the app build
 
-      # The same packages Makefile.linux lists for Debian/Ubuntu.
+      # The same packages Makefile.linux lists for Debian/Ubuntu (libsdl3-dev
+      # needs Ubuntu 25.04 or later: ubuntu-latest is 26.04).
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential libsdl2-dev libgl-dev
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libsdl3-dev libgl-dev
 
       - name: Run tests
         run: make -j"$(nproc)" test

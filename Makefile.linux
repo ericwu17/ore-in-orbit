@@ -1,9 +1,9 @@
-# Ore in Orbit — SDL2 + OpenGL3 + Dear ImGui (Linux)
+# Ore in Orbit — SDL3 + OpenGL3 + Dear ImGui (Linux)
 #
-# Requires SDL2 dev files and a GL implementation:
-#   Debian/Ubuntu:  sudo apt install build-essential libsdl2-dev libgl-dev
-#   Fedora:         sudo dnf install gcc-c++ make SDL2-devel mesa-libGL-devel
-#   Arch:           sudo pacman -S base-devel sdl2 mesa
+# Requires SDL3 dev files (found with pkg-config) and a GL implementation:
+#   Debian 13+/Ubuntu 25.04+:  sudo apt install build-essential pkg-config libsdl3-dev libgl-dev
+#   Fedora:                    sudo dnf install gcc-c++ make pkgconf SDL3-devel mesa-libGL-devel
+#   Arch:                      sudo pacman -S base-devel sdl3 mesa
 #
 # Included by the top-level Makefile on Linux, so bare `make` just works
 # (equivalent: make -f Makefile.linux).
@@ -23,7 +23,8 @@ CXX = g++
 # -lGL for the direct glViewport/glClear calls in main.cpp, -ldl because the
 # imgui OpenGL3 loader dlopen()s the system GL library at runtime (only needed
 # on glibc < 2.34, harmless elsewhere).
+SDL_CFLAGS = $(shell pkg-config --cflags sdl3)
 LIBS  = -lGL -ldl
-LIBS += $(shell sdl2-config --libs)
+LIBS += $(shell pkg-config --libs sdl3)
 
 include Makefile.common

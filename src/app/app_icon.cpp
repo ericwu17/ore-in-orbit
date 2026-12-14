@@ -6,7 +6,7 @@
 #include <cstring>
 #include <vector>
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 // Only PNG decoding from memory is needed; skip the other formats and stdio.
 #define STB_IMAGE_IMPLEMENTATION
@@ -44,12 +44,12 @@ void SetAppIcon(SDL_Window* window)
     stbi_image_free(pixels);
 
     // RGBA bytes in memory order, whatever the host endianness.
-    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormatFrom(square.data(), side, side, 32, side * 4, SDL_PIXELFORMAT_RGBA32);
+    SDL_Surface* surface = SDL_CreateSurfaceFrom(side, side, SDL_PIXELFORMAT_RGBA32, square.data(), side * 4);
     if (surface == nullptr)
     {
         printf("Warning: could not create app icon surface: %s\n", SDL_GetError());
         return;
     }
     SDL_SetWindowIcon(window, surface);  // SDL copies the pixels
-    SDL_FreeSurface(surface);
+    SDL_DestroySurface(surface);
 }

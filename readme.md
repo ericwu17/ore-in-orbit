@@ -4,7 +4,7 @@ A new game, in early development: a factory built on the hull of a ship,
 then a fleet of them, out across a star map, supplying a war fought far
 away.
 
-C++20, SDL2, Dear ImGui (OpenGL3), ImPlot, and nlohmann::json (vendored in
+C++20, SDL3, Dear ImGui (OpenGL3), ImPlot, and nlohmann::json (vendored in
 `third_party/nlohmann/`, for save files): a fixed-timestep simulation driven
 from the frame loop, with a themed UI. Runs on macOS, Linux and Windows.
 
@@ -20,38 +20,42 @@ tests (one binary per `tests/test_*.cpp`).
 macOS:
 
 ```sh
-brew install sdl2
+brew install cmake
 git submodule update --init   # Dear ImGui, ImPlot
 make && ./ore-in-orbit
 ```
 
-`make app` packages it as `build/Ore in Orbit.app`, with SDL bundled inside
+On macOS, SDL3 is linked statically, so the game needs no SDL installed: the
+first `make` downloads SDL3 and builds it from source
+(`tools/macos/build_sdl.sh`, a few minutes, hence cmake) into `deps/`, where
+it stays across `make clean`. Every macOS build targets macOS 11 and later.
+
+`make app` packages it as `build/Ore in Orbit.app`
 (`tools/macos/make_app.sh`). Unlike a plain `make`, which is a lightly optimized
 (`-O1`) build for debugging, the app is an `-O2` build (made separately in `build/release/`)
-without the debug menu; `make app APP_DEV_TOOLS=1` keeps it in, for playtesting. Built against Homebrew's SDL, that bundle only
-runs on your macOS version or newer. The `macOS app` GitHub Actions workflow
-builds SDL from source (`tools/macos/build_sdl.sh`) to make an app for macOS
-11 and later on Apple Silicon, and uploads it as `Ore-in-Orbit.dmg` (`make dmg`
-locally): download it from the run's Artifacts, open it, and drag the app to
-Applications. It's ad-hoc signed, not notarized, so macOS blocks the first
+without the debug menu; `make app APP_DEV_TOOLS=1` keeps it in, for playtesting. With SDL
+inside the binary, the bundle runs on any Apple Silicon Mac with macOS 11 or
+later. The `macOS app` GitHub Actions workflow builds it on every push and
+uploads it as `Ore-in-Orbit.dmg` (`make dmg` locally): download it from the
+run's Artifacts, open it, and drag the app to Applications. It's ad-hoc signed, not notarized, so macOS blocks the first
 launch: allow it in System Settings > Privacy & Security > Open Anyway.
 
 Linux:
 
 ```sh
-sudo apt install build-essential libsdl2-dev libgl-dev   # (or your distro's equivalent)
+sudo apt install build-essential pkg-config libsdl3-dev libgl-dev   # Debian 13+ / Ubuntu 25.04+ (or your distro's equivalent)
 git submodule update --init   # Dear ImGui, ImPlot
 make && ./ore-in-orbit
 ```
 
 On NixOS, run `nix-shell` first instead of installing the packages:
-`shell.nix` provides SDL2 and the GL / X11 / Wayland libraries SDL loads at
+`shell.nix` provides SDL3 and the GL / X11 / Wayland libraries SDL loads at
 runtime.
 
 Windows (MSYS2, from the "MSYS2 MinGW 64-bit" shell — not plain cmd):
 
 ```sh
-pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-SDL2 mingw-w64-x86_64-make
+pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-sdl3 mingw-w64-x86_64-pkgconf mingw-w64-x86_64-make
 git submodule update --init   # Dear ImGui, ImPlot
 mingw32-make && ./ore-in-orbit.exe
 ```
@@ -838,7 +842,7 @@ One directory per layer under `src/`; includes name their layer
   - `ui_sound.cpp` — what plays when (see Sounds): the player's actions'
     sounds (`PlayUi`), the simulation's events as heard from the ship on
     screen, the generic click, the music and the volume sliders.
-- `src/audio/` — playing sounds through SDL's audio device.
+- `src/audio/` — playing sounds through an SDL audio stream on the default device.
   - `sounds.h` — every sound effect and music track, by name (header-only
     and headless: the tests check each has its file).
   - `playlist.h` — the music's shuffle (header-only, tested headless).

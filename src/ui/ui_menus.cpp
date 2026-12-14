@@ -66,7 +66,7 @@ struct Credit {
 };
 
 constexpr Credit kCredits[] = {
-    {"SDL2", "Window and input", "Sam Lantinga", "zlib"},
+    {"SDL3", "Window, input and sound", "Sam Lantinga", "zlib"},
     {"Dear ImGui", "The interface", "Omar Cornut", "MIT"},
     {"ImPlot", "Plots", "Evan Pezent", "MIT"},
     {"nlohmann::json", "Saves and blueprints", "Niels Lohmann", "MIT"},
