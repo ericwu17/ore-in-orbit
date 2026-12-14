@@ -1,0 +1,95 @@
+# Builds ore-in-orbit.exe on pushes to main, on version tags (v*) and on
+# demand, and uploads it as an artifact (Actions tab > the run > Artifacts).
+# It downloads as the .exe itself, not wrapped in a zip.
+#
+# A release build (-O2, no debug menu), made with MSYS2's MinGW-w64 like
+# Makefile.windows describes. SDL3 and the C++ runtime are linked in
+# statically, so the .exe is the whole game: it needs only DLLs that are
+# part of Windows (checked below), on any 64-bit Windows.
+#
+# Not code-signed, so SmartScreen warns on first launch: More info > Run
+# anyway.
+
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:   # also allows a manual run from the Actions tab
+
+# A newer push supersedes a build still running for the same branch or tag.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}   # the MSYS2 MinGW 64-bit shell, set up below
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true   # imgui and implot
+
+      # The packages Makefile.windows lists.
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-toolchain
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-make
+            curl
+
+      # SDL takes a few minutes to build: reuse it until build_sdl.sh (which
+      # pins its version) or Makefile.windows changes.
+      - name: Cache SDL
+        id: sdl-cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: sdl3-static-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build_sdl.sh', 'Makefile.windows') }}
+
+      # The restored library keeps its old timestamp, older than the
+      # checked-out build_sdl.sh it depends on: without this, make would
+      # build SDL all over again.
+      - name: Mark the cached SDL up to date
+        if: steps.sdl-cache.outputs.cache-hit == 'true'
+        run: touch deps/*/lib/libSDL3.a
+
+      # Builds SDL first if the cache missed. A fresh checkout, so the
+      # release flags can't mix with objects built without them.
+      - name: Build
+        run: mingw32-make -j"$(nproc)" OPTFLAGS=-O2 DEV_TOOLS=0
+
+      # Fails if the .exe imports a DLL that isn't part of Windows (SDL3.dll,
+      # or MinGW's libstdc++/libgcc/winpthread, say): it wouldn't start on a
+      # PC without MSYS2.
+      - name: Check it needs only Windows' own DLLs
+        run: |
+          dlls=$(objdump -p ore-in-orbit.exe | sed -n 's/^[[:space:]]*DLL Name: //p')
+          echo "Imports:" $dlls
+          stray=
+          for dll in $dlls; do
+            [ -f "/c/Windows/System32/$dll" ] || stray="$stray $dll"
+          done
+          if [ -n "$stray" ]; then
+            echo "ore-in-orbit.exe needs DLLs that aren't part of Windows:$stray" >&2
+            exit 1
+          fi
+
+      # Without the debug info (-g), most of the .exe's size.
+      - name: Strip
+        run: strip ore-in-orbit.exe
+
+      # archive: false uploads the .exe as-is instead of zipping it (needs
+      # v7; it then takes the file's name, so there's no `name:`).
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ore-in-orbit.exe
+          archive: false

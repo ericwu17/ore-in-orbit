@@ -1,0 +1,6 @@
+# Keep shell scripts and makefiles LF on every checkout, Windows included
+# (Git for Windows, and GitHub's Windows runners, convert text to CRLF by
+# default): sh can't run a script with CRLF line endings, which would break
+# tools/build_sdl.sh and the makefiles' recipes.
+*.sh      text eol=lf
+Makefile* text eol=lf

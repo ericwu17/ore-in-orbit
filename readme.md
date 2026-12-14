@@ -75,6 +75,16 @@ The `.exe` needs only DLLs that come with Windows, so it runs on any PC as
 a single file, with no MSYS2 DLLs beside it. It's a GUI program
 (SDL's `-mwindows`): started from Explorer, it opens no console window.
 
+Downloadable builds: on pushes to `main`, on version tags (`v*`) and on
+demand, the `Windows build` and `Linux build` GitHub Actions workflows make
+release builds (`-O2`, no debug menu, stripped) and upload them to the run's
+Artifacts: `ore-in-orbit.exe`, and `ore-in-orbit-linux.tar.gz`
+(`tar xzf ore-in-orbit-linux.tar.gz && ./ore-in-orbit`). The Linux one is
+built in Valve's Steam Runtime 3 ("sniper") SDK container with its g++-14,
+so it runs on distros with glibc 2.31 or later (Ubuntu 20.04, Debian 11 and
+newer) and inside Steam's Linux runtime. The Windows `.exe` isn't code-signed,
+so SmartScreen warns on first launch: More info > Run anyway.
+
 ## How it plays
 
 So far there is a main menu (Play, Settings, Credits); Play opens the list of saved

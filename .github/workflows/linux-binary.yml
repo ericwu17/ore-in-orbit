@@ -1,0 +1,92 @@
+# Builds the Linux game binary on pushes to main, on version tags (v*) and
+# on demand, and uploads it as ore-in-orbit-linux.tar.gz (Actions tab > the
+# run > Artifacts). A tarball, not the bare binary: it keeps the executable
+# bit, which a plain download loses. Unpack and run:
+#   tar xzf ore-in-orbit-linux.tar.gz && ./ore-in-orbit
+#
+# A release build (-O2, no debug menu), built inside Valve's Steam Runtime 3
+# ("sniper") SDK container, the environment Steam runs native Linux games
+# in. The container's glibc is 2.31 (Debian 11), so the binary runs on any
+# x86-64 distro from about 2020 on, not just ones as new as the runner's.
+# The container comes with every package Makefile.linux lists. Its default
+# g++ is 10, too old for the game's C++20, so the build uses its g++-14.
+# SDL3 and the C++ runtime are linked in statically: the binary needs only
+# glibc and the GL driver (checked below).
+
+name: Linux build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:   # also allows a manual run from the Actions tab
+
+# A newer push supersedes a build still running for the same branch or tag.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  binary:
+    runs-on: ubuntu-latest
+    container: registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true   # imgui and implot
+
+      # SDL takes a few minutes to build: reuse it until build_sdl.sh (which
+      # pins its version) or Makefile.linux changes.
+      - name: Cache SDL
+        id: sdl-cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: sdl3-static-steamrt-sniper-${{ runner.arch }}-${{ hashFiles('tools/build_sdl.sh', 'Makefile.linux') }}
+
+      # The restored library keeps its old timestamp, older than the
+      # checked-out build_sdl.sh it depends on: without this, make would
+      # build SDL all over again.
+      - name: Mark the cached SDL up to date
+        if: steps.sdl-cache.outputs.cache-hit == 'true'
+        run: touch deps/*/lib/libSDL3.a
+
+      # Builds SDL first if the cache missed (with the container's default C
+      # compiler: SDL is C, which gcc 10 handles fine). A fresh checkout, so
+      # the release flags can't mix with objects built without them.
+      - name: Build
+        run: make -j"$(nproc)" CXX=g++-14 OPTFLAGS=-O2 DEV_TOOLS=0
+
+      # Fails if the binary links a shared library beyond glibc's own and
+      # the GL driver's (a system SDL3 or libstdc++, say): players' systems
+      # might not have it, or have a different version. (glibc 2.31 still
+      # keeps libdl and libpthread apart from libc.)
+      - name: Check it needs only glibc and GL
+        run: |
+          needed=$(readelf -d ore-in-orbit | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+          echo "Needs:" $needed
+          stray=
+          for lib in $needed; do
+            case $lib in
+              libGL.so.1|libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|ld-linux-x86-64.so.2) ;;
+              *) stray="$stray $lib" ;;
+            esac
+          done
+          if [ -n "$stray" ]; then
+            echo "ore-in-orbit links libraries beyond glibc and GL:$stray" >&2
+            exit 1
+          fi
+
+      # Stripped: the debug info (-g) is three quarters of the binary
+      # (about 100 MB down to 23 MB, a 15 MB download).
+      - name: Package
+        run: |
+          strip ore-in-orbit
+          tar czf ore-in-orbit-linux.tar.gz ore-in-orbit
+
+      # archive: false uploads the tarball as-is instead of zipping it
+      # (needs v7; it then takes the file's name, so there's no `name:`).
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ore-in-orbit-linux.tar.gz
+          archive: false
