@@ -142,6 +142,16 @@ void DrawKeyBindings(float height);
 // Whether the list is waiting for a new key: Escape is its, then.
 bool CapturingKey();
 
+// The Settings menu's pages, the main menu's and the pause menu's alike:
+// the first has the volumes and a button to the second, the keyboard
+// controls (DrawKeyBindings). Going back is the caller's.
+enum class SettingsPage { Main, Keys };
+// The heading over `page`.
+const char* SettingsHeading(SettingsPage page);
+// Draws `page`: its sliders and buttons `button_size.x` wide, the key list
+// at most `keys_height` tall. The Keyboard controls button turns to Keys.
+void DrawSettingsPage(SettingsPage& page, ImVec2 button_size, float keys_height);
+
 // ---------------------------------------------------------------------------
 // The game screen's state (ui_common.cpp). UI-only: the simulation never
 // sees any of it.
@@ -793,7 +803,7 @@ void DrawBlueprintLibrary(const std::filesystem::path& dir);
 void PlayUi(audio::Sound sound, float gain = 1.0f);
 // ImGui::Checkbox, sounding the switch on or off.
 bool SoundCheckbox(const char* label, bool* v);
-// The effects and music volume sliders, `width` wide (the pause menu).
+// The effects and music volume sliders, `width` wide (the settings).
 void VolumeSliders(float width);
 // Plays the sounds of `events`, what happened in `world` since the last
 // frame (World::take_events), as heard from the ship on screen. Call once a

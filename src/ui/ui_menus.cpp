@@ -346,6 +346,22 @@ SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::
     return result;
 }
 
+const char* ui::SettingsHeading(SettingsPage page) {
+    return page == SettingsPage::Keys ? "Keyboard controls" : "Settings";
+}
+
+void ui::DrawSettingsPage(SettingsPage& page, ImVec2 button_size, float keys_height) {
+    if (page == SettingsPage::Keys) {
+        DrawKeyBindings(keys_height);
+        return;
+    }
+    theme::SubHeading("Volume");
+    VolumeSliders(button_size.x - ImGui::CalcTextSize("Effects").x - ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::Spacing();
+    if (theme::Button("Keyboard controls", button_size))
+        page = SettingsPage::Keys;
+}
+
 void DrawSettings(Screen& screen) {
     BeginFullscreenPage("##settings");
     DrawPageStarfield();
@@ -354,14 +370,23 @@ void DrawSettings(Screen& screen) {
     ImGui::SetCursorPosX((ImGui::GetWindowWidth() - width) * 0.5f);
     ImGui::BeginChild("##settings_page", ImVec2(width, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
 
-    theme::SectionHeading("Settings");
-    // Escape is the key list's while it waits for a key.
-    if (theme::Button("Back") || (!CapturingKey() && ShortcutPressed(ImGuiKey_Escape)))
-        screen = Screen::MainMenu;
+    // The page shown; the first again each time the screen is left.
+    static SettingsPage page = SettingsPage::Main;
+    theme::SectionHeading(SettingsHeading(page));
+    // Escape is the key list's while it waits for a key. Back turns the
+    // page after it is drawn, so a click that gives up on a new key does so.
+    const bool back = theme::Button("Back") || (!CapturingKey() && ShortcutPressed(ImGuiKey_Escape));
     ImGui::Spacing();
-    theme::SectionHeading("Keys");
-    // The rest of the page, but for the lines under the list.
-    DrawKeyBindings(std::max(fh * 6.0f, ImGui::GetContentRegionAvail().y - fh * 4.0f));
+    // The key list takes the rest of the page, but for the lines under it.
+    DrawSettingsPage(page, ImVec2(fh * 12.0f, fh * 1.6f),
+                     std::max(fh * 6.0f, ImGui::GetContentRegionAvail().y - fh * 4.0f));
+    if (back) {
+        if (page == SettingsPage::Keys) {
+            page = SettingsPage::Main;
+        } else {
+            screen = Screen::MainMenu;
+        }
+    }
 
     ImGui::EndChild();
     ImGui::End();

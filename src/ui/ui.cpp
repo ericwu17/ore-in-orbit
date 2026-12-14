@@ -487,7 +487,7 @@ void DrawKeysWindow() {
     ImGui::TextColored(theme::kTextDim,
                        "New machines, collectors and sorters start with the settings last picked for their kind. "
                        "Buildings go on the ship's hull, which its layout fixes, with its bridge and engines. "
-                       "The pause menu's Settings change the keys.");
+                       "The keys change in the pause menu: Settings, then Keyboard controls.");
     ImGui::PopTextWrapPos();
     ImGui::End();
 }
@@ -544,7 +544,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
-    // it again (or, there, the settings); in the Shop, it closes the
+    // it again (or, there, the keyboard controls, then the settings); in the Shop, it closes the
     // encyclopedia looked up from there, then the Shop; first, though, it lets go of
     // the docking port armed, or puts the copy / paste tool away, or the
     // building picked to place, then
@@ -556,11 +556,16 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     static bool popup_was_open = false;
     BlueprintUiState& bp = g_blueprints;
     static bool show_settings = false;  // the pause menu shows the settings
-    if (!paused)
+    static SettingsPage settings_page = SettingsPage::Main;
+    if (!paused) {
         show_settings = false;
+        settings_page = SettingsPage::Main;
+    }
     if (ActionPressed(Action::Pause) && (paused || !popup_was_open)) {
         if (paused && CapturingKey()) {
             // The key list is waiting for a key: this is it.
+        } else if (paused && show_settings && settings_page == SettingsPage::Keys) {
+            settings_page = SettingsPage::Main;
         } else if (paused && show_settings) {
             show_settings = false;
         } else if (paused) {
@@ -719,11 +724,15 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         theme::DecorateWindow();
         const ImVec2 button_size = {fh * 8.0f, fh * 1.6f};
         if (show_settings) {
-            theme::SectionHeading("Keys");
-            DrawKeyBindings(std::min(fh * 16.0f, viewport->WorkSize.y * 0.6f));
+            theme::SectionHeading(SettingsHeading(settings_page));
+            DrawSettingsPage(settings_page, button_size, std::min(fh * 16.0f, viewport->WorkSize.y * 0.6f));
             ImGui::Spacing();
-            if (theme::Button("Back", button_size))
-                show_settings = false;
+            if (theme::Button("Back", button_size)) {
+                if (settings_page == SettingsPage::Keys)
+                    settings_page = SettingsPage::Main;
+                else
+                    show_settings = false;
+            }
         } else {
             if (theme::PrimaryButton("Resume", button_size)) {
                 paused = false;
@@ -735,9 +744,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
                 paused = false;
                 LeaveGame(screen);
             }
-            ImGui::Spacing();
-            ImGui::TextColored(theme::kTextDim, "Volume");
-            VolumeSliders(button_size.x - ImGui::CalcTextSize("Effects").x - ImGui::GetStyle().ItemInnerSpacing.x);
         }
         if (!paused)
             ImGui::CloseCurrentPopup();
