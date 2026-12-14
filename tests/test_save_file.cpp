@@ -832,10 +832,10 @@ void test_delivery_progress() {
     assert(loaded && error.empty());
     const Progress& p = loaded->world.get_fleet().get_progress();
     assert(p.act() == 1 && p.act_done(0) && p.done_count() == 3);
-    assert(p.delivered(named(p, "Lane beacons"), ItemKind::Glass) == 12);
+    assert(p.delivered(named(p, "Placeholder requisition 2.3"), ItemKind::Glass) == 12);
     assert(p.delivered(named(p, "Fleet yards quota #2"), ItemKind::Gear) == 4);
     assert(p.delivery(named(p, "Fleet yards quota #2")).wants.size() == 1);
-    assert(p.delivery(named(p, "Convoy hulls")).wants == war_acts()[1].requisitions[0].wants);
+    assert(p.delivery(named(p, "Placeholder requisition 2.1")).wants == war_acts()[1].requisitions[0].wants);
     assert(p.points() == 5 && p.earned() == 17 && p.bought(tech_index("Steelworks")) && p.bought_count() == 1);
     assert(p.unlocked(ItemKind::Steel) && !p.unlocked(ItemKind::Refinery));
     assert(p.chosen_goods(kStores) == ItemKind::Glass && !p.chosen_goods(kYards));

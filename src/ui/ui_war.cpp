@@ -90,7 +90,7 @@ void DrawStoryScreen() {
         ImGui::Dummy(ImVec2(width, fh * 0.9f));
     };
     const std::string header = opening ? "ACT 1 OF " + std::to_string(war_act_count())
-                               : won   ? "THE WAR EFFORT IS COMPLETE"
+                               : won   ? "PLACEHOLDER HEADING"
                                        : "ACT " + std::to_string(done + 1) + " OF " + std::to_string(war_act_count()) +
                                            " COMPLETE";
     theme::PushMono(theme::kFontBody);
@@ -108,27 +108,27 @@ void DrawStoryScreen() {
     if (opening) {
         ImGui::SetCursorPosX(x);
         ImGui::TextColored(theme::kTextDim,
-                           "Home is at war, far beyond the charted sectors. Every delivery is taken at Home, and every "
-                           "crate goes to the front.");
+                           "This is a placeholder that explains the plot behind the game. It is meant to be very "
+                           "exciting and give lore about why you need to deliver items through providers.");
         ImGui::Dummy(ImVec2(0.0f, fh * 0.5f));
         ImGui::SetCursorPosX(x);
-        ImGui::TextColored(theme::kTextDim, "Orders from Home");
+        ImGui::TextColored(theme::kTextDim, "Placeholder label");
         ImGui::SetCursorPosX(x);
         ImGui::TextUnformatted(act.briefing);
     } else {
         ImGui::SetCursorPosX(x);
         ImGui::TextColored(theme::kTextDim, "%s",
                            won ? (std::string("Act ") + std::to_string(done + 1) + ", " + act.name +
-                                  ": the after-action report")
+                                  ": placeholder label")
                                      .c_str()
-                               : "After-action report");
+                               : "Placeholder label");
         ImGui::SetCursorPosX(x);
         ImGui::TextUnformatted(act.report);
         ImGui::Dummy(ImVec2(0.0f, fh * 0.5f));
     }
     if (won) {
         ImGui::SetCursorPosX(x);
-        ImGui::TextColored(theme::kTextDim, "From the War Office");
+        ImGui::TextColored(theme::kTextDim, "Placeholder label");
         ImGui::SetCursorPosX(x);
         ImGui::TextUnformatted(war_epilogue());
     } else if (!opening) {
@@ -138,7 +138,7 @@ void DrawStoryScreen() {
         ImGui::TextColored(theme::kAccent, "ACT %d: %s", done + 2, next.name);
         theme::PopMono();
         ImGui::SetCursorPosX(x);
-        ImGui::TextColored(theme::kTextDim, "New orders from Home");
+        ImGui::TextColored(theme::kTextDim, "Placeholder label");
         ImGui::SetCursorPosX(x);
         ImGui::TextUnformatted(next.briefing);
     }
@@ -159,7 +159,7 @@ void DrawStoryScreen() {
     }
     if (won) {
         ImGui::SetCursorPosX(x);
-        centered("The quotas go on.", theme::kTextDim);
+        centered("Placeholder closing line.", theme::kTextDim);
     }
     ImGui::EndGroup();
     column_h = ImGui::GetItemRectSize().y;

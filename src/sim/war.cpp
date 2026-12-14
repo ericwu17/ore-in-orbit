@@ -3,6 +3,12 @@
 
 #include "sim/deliveries.h"
 
+// Placeholder story text for every briefing, report and the epilogue, until
+// the real plot is written.
+static constexpr const char* kPlaceholderStory =
+    "This is a placeholder that explains the plot behind the game. It is meant to be very exciting and give lore "
+    "about why you need to deliver items through providers.";
+
 const std::vector<WarAct>& war_acts() {
     using enum ItemKind;
     // Each act asks for what its tech tier allows, and pays more than the
@@ -11,75 +17,64 @@ const std::vector<WarAct>& war_acts() {
     // requisition or two needing a tech the act before didn't, so the Shop
     // is where an act starts; the standing quotas pay for it meanwhile.
     static const std::vector<WarAct> acts = {
-        {"The call-up",
-         "War Office, Home, to the factory-ship. Home is at war. The fighting is far off, past the edge of the "
-         "charted sectors, and the Navy holds the front out there. Holding it takes ships, stations and stores, "
-         "and the Navy's yards have crews to spare but no ore and no factories. You do. Bring what we ask for to "
-         "Home: every crate is shipped out to the front.",
-         "The first supply transports are out, plated with your iron and wired with your copper. The Navy says "
-         "they reached the front with every crate intact. The War Office is drawing up plans for a proper supply "
-         "fleet. Keep the holds full.",
+        {"Placeholder act 1 title",
+         kPlaceholderStory,
+         kPlaceholderStory,
          {
-             {"Transport plating", "Plate and gears for the first supply transports", {{IronPlate, 80}, {Gear, 30}}},
-             {"Relay wiring", "A ring of relay buoys, to keep Home in touch with the front",
+             {"Placeholder requisition 1.1", "Placeholder one-line description of what this requisition is for",
+              {{IronPlate, 80}, {Gear, 30}}},
+             {"Placeholder requisition 1.2", "Placeholder one-line description of what this requisition is for",
               {{Circuit, 40}, {CopperPlate, 40}}},
          }},
-        {"Convoys",
-         "A single transport at a time won't keep a front supplied. From now on the stores go out in convoys, "
-         "and a convoy needs heavier hulls than iron, and lights and beacons to keep it together on the long run "
-         "out.",
-         "The convoys are running, steel-hulled and lit end to end. The War Office is standing up a signals "
-         "corps: from now on it takes circuits, boards and processors as fast as you can make them.",
+        {"Placeholder act 2 title",
+         kPlaceholderStory,
+         kPlaceholderStory,
          {
-             {"Convoy hulls", "Steel plate for the convoy transports", {{Steel, 50}, {IronPlate, 60}}},
-             {"Running lights", "Lamps and wiring for the transports", {{Glass, 80}, {CopperPlate, 80}}},
-             {"Lane beacons", "Beacons to light the convoy lanes", {{Circuit, 60}, {Glass, 40}}},
+             {"Placeholder requisition 2.1", "Placeholder one-line description of what this requisition is for",
+              {{Steel, 50}, {IronPlate, 60}}},
+             {"Placeholder requisition 2.2", "Placeholder one-line description of what this requisition is for",
+              {{Glass, 80}, {CopperPlate, 80}}},
+             {"Placeholder requisition 2.3", "Placeholder one-line description of what this requisition is for",
+              {{Circuit, 60}, {Glass, 40}}},
          }},
-        {"Forward depots",
-         "The convoys spend half their time in transit. The Navy wants depots on the way out: stations along "
-         "the lanes where the stores can wait for the ships that need them. Frames and steel to build them, "
-         "sensors to watch the lanes, and sealant to keep the air in.",
-         "The depot line is lit, end to end. A convoy that used to take weeks to reach the front now takes days, "
-         "and the Navy has stopped rationing. For the first time since the war began, the front isn't short.",
+        {"Placeholder act 3 title",
+         kPlaceholderStory,
+         kPlaceholderStory,
          {
-             {"Depot frames", "Frames and steel for the depot stations", {{StructuralFrame, 25}, {Steel, 30}}},
-             {"Lane sensors", "Sensors to watch the lanes from the depots",
+             {"Placeholder requisition 3.1", "Placeholder one-line description of what this requisition is for",
+              {{StructuralFrame, 25}, {Steel, 30}}},
+             {"Placeholder requisition 3.2", "Placeholder one-line description of what this requisition is for",
               {{Silicon, 100}, {Glass, 60}, {Circuit, 40}}},
-             {"Pressure seals", "Sealant and wiring for the depots' crews", {{Plastic, 120}, {CopperPlate, 100}}},
+             {"Placeholder requisition 3.3", "Placeholder one-line description of what this requisition is for",
+              {{Plastic, 120}, {CopperPlate, 100}}},
          }},
-        {"The drydocks",
-         "Depots hold stores; they don't carry them. Home is laying down ships of its own, bigger than any "
-         "transport. The drydocks need frames and gears, and every ship needs a navigation computer for the long "
-         "jumps out to the front.",
-         "Three tenders are off the slips: ships that carry a depot's worth of stores and can find the front on "
-         "their own. The Navy is asking for more, and for something bigger.",
+        {"Placeholder act 4 title",
+         kPlaceholderStory,
+         kPlaceholderStory,
          {
-             {"Drydock frames", "Frames and gears for the slipways", {{StructuralFrame, 40}, {Gear, 60}}},
-             {"Navigation", "A navigation computer for each tender", {{AdvancedCircuit, 60}, {Plastic, 60}}},
+             {"Placeholder requisition 4.1", "Placeholder one-line description of what this requisition is for",
+              {{StructuralFrame, 40}, {Gear, 60}}},
+             {"Placeholder requisition 4.2", "Placeholder one-line description of what this requisition is for",
+              {{AdvancedCircuit, 60}, {Plastic, 60}}},
          }},
-        {"Iridium",
-         "The something bigger has a name: a flagship, to command the whole supply fleet from the front. The "
-         "jumps out there wear down steel hulls in a season. Iridium plate might last the war, and the tenders "
-         "should have it first.",
-         "The tenders are re-plated in iridium, with new life support. One made the run to the front and back "
-         "twice without a refit. The crews are calling it a miracle; the engineers are calling it your plate.",
+        {"Placeholder act 5 title",
+         kPlaceholderStory,
+         kPlaceholderStory,
          {
-             {"Iridium plating", "Iridium plate to re-plate the tenders", {{IridiumPlate, 250}, {Steel, 100}}},
-             {"Life support", "Boards and glass for the tenders' life support",
+             {"Placeholder requisition 5.1", "Placeholder one-line description of what this requisition is for",
+              {{IridiumPlate, 250}, {Steel, 100}}},
+             {"Placeholder requisition 5.2", "Placeholder one-line description of what this requisition is for",
               {{AdvancedCircuit, 40}, {Glass, 160}, {CopperPlate, 120}}},
          }},
-        {"The flagship",
-         "The War Office has made its choice. Home will build the flagship: an iridium keel, a command computer, "
-         "and an observation deck to run the whole supply fleet from. It's the largest thing the colony has ever "
-         "built, and all of it has to come from you.",
-         "The flagship has sailed for the front, the tenders in line behind it. With it, the supply fleet runs "
-         "itself, and the front hasn't gone short since. The war isn't over, but it's a long way off, and Home "
-         "is safe. The War Office keeps posting its quotas for as long as the war goes on: every crate still "
-         "goes to the front.",
+        {"Placeholder act 6 title",
+         kPlaceholderStory,
+         kPlaceholderStory,
          {
-             {"Flagship keel", "The flagship's iridium keel", {{IridiumPlate, 300}, {StructuralFrame, 60}}},
-             {"Command computer", "The flagship's command computer", {{Processor, 50}, {AdvancedCircuit, 50}}},
-             {"Observation deck", "Glass and wiring for the flagship's observation deck",
+             {"Placeholder requisition 6.1", "Placeholder one-line description of what this requisition is for",
+              {{IridiumPlate, 300}, {StructuralFrame, 60}}},
+             {"Placeholder requisition 6.2", "Placeholder one-line description of what this requisition is for",
+              {{Processor, 50}, {AdvancedCircuit, 50}}},
+             {"Placeholder requisition 6.3", "Placeholder one-line description of what this requisition is for",
               {{Glass, 300}, {CopperPlate, 150}, {Circuit, 80}}},
          }},
     };
@@ -91,12 +86,7 @@ int war_act_count() {
 }
 
 const char* war_epilogue() {
-    return "War Office, Home, to the factory-ship. It began with one skiff and a starter stock of ore. It ends with "
-           "a supply fleet that runs itself, a line of depots lit from Home to the front, and a flagship in iridium "
-           "commanding all of it. Every plate of it came out of your holds. The Navy holds the front because you "
-           "kept it supplied, and Home will never go short of what it needs to hold it. Your name goes in the "
-           "record of the war, at the top. The quotas keep coming, for as long as you care to keep the yards "
-           "busy: the front is grateful for every crate.";
+    return kPlaceholderStory;
 }
 
 const std::vector<QuotaLine>& quota_lines() {
