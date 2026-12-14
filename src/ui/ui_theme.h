@@ -142,6 +142,7 @@ enum class PixelIcon {
     Ship,
     Plus,
     Coin,
+    Crate,
 };
 // The icon's top-left at `min`, each art pixel `scale` screen pixels.
 void DrawPixelIcon(ImDrawList* draw, ImVec2 min, PixelIcon icon, float scale, float alpha = 1.0f);
@@ -166,6 +167,10 @@ enum class ButtonKind {
 bool Button(const char* label, ImVec2 size = ImVec2(0.0f, 0.0f), ButtonKind kind = ButtonKind::Normal);
 bool IconButton(PixelIcon icon, const char* label, ImVec2 size = ImVec2(0.0f, 0.0f),
                 ButtonKind kind = ButtonKind::Normal);
+// IconButton() that can't be clicked: it only lights up while hovered (see
+// ImGui::IsItemHovered() after it), for a button that opens a dropdown on
+// hover.
+void IconHoverButton(PixelIcon icon, const char* label, ButtonKind kind = ButtonKind::Normal);
 // ImGui::SmallButton: a button one text line tall, to sit in a line of
 // text.
 bool SmallButton(const char* label);

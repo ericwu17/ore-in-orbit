@@ -1,6 +1,6 @@
 // ui.cpp — the game screen (DrawPlaying): the top bar across it, then the
 // bridge panel, the grid or the star map, and the fleet panel side by side,
-// the hint bar under the grid; the war effort's tracker, banners and toasts
+// the hint bar under the grid; banners and toasts
 // over the grid, the windows over it all (the inspector, the keys), and the
 // pause menu. Its parts are in the other ui_*.cpp files (see ui_internal.h).
 #include "ui/ui.h"
@@ -369,9 +369,9 @@ bool TopBarButton(theme::PixelIcon icon, const char* label, Action key, bool ope
 }
 
 // The bar across the top of the game screen (`width` across): the pause
-// menu, the windows and views (the star map, the Shop, the
-// encyclopedia, the blueprint library), and on the right the currency to
-// spend and the keys overlay.
+// menu, the windows and views (the star map, the Shop, the encyclopedia,
+// the war effort's deliveries, the blueprint library), and on the right
+// the currency to spend and the keys overlay.
 void DrawTopBar(World& world, bool& paused, float width) {
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const float fh = ImGui::GetFrameHeight();
@@ -398,6 +398,8 @@ void DrawTopBar(World& world, bool& paused, float width) {
     if (TopBarButton(theme::PixelIcon::Encyclopedia, "Encyclopedia", Action::Encyclopedia, g_encyclopedia.shown,
                      "Look up any item, building, tech or ship, and its supply chain"))
         ToggleEncyclopedia();
+    DrawWarButton(world, CurrentShip(world.get_fleet()));
+    ImGui::SameLine();
     BlueprintUiState& bp = g_blueprints;
     if (TopBarButton(theme::PixelIcon::Blueprints, "Blueprints", Action::Blueprints, bp.show_library,
                      "The blueprint library: saved blueprints, the clipboard, import and export.\n"
@@ -534,10 +536,6 @@ static void DrawGamePage(World& world, bool& paused) {
         delivery_h += DrawTransitBanner(world, shown, grid_min, grid_avail, delivery_h);
         DrawJumpTransition(shown.id, grid_min, grid_avail);
         DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
-        // The war effort's tracker, over the grid's top-left corner (the
-        // star map has its sector panel there).
-        const float inset = ImGui::GetStyle().WindowPadding.x;
-        DrawWarTracker(world, shown, ImVec2(grid_min.x + inset, grid_min.y + inset), grid_avail.y - inset * 2.0f);
     }
     DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
 }

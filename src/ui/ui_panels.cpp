@@ -1,5 +1,5 @@
 // ui_panels.cpp — the game screen's bridge panel (left: build, craft and
-// cargo, over the craft queue), the war effort's tracker, and the inspector window (see ui_internal.h).
+// cargo, over the craft queue), the war effort's deliveries dropdown, and the inspector window (see ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -1001,6 +1001,7 @@ void DrawDeliveries(World& world, const FleetShip& current) {
     ImGui::Text("%d %s to spend", progress.points(), kPointsName);
     ImGui::SameLine();
     if (theme::SmallButton("Shop")) {
+        ImGui::CloseCurrentPopup();  // the dropdown: the Shop takes the screen
         OpenShop();
     }
     // Where they're taken.
@@ -1017,7 +1018,7 @@ void DrawDeliveries(World& world, const FleetShip& current) {
     // The act under way, and its requisitions: the open ones first.
     const int act = progress.act();
     if (act < war_act_count()) {
-        // (The tracker's heading names the act.)
+        // (The dropdown's heading names the act.)
         const std::string heading =
             "Requisitions, act " + std::to_string(act + 1) + " of " + std::to_string(war_act_count());
         theme::SubHeading(heading.c_str());
@@ -1110,30 +1111,52 @@ void DrawDeliveries(World& world, const FleetShip& current) {
 
 }  // namespace
 
-void DrawWarTracker(World& world, const FleetShip& current, ImVec2 min, float max_h) {
+void DrawWarButton(World& world, const FleetShip& current) {
+    constexpr const char* kPopup = "##war_effort";
     Progress& progress = world.get_fleet().get_progress();
+    const bool was_open = ImGui::IsPopupOpen(kPopup);
+    theme::IconHoverButton(theme::PixelIcon::Crate, "Deliveries##war",
+                           was_open ? theme::ButtonKind::Selected : theme::ButtonKind::Normal);
+    const ImVec2 button_min = ImGui::GetItemRectMin();
+    const ImVec2 button_max = ImGui::GetItemRectMax();
+    if (!was_open && ImGui::IsItemHovered())
+        ImGui::OpenPopup(kPopup);
+
+    // The dropdown hangs from the button's bottom edge (no gap to cross to
+    // reach it), kept on the screen, at most as tall as the room under it.
     const float fh = ImGui::GetFrameHeight();
-    ImGui::SetCursorScreenPos(min);
-    theme::BeginFramedChild("##war_tracker", ImVec2(fh * 16.0f, 0.0f),
-                            ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
-                            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float w = fh * 16.0f;
+    const float x =
+        std::max(viewport->WorkPos.x, std::min(button_min.x, viewport->WorkPos.x + viewport->WorkSize.x - w));
+    const float max_h = viewport->WorkPos.y + viewport->WorkSize.y - button_max.y - fh;
+    ImGui::SetNextWindowPos(ImVec2(x, button_max.y));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0.0f), ImVec2(w, FLT_MAX));
+    if (!ImGui::BeginPopup(kPopup))
+        return;
+    theme::DecorateWindow();
     const int act = progress.act();
-    const std::string heading =
-        act < war_act_count()
-            ? "Act " + std::to_string(act + 1) + ": " + war_acts()[static_cast<std::size_t>(act)].name + "###tracker"
-            : std::string("War effort###tracker");
-    if (theme::CollapsingSection(heading.c_str())) {
-        // The heading stays put; what's under it scrolls, in what's left of
-        // `max_h` below the heading.
-        const float used = ImGui::GetCursorScreenPos().y - min.y + ImGui::GetStyle().WindowPadding.y;
-        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, std::max(fh, max_h - used)));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::BeginChild("##war_tracker_body", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
-        ImGui::PopStyleColor();
-        DrawDeliveries(world, current);
-        ImGui::EndChild();
-    }
-    theme::EndFramedChild();
+    const std::string heading = act < war_act_count() ? "Act " + std::to_string(act + 1) + ": " +
+                                                            war_acts()[static_cast<std::size_t>(act)].name
+                                                      : std::string("War effort");
+    theme::SectionHeading(heading.c_str());
+    // The heading stays put; what's under it scrolls, in what's left of
+    // `max_h` below the heading.
+    const float used = ImGui::GetCursorScreenPos().y - ImGui::GetWindowPos().y + ImGui::GetStyle().WindowPadding.y;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, std::max(fh, max_h - used)));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::BeginChild("##war_body", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeY);
+    ImGui::PopStyleColor();
+    DrawDeliveries(world, current);
+    ImGui::EndChild();
+    // It stays open while the mouse is over it or the button, while
+    // something in it is held (its scrollbar, say), and while a popup of its
+    // own (Pick goods) is open.
+    const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows) ||
+                         ImGui::IsMouseHoveringRect(button_min, button_max, false);
+    if (!hovered && !ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 }  // namespace ui

@@ -330,7 +330,7 @@ void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, Frame frame, float alph
 namespace {
 
 // The icons, one character per art pixel (see PaletteColor).
-constexpr std::array<std::array<const char*, 16>, 9> kIcons = {{
+constexpr std::array<std::array<const char*, 16>, 10> kIcons = {{
     // Map: stars joined, the one here amber.
     {{"................", "..........kk....", ".........kTTk...", ".........kTtk...", "..kk......kk....",
       ".kTTk....k......", ".kttk...k.......", "..kk.k.k........", "......kkk.......", "......kAak......",
@@ -375,6 +375,11 @@ constexpr std::array<std::array<const char*, 16>, 9> kIcons = {{
     {{"................", "......kkkk......", "....kkAAAakk....", "...kAAaaaaadk...", "...kAakkkkadk...",
       "..kAak.ww.kadk..", "..kAak.wa.kadk..", "..kaak.wa.kadk..", "..kaak.aa.kddk..", "...kadkkkkddk...",
       "...kaddddddk....", "....kkddddkk....", "......kkkk......", "................", "................",
+      "................"}},
+    // Crate: deliveries, a braced crate.
+    {{"................", "................", "..kkkkkkkkkkkk..", "..kAAAAAAAAAAk..", "..kAkkkkkkkkdk..",
+      "..kAkaaaakAkdk..", "..kAkaaakAkkdk..", "..kAkaakAkakdk..", "..kAkakAkaakdk..", "..kAkkAkaaakdk..",
+      "..kAkAkaaaakdk..", "..kAkkkkkkkkdk..", "..kAdddddddddk..", "..kkkkkkkkkkkk..", "................",
       "................"}},
 }};
 
@@ -457,7 +462,7 @@ ImVec4 ButtonText(ButtonKind kind, bool disabled) {
 // A button: `label` (and `icon` before it, if any) in a pixel frame. With
 // ImGui::ButtonEx's layout, so it lines up with text beside it.
 bool FramedButton(const char* label, ImVec2 size_arg, ButtonKind kind, const PixelIcon* icon,
-                  std::optional<ImGuiDir> arrow = std::nullopt) {
+                  std::optional<ImGuiDir> arrow = std::nullopt, bool clickable = true) {
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     if (window->SkipItems)
         return false;
@@ -480,7 +485,11 @@ bool FramedButton(const char* label, ImVec2 size_arg, ButtonKind kind, const Pix
         return false;
     bool hovered = false;
     bool held = false;
-    const bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+    bool pressed = false;
+    if (clickable)
+        pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+    else
+        hovered = ImGui::ItemHoverable(bb, id, g.CurrentItemFlags);
     const bool disabled = (g.CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
     // The disabled frame and text already look disabled: undo ImGui's
     // fading of them on top.
@@ -523,6 +532,10 @@ bool Button(const char* label, ImVec2 size, ButtonKind kind) {
 
 bool IconButton(PixelIcon icon, const char* label, ImVec2 size, ButtonKind kind) {
     return FramedButton(label, size, kind, &icon);
+}
+
+void IconHoverButton(PixelIcon icon, const char* label, ButtonKind kind) {
+    FramedButton(label, ImVec2(0.0f, 0.0f), kind, &icon, std::nullopt, false);
 }
 
 bool SmallButton(const char* label) {
