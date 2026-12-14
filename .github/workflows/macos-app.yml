@@ -4,7 +4,7 @@
 #
 # Runs on macOS 11 (Big Sur) and later, Apple Silicon: Makefile.macos
 # builds for MACOSX_DEPLOYMENT_TARGET 11.0 and links SDL3 statically, built
-# from source (tools/macos/build_sdl.sh) into deps/, which is cached.
+# from source (tools/build_sdl.sh) into deps/, which is cached.
 #
 # The app is ad-hoc signed, not notarized, so Gatekeeper blocks its first
 # launch: after that, System Settings > Privacy & Security > Open Anyway.
@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps
-          key: sdl3-static-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/macos/build_sdl.sh', 'Makefile.macos') }}
+          key: sdl3-static-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build_sdl.sh', 'Makefile.macos') }}
 
       # The restored library keeps its old timestamp, older than the
       # checked-out build_sdl.sh it depends on: without this, make would

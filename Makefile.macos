@@ -2,13 +2,13 @@
 #
 # Included by the top-level Makefile on macOS; bare `make` just works.
 # Requires cmake (brew install cmake): SDL3 is linked statically, and the
-# first build makes it from source (tools/macos/build_sdl.sh, a few minutes)
-# into deps/, where it stays across `make clean`.
+# first build makes it from source (tools/build_sdl.sh, a few minutes; see
+# Makefile.common) into deps/, where it stays across `make clean`.
 # Build & run:    make && ./ore-in-orbit
 #
-# Only the macOS-specific settings live here (static SDL, platform_macos.mm,
-# the OpenGL framework, GL deprecation silencing); every rule is in
-# Makefile.common.
+# Only the macOS-specific settings live here (the deployment target,
+# platform_macos.mm, the OpenGL framework, GL deprecation silencing); every
+# rule is in Makefile.common.
 
 EXE       = ore-in-orbit
 BUILD_DIR = build
@@ -23,15 +23,9 @@ CXX = clang++
 MACOSX_DEPLOYMENT_TARGET ?= 11.0
 export MACOSX_DEPLOYMENT_TARGET
 
-# SDL3, static, built from source by tools/macos/build_sdl.sh: one prefix per
-# deployment target, rebuilt when the script (which pins the version)
-# changes. The objects wait for its headers; the game links its libSDL3.a
-# and the frameworks its sdl3.pc lists.
+# SDL3, static (see Makefile.common): one build per deployment target, which
+# tools/build_sdl.sh reads from the environment.
 SDL_PREFIX = deps/sdl3-macos$(MACOSX_DEPLOYMENT_TARGET)
-SDL_LIB    = $(SDL_PREFIX)/lib/libSDL3.a
-SDL_PC     = $(SDL_PREFIX)/lib/pkgconfig/sdl3.pc
-SDL_DEPS   = $(SDL_LIB)
-SDL_CFLAGS = -isystem $(SDL_PREFIX)/include
 
 # OpenGL is deprecated on macOS (but fully functional) — silence the warnings
 # so our -Werror build of main.cpp stays clean.
@@ -40,18 +34,12 @@ PLATFORM_CXXFLAGS = -DGL_SILENCE_DEPRECATION
 # platform_macos.mm holds the macOS-only startup tweaks (see src/app/platform_macos.h).
 PLATFORM_SOURCES = src/app/platform_macos.mm
 
-# Recursive (=), so sdl3.pc is read at link time, once it exists. Its "Libs:"
-# line is -L, -lSDL3, then the frameworks: keep only those.
-LIBS  = -framework OpenGL
-LIBS += $(SDL_LIB) $(filter-out -L% -lSDL3,$(shell sed -n 's/^Libs: //p' $(SDL_PC)))
+# OpenGL for the direct GL calls in main.cpp; SDL's frameworks come from its
+# sdl3.pc (Makefile.common). The C++ runtime (libc++) and the C library are
+# part of macOS, so they stay dynamic.
+LIBS = -framework OpenGL
 
 include Makefile.common
-
-# After the include, so `all` stays the default goal. The touch: the script
-# leaves the library's install time alone when it was already up to date.
-$(SDL_LIB): tools/macos/build_sdl.sh
-	tools/macos/build_sdl.sh $(SDL_PREFIX)
-	@touch $@
 
 # `make app` packages the game as "build/Ore in Orbit.app" (icon, ad-hoc
 # signature; SDL is already inside the binary): see tools/macos/make_app.sh.

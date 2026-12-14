@@ -25,10 +25,11 @@ git submodule update --init   # Dear ImGui, ImPlot
 make && ./ore-in-orbit
 ```
 
-On macOS, SDL3 is linked statically, so the game needs no SDL installed: the
-first `make` downloads SDL3 and builds it from source
-(`tools/macos/build_sdl.sh`, a few minutes, hence cmake) into `deps/`, where
-it stays across `make clean`. Every macOS build targets macOS 11 and later.
+On every platform, SDL3 and (on Linux and Windows) the C++ runtime are
+linked statically, so the game needs no SDL installed and no compiler
+runtime beside it: the first `make` downloads SDL3 and builds it from source
+(`tools/build_sdl.sh`, a few minutes, hence cmake) into `deps/`, where it
+stays across `make clean`. Every macOS build targets macOS 11 and later.
 
 `make app` packages it as `build/Ore in Orbit.app`
 (`tools/macos/make_app.sh`). Unlike a plain `make`, which is a lightly optimized
@@ -43,22 +44,36 @@ launch: allow it in System Settings > Privacy & Security > Open Anyway.
 Linux:
 
 ```sh
-sudo apt install build-essential pkg-config libsdl3-dev libgl-dev   # Debian 13+ / Ubuntu 25.04+ (or your distro's equivalent)
+# Debian / Ubuntu (Makefile.linux lists Fedora's and Arch's packages):
+sudo apt install build-essential pkg-config cmake ninja-build curl \
+  libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+  libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+  libwayland-dev libdecor-0-dev libasound2-dev libpulse-dev \
+  libpipewire-0.3-dev libudev-dev libdbus-1-dev libibus-1.0-dev
 git submodule update --init   # Dear ImGui, ImPlot
 make && ./ore-in-orbit
 ```
 
+SDL loads X11, Wayland and the audio systems at runtime, so the game links
+none of them, but building SDL needs their headers (the `-dev` packages):
+`tools/build_sdl.sh` stops if X11, Wayland, GL or an audio system would be
+left out. The binary itself depends only on the C library and the GL driver.
+
 On NixOS, run `nix-shell` first instead of installing the packages:
-`shell.nix` provides SDL3 and the GL / X11 / Wayland libraries SDL loads at
-runtime.
+`shell.nix` provides the tools and headers to build SDL3, and the GL / X11 /
+Wayland / audio libraries SDL loads at runtime.
 
 Windows (MSYS2, from the "MSYS2 MinGW 64-bit" shell — not plain cmd):
 
 ```sh
-pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-sdl3 mingw-w64-x86_64-pkgconf mingw-w64-x86_64-make
+pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-make curl
 git submodule update --init   # Dear ImGui, ImPlot
 mingw32-make && ./ore-in-orbit.exe
 ```
+
+The `.exe` needs only DLLs that come with Windows, so it runs on any PC as
+a single file, with no MSYS2 DLLs beside it. It's a GUI program
+(SDL's `-mwindows`): started from Explorer, it opens no console window.
 
 ## How it plays
 

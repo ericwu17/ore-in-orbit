@@ -9,7 +9,7 @@ build-linux/
 build-windows/
 /ore-in-orbit
 /ore-in-orbit.exe
-# libraries built from source (macOS: static SDL3, see tools/macos/build_sdl.sh)
+# libraries built from source (static SDL3 on every platform, see tools/build_sdl.sh)
 deps/
 *.o
 *.d

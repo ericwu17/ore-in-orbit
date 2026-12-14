@@ -2,14 +2,19 @@
 #
 # Setup (from https://www.msys2.org):
 #   1. Install MSYS2, then from the "MSYS2 MinGW 64-bit" shell:
-#        pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-sdl3 mingw-w64-x86_64-pkgconf mingw-w64-x86_64-make
+#        pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-make curl
 #   2. Build & run (from the repo root, same shell):
 #        mingw32-make && ./ore-in-orbit.exe
 #      (the top-level Makefile detects Windows and includes this file;
 #      equivalent: mingw32-make -f Makefile.windows)
 #
 # Build from the MSYS2 MinGW64 shell (not plain cmd): make needs the POSIX
-# sh from MSYS2 for the mkdir/test rules, and pkg-config (finding SDL3) on the PATH.
+# sh from MSYS2 for the mkdir/test rules, and SDL's build needs MinGW's
+# cmake and ninja on the PATH.
+#
+# SDL3 is linked statically: the first build downloads it and builds it from
+# source (tools/build_sdl.sh, a few minutes; see Makefile.common) into
+# deps/, where it stays across `make clean`.
 #
 # Only the Windows-specific settings live here; every rule is in
 # Makefile.common. The macOS-only platform_macos.mm is NOT built here.
@@ -22,11 +27,17 @@ BUILD_DIR = build-windows
 # mingw-w64 g++ explicitly.
 CXX = g++
 
+# SDL3, static (see Makefile.common).
+SDL_PREFIX = deps/sdl3-windows
+
 # SDL3's main() entry-point shim is header-only (SDL_main.h, included by
 # main.cpp), so no SDL main library; -lopengl32 for the direct
 # glViewport/glClear calls in main.cpp; gdi32/imm32 are standard GUI
 # dependencies (mirrors imgui/examples/example_sdl3_opengl3).
-SDL_CFLAGS = $(shell pkg-config --cflags sdl3)
-LIBS  = $(shell pkg-config --libs sdl3) -lgdi32 -lopengl32 -limm32
+#
+# -static links MinGW's own runtime (libstdc++, libgcc, winpthread) into the
+# .exe, so it runs on any Windows without MSYS2's DLLs beside it: it needs
+# only DLLs that are part of Windows (opengl32, gdi32, msvcrt...).
+LIBS = -lgdi32 -lopengl32 -limm32 -static
 
 include Makefile.common

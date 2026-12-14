@@ -4,7 +4,7 @@
 # Usage: tools/macos/make_app.sh EXE APP_DIR      (normally via `make app`)
 #
 # Assets are compiled into the binary, SDL3 is linked into it statically
-# (tools/macos/build_sdl.sh) and saves live in SDL's pref path, so the bundle
+# (tools/build_sdl.sh) and saves live in SDL's pref path, so the bundle
 # only needs the binary, an icon and an Info.plist.
 #
 # The bundle runs on the oldest macOS the binary supports (its "minos", from

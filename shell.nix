@@ -1,6 +1,9 @@
 { pkgs ? import <nixpkgs> {} }:
 
 let
+  # What SDL3 dlopen()s at runtime (video, audio, input), plus GL. The game
+  # builds SDL3 from source (tools/build_sdl.sh), which needs these same
+  # libraries' headers, so they're build inputs too.
   runtimeLibs = with pkgs; [
     libGL
     libglvnd
@@ -10,14 +13,22 @@ let
     xorg.libXi
     xorg.libXrandr
     xorg.libXfixes
+    xorg.libXScrnSaver
+    xorg.libXtst
     libxkbcommon
     wayland
+    libdecor
+    alsa-lib
+    libpulseaudio
+    pipewire
+    udev
+    dbus
   ];
 in
 pkgs.mkShell {
-  nativeBuildInputs = [ pkgs.pkg-config ];
+  nativeBuildInputs = with pkgs; [ pkg-config cmake ninja curl wayland-scanner ];
 
-  buildInputs = [ pkgs.sdl3 ] ++ runtimeLibs;
+  buildInputs = runtimeLibs;
 
   # SDL dlopen()s these at runtime, so the linker's rpath doesn't cover them.
   shellHook = ''

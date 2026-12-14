@@ -1,9 +1,25 @@
 # Ore in Orbit — SDL3 + OpenGL3 + Dear ImGui (Linux)
 #
-# Requires SDL3 dev files (found with pkg-config) and a GL implementation:
-#   Debian 13+/Ubuntu 25.04+:  sudo apt install build-essential pkg-config libsdl3-dev libgl-dev
-#   Fedora:                    sudo dnf install gcc-c++ make pkgconf SDL3-devel mesa-libGL-devel
-#   Arch:                      sudo pacman -S base-devel sdl3 mesa
+# SDL3 is linked statically: the first build downloads it and builds it from
+# source (tools/build_sdl.sh, a few minutes; see Makefile.common) into deps/,
+# where it stays across `make clean`. SDL loads X11, Wayland and the audio
+# systems at runtime, but needs their development headers when it's built,
+# or it leaves them out (build_sdl.sh stops if an essential one is missing):
+#   Debian/Ubuntu:  sudo apt install build-essential pkg-config cmake ninja-build curl \
+#                     libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+#                     libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+#                     libwayland-dev libdecor-0-dev libasound2-dev libpulse-dev \
+#                     libpipewire-0.3-dev libudev-dev libdbus-1-dev libibus-1.0-dev
+#   Fedora:         sudo dnf install gcc-c++ make pkgconf cmake ninja-build curl \
+#                     mesa-libGL-devel mesa-libEGL-devel libX11-devel libXext-devel \
+#                     libXrandr-devel libXcursor-devel libXfixes-devel libXi-devel \
+#                     libXScrnSaver-devel libXtst-devel libxkbcommon-devel wayland-devel \
+#                     libdecor-devel alsa-lib-devel pulseaudio-libs-devel pipewire-devel \
+#                     systemd-devel dbus-devel ibus-devel
+#   Arch:           sudo pacman -S base-devel cmake ninja curl mesa libx11 libxext libxrandr \
+#                     libxcursor libxfixes libxi libxss libxtst libxkbcommon wayland libdecor \
+#                     alsa-lib libpulse pipewire dbus ibus
+# (SDL's docs/README-linux.md has the full lists.)
 #
 # Included by the top-level Makefile on Linux, so bare `make` just works
 # (equivalent: make -f Makefile.linux).
@@ -20,11 +36,17 @@ BUILD_DIR = build-linux
 # (override on the command line with `make CXX=clang++ ...` if preferred).
 CXX = g++
 
+# SDL3, static (see Makefile.common).
+SDL_PREFIX = deps/sdl3-linux
+
 # -lGL for the direct glViewport/glClear calls in main.cpp, -ldl because the
 # imgui OpenGL3 loader dlopen()s the system GL library at runtime (only needed
-# on glibc < 2.34, harmless elsewhere).
-SDL_CFLAGS = $(shell pkg-config --cflags sdl3)
-LIBS  = -lGL -ldl
-LIBS += $(shell pkg-config --libs sdl3)
+# on glibc < 2.34, harmless elsewhere). Both stay dynamic: the GL library
+# comes with the player's graphics driver, and glibc can't be linked
+# statically into a program that dlopen()s libraries.
+#
+# The C++ runtime (libstdc++, libgcc) is linked statically, so the game
+# doesn't depend on the player's distro having a new enough one.
+LIBS = -lGL -ldl -static-libstdc++ -static-libgcc
 
 include Makefile.common

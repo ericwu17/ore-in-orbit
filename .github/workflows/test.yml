@@ -13,15 +13,40 @@ jobs:
         with:
           submodules: true   # imgui and implot, needed for the app build
 
-      # The same packages Makefile.linux lists for Debian/Ubuntu (libsdl3-dev
-      # needs Ubuntu 25.04 or later: ubuntu-latest is 26.04).
+      # The packages Makefile.linux lists for Debian/Ubuntu: the toolchain,
+      # cmake, and the headers SDL3 (built from source, statically) needs for
+      # its X11, Wayland and audio support.
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libsdl3-dev libgl-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake ninja-build curl \
+            libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev libdecor-0-dev libasound2-dev libpulse-dev \
+            libpipewire-0.3-dev libudev-dev libdbus-1-dev libibus-1.0-dev
 
+      # The headless tests don't use SDL, so they run before it's built.
       - name: Run tests
         run: make -j"$(nproc)" test
 
-      # Also build the app, so a compile error in src/ui/ or src/app/
-      # (which the tests don't link) fails the run too.
+      # SDL takes a few minutes to build: reuse it until build_sdl.sh (which
+      # pins its version) or Makefile.linux changes.
+      - name: Cache SDL
+        id: sdl-cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: sdl3-static-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build_sdl.sh', 'Makefile.linux') }}
+
+      # The restored library keeps its old timestamp, older than the
+      # checked-out build_sdl.sh it depends on: without this, make would
+      # build SDL all over again.
+      - name: Mark the cached SDL up to date
+        if: steps.sdl-cache.outputs.cache-hit == 'true'
+        run: touch deps/*/lib/libSDL3.a
+
+      # Also build the app (building SDL first if the cache missed), so a
+      # compile error in src/ui/ or src/app/ (which the tests don't link)
+      # fails the run too.
       - name: Build app
         run: make -j"$(nproc)"
