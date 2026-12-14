@@ -267,8 +267,9 @@ int main(int, char**)
 
         // 2. Advance the simulation (fixed timestep, see step_world), and
         //    autosave now and then. The debug menu can hold it still and
-        //    step it a tick at a time instead.
-        if (screen == Screen::Playing && !paused && !StoryScreenShowing())
+        //    step it a tick at a time instead. Not while the Shop is open:
+        //    shopping pauses the game.
+        if (screen == Screen::Playing && !paused && !StoryScreenShowing() && !ShopShowing())
         {
             if (!debug.sim_paused)
                 step_world(session.world, io.DeltaTime, tick_accumulator);

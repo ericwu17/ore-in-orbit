@@ -73,6 +73,9 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
 // opening briefing, an act done, or the game won): main.cpp doesn't step
 // the simulation then, as while paused.
 bool StoryScreenShowing();
+// Whether the Shop is open: it takes the whole game screen, and main.cpp
+// doesn't step the simulation then, as while paused.
+bool ShopShowing();
 // A new game has just started: its first frame opens on the story screen
 // with the first act's briefing.
 void ShowOpeningBriefing();

@@ -328,8 +328,14 @@ struct FleetUiState {
     // A copy of this ship (an id), and whether its route comes too.
     std::optional<int> placing_copy;
     bool placing_copy_route = false;
-    // The Shop window, where points buy techs.
+    // The Shop, where points buy techs and research: a full-screen page in
+    // place of the game, which is paused while it's open. What's picked in
+    // it, for its details: a tech, or a research line (a Research) and one
+    // of its levels.
     bool show_shop = false;
+    std::optional<std::size_t> shop_tech;
+    std::optional<int> shop_research;
+    int shop_level = 0;
     // The ship last scrolled into view in the fleet list (a group's first
     // ship): the one shown scrolls into view when it changes.
     std::optional<int> list_in_view;
@@ -710,9 +716,19 @@ std::string WhereLabel(const World& world, const FleetShip& s);
 // The Build a new ship window: every layout, the one picked drawn with what
 // it costs, and building it from the bridge of the ship shown.
 void DrawBuildShipWindow(World& world, FleetShip& current);
-// The Shop window, while it's open: every tech, what it costs and
-// unlocks, and buying it with the fleet's points.
-void DrawShopWindow(World& world);
+
+// ui_shop.cpp
+
+// Opens the Shop (with a sound if it wasn't open), with tech `tech` picked
+// if given.
+void OpenShop(std::optional<std::size_t> tech = std::nullopt);
+// Closes it, with a sound if it was open.
+void CloseShop();
+// The Shop, filling the game page in place of the game: the whole tech tree
+// as a graph, tier by tier (scrolling where it doesn't fit), the research
+// lines under it as chains of levels, and the details of what's picked
+// beside it, with its Buy button (Enter buys it too).
+void DrawShopScreen(World& world);
 // The star map (M), filling `avail` in place of the grid.
 void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail);
 

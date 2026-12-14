@@ -129,7 +129,7 @@ struct ResearchLine {
 
 // What each level adds, in percent, and the most levels a line has.
 constexpr int kResearchStepPercent = 10;
-constexpr int kResearchMaxLevel = 30;
+constexpr int kResearchMaxLevel = 20;
 // Each level costs this many times the last.
 constexpr double kResearchCostGrowth = 1.5;
 
