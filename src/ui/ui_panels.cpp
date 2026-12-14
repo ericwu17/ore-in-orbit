@@ -1,5 +1,5 @@
 // ui_panels.cpp — the game screen's bridge panel (left: build, craft and
-// cargo, over the craft queue), the war effort's tracker, the Shop, and the inspector window (see ui_internal.h).
+// cargo, over the craft queue), the war effort's tracker, and the inspector window (see ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -1001,8 +1001,7 @@ void DrawDeliveries(World& world, const FleetShip& current) {
     ImGui::Text("%d %s to spend", progress.points(), kPointsName);
     ImGui::SameLine();
     if (theme::SmallButton("Shop")) {
-        g_fleet.show_shop = true;
-        PlayUi(audio::Sound::UiPanelOpen);
+        OpenShop();
     }
     // Where they're taken.
     const StarMap& map = world.get_map();
@@ -1135,117 +1134,6 @@ void DrawWarTracker(World& world, const FleetShip& current, ImVec2 min, float ma
         ImGui::EndChild();
     }
     theme::EndFramedChild();
-}
-
-void DrawShopWindow(World& world) {
-    FleetUiState& f = g_fleet;
-    if (!f.show_shop)
-        return;
-    const float fh = ImGui::GetFrameHeight();
-    ImGui::SetNextWindowSize(ImVec2(fh * 22.0f, fh * 24.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-    if (!ImGui::Begin("Shop", &f.show_shop, ImGuiWindowFlags_NoCollapse)) {
-        ImGui::End();
-        return;
-    }
-    theme::DecorateWindow();
-    Progress& progress = world.get_fleet().get_progress();
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::Text("%d %s to spend", progress.points(), kPointsName);
-    ImGui::TextColored(theme::kTextDim,
-                       "Deliveries earn %s. Each tech unlocks new recipes; research can be bought again and again.",
-                       kPointsName);
-    // Levelled research first: what's left to buy once the techs are owned.
-    theme::SubHeading("Research (levels)");
-    for (int i = 0; i < kResearchCount; ++i) {
-        const auto r = static_cast<Research>(i);
-        const ResearchLine& line = research_line(r);
-        const int level = progress.research_level(r);
-        ImGui::PushID(1000 + i);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(line.name);
-        ImGui::SameLine();
-        ImGui::TextColored(level > 0 ? theme::kGood : theme::kTextDim, "Level %d (+%d%%)", level,
-                           progress.research_bonus(r));
-        ImGui::SameLine();
-        if (level >= kResearchMaxLevel) {
-            ImGui::TextColored(theme::kGood, "Done");
-        } else {
-            ImGui::BeginDisabled(!progress.can_research(r));
-            const std::string buy = "Level " + std::to_string(level + 1) + ": " +
-                                    std::to_string(progress.next_research_cost(r)) + " " + kPointsShort;
-            if (theme::PrimaryButton(buy.c_str())) {
-                progress.research(r);
-                PlayUi(audio::Sound::UiConfirm);
-            }
-            ImGui::EndDisabled();
-        }
-        ImGui::TextColored(theme::kTextDim, "%s: +%d%% a level", line.blurb, kResearchStepPercent);
-        if (!progress.bought(tech_index(line.after)))
-            ImGui::TextColored(theme::kWarnText, "Needs %s first", line.after);
-        ImGui::Spacing();
-        ImGui::PopID();
-    }
-    // Tier by tier, so the choices open at each step sit together.
-    const std::vector<Tech>& techs = all_techs();
-    int deepest = 1;
-    for (std::size_t t = 0; t < techs.size(); ++t)
-        deepest = std::max(deepest, tech_tier(t));
-    for (int tier = 1; tier <= deepest; ++tier) {
-        theme::SubHeading(("Tier " + std::to_string(tier)).c_str());
-        for (std::size_t t = 0; t < techs.size(); ++t) {
-            if (tech_tier(t) != tier)
-                continue;
-            const Tech& tech = techs[t];
-            ImGui::PushID(static_cast<int>(t));
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(progress.bought(t) ? theme::kTextDim : theme::kText, "T%zu: %s", t + 1, tech.name);
-            ImGui::SameLine();
-            if (theme::SmallButton("?"))
-                OpenEncyclopediaTech(t);
-            ImGui::SetItemTooltip("Look it up in the encyclopedia: what it leads to, and what it unlocks");
-            ImGui::SameLine();
-            if (progress.bought(t)) {
-                ImGui::TextColored(theme::kGood, "Owned");
-            } else {
-                ImGui::BeginDisabled(!progress.can_buy(t));
-                const std::string buy = "Buy: " + std::to_string(tech.cost) + " " + kPointsShort;
-                if (theme::PrimaryButton(buy.c_str())) {
-                    progress.buy(t);
-                    PlayUi(audio::Sound::UiConfirm);
-                }
-                ImGui::EndDisabled();
-            }
-            ImGui::TextColored(theme::kTextDim, "%s", tech.blurb);
-            if (!progress.bought(t)) {
-                if (!progress.for_sale(t)) {
-                    std::string needs;
-                    for (const std::size_t p : tech_prerequisites(t))
-                        if (!progress.bought(p))
-                            needs += (needs.empty() ? "" : ", ") + std::string(techs[p].name);
-                    ImGui::TextColored(theme::kWarnText, "Needs %s first", needs.c_str());
-                } else if (!progress.can_buy(t)) {
-                    ImGui::TextColored(theme::kTextDim, "%d more %s needed", tech.cost - progress.points(),
-                                       kPointsName);
-                }
-            }
-            if (!tech.unlocks.empty())
-                ItemIcons(tech.unlocks);
-            for (const ShipLayout& layout : all_layouts())
-                if (layout.tech == t)
-                    ImGui::TextColored(theme::kTextDim, "Unlocks the %s", layout.name);
-            // The deliveries waiting on it: a reason to pick it.
-            std::string opens;
-            for (const std::size_t d : progress.deliveries_opened_by(t))
-                opens += (opens.empty() ? "" : ", ") + progress.delivery(d).name;
-            if (!opens.empty() && !progress.bought(t))
-                ImGui::TextColored(theme::kGood, "Deliveries needing it: %s", opens.c_str());
-            ImGui::Spacing();
-            ImGui::PopID();
-        }
-    }
-    ImGui::PopTextWrapPos();
-    ImGui::End();
 }
 
 }  // namespace ui

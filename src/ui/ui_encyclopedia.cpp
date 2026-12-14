@@ -369,10 +369,8 @@ void DrawTechEntry(const World& world, std::size_t t) {
     ImGui::Spacing();
     ImGui::TextUnformatted(tech.blurb);
     if (!progress.bought(t)) {
-        if (theme::SmallButton("Open the Shop")) {
-            g_fleet.show_shop = true;
-            PlayUi(audio::Sound::UiPanelOpen);
-        }
+        if (theme::SmallButton("Open the Shop"))
+            OpenShop(t);
     }
 
     theme::SubHeading("Unlocks");

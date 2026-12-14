@@ -203,8 +203,16 @@ be hand-crafted), so the first deliveries can be made at home from the
 start, and the first jump is for ore home runs short of.
 
 The techs are a wide tree of cheap ones (5 to 50 currency each), so there's
-a choice at every step; the Shop lists them tier by tier, with what each
-is for and the deliveries waiting on it.
+a choice at every step. The Shop takes the whole screen (the game is paused
+while it's open) and shows the whole tree as a graph: a card per tech in
+its tier's column, left to right, and an arrow from each to the techs that
+come after it, routed so no two arrows run along each other. Owned techs
+are marked green, the ones for sale show their price (amber when there's
+enough to buy them), and the locked ones are greyed out. Clicking one shows
+its details beside the tree: what it's for, what it unlocks, what it needs
+and leads to, the deliveries waiting on it, and its Buy button (Enter buys
+it too); a locked one's way to it is drawn in amber. The tree scrolls (drag,
+or the wheel) where the window is too small for it.
 
 - Tier 1, open from the start: Steelworks (steel), Sorting (filter and
   reverse sorters, routers) and Unloading (unloaders, belt tunnels).
@@ -227,9 +235,9 @@ the map's ore is gone. A player who makes every delivery they can, and buys
 the cheapest tech they can afford, has made every act and bought the whole
 tree after about 18 rounds of them.
 
-What's left goes on levelled research, listed first in the Shop: lines
-bought again and again, each level 10% better and half again as dear as
-the last (from 40 currency, up to level 30), each opened by a tech:
+What's left goes on levelled research, under the tree in the Shop: lines
+bought level by level, shown as a chain of 20, each level 10% better and half again as dear as
+the last (from 40 currency, up to level 20), each opened by a tech:
 
 - Mining yield (after Tractor beams): collectors and tractor arrays
   gather faster.
@@ -475,13 +483,14 @@ unlocks, what it comes after and leads to, and the deliveries waiting on
 it; a ship's, its hull and cost. Every icon and name in an entry links to its own, with back and
 forward (or the mouse's back button) between them. E over a building on
 the grid opens its entry; so do the inspector's Look up button, the
-Shop's ? beside each tech, and clicking an item under a delivery.
+Shop's Look it up (or E there, for the tech picked), and clicking an item under a delivery.
 
 ## Controls
 
 - **Escape**: back to the main menu (from the save list or the credits). In
   the game it first puts away the copy / paste tool, then closes what's
-  open, one at a time (Build a new ship, the Shop,
+  open, one at a time (in the Shop, the encyclopedia looked up from there,
+  then the Shop; then Build a new ship,
   the encyclopedia, the inspector, the keys
   overlay, the star map, the
   Blueprints window), and then opens the pause menu, whose Main menu saves
@@ -777,6 +786,10 @@ One directory per layer under `src/`; includes name their layer
     and how far along each is, the goods picked for each quota line, currency to spend and earned all game, techs
     bought, research levels; every bridge shares one), which gates hand-crafting and machine
     recipes.
+  - `tech_tree_layout.h/.cpp` — where the Shop draws the tech tree: each
+    tech's card in its tier's column, and each "comes after" an arrow
+    routed through the gaps on tracks of its own, so no two run along each
+    other or through a card (pure geometry, tested headless).
   - `fleet.h/.cpp` — `Fleet`: the player's ships (`FleetShip`: an id, a
     name, a `Ship` and the sector it's in), the `Progress` they share,
     building a new ship in a layout (`launch`), docks between ships and
@@ -821,8 +834,9 @@ One directory per layer under `src/`; includes name their layer
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
     ship): building, removing, copying and pasting with the mouse.
   - `ui_panels.cpp` — the bridge panel (left: Build, Craft and Cargo tabs
-    over the craft queue), the war effort's tracker, the Shop
-    window, and the inspector window.
+    over the craft queue), the war effort's tracker, and the inspector window.
+  - `ui_shop.cpp` — the Shop: the full-screen tech tree, the research
+    chains under it, and the details of what's picked.
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and
     each act done.
   - `ui_fleet.cpp` — the fleet panel (right), the Docking part, the Build a new ship window, and the star map.

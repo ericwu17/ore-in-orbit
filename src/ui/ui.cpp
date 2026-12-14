@@ -390,10 +390,9 @@ void DrawTopBar(World& world, bool& paused, float width) {
         const std::string shop = "Shop (" + std::to_string(progress.points()) + " " + kPointsShort + ")##shop";
         if (theme::IconButton(theme::PixelIcon::Shop, shop.c_str(), ImVec2(0.0f, 0.0f),
                               f.show_shop ? theme::ButtonKind::Selected : theme::ButtonKind::Normal)) {
-            f.show_shop = !f.show_shop;
-            PlayUi(f.show_shop ? audio::Sound::UiPanelOpen : audio::Sound::UiPanelClose);
+            OpenShop();
         }
-        ImGui::SetItemTooltip("Spend %s on new technology (the deliveries earn them)", kPointsName);
+        ImGui::SetItemTooltip("Spend %s on new technology (the deliveries earn them): the tech tree", kPointsName);
         ImGui::SameLine();
     }
     if (TopBarButton(theme::PixelIcon::Encyclopedia, "Encyclopedia", Action::Encyclopedia, g_encyclopedia.shown,
@@ -498,15 +497,61 @@ void DrawKeysWindow() {
 // ui.h's screens are global; the helpers they use are in namespace ui.
 using namespace ui;
 
+// The game page's contents, but for the Shop: the top bar, the bridge panel
+// (left), the grid or the star map with the hint bar under it, and the
+// fleet panel (right).
+static void DrawGamePage(World& world, bool& paused) {
+    const float fh = ImGui::GetFrameHeight();
+    const float gap = ImGui::GetStyle().WindowPadding.x * 2.0f;
+    const float panel_w = fh * 11.0f;
+    const float fleet_w = fh * 12.0f;
+    DrawTopBar(world, paused, ImGui::GetContentRegionAvail().x);
+    ImGui::SetCursorScreenPos(
+        ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + ImGui::GetStyle().ItemSpacing.y));
+    const ImVec2 row_min = ImGui::GetCursorScreenPos();
+    const ImVec2 row_avail = ImGui::GetContentRegionAvail();
+    // The fleet panel first: it may switch ships, or rename this one.
+    ImGui::SetCursorScreenPos(ImVec2(row_min.x + row_avail.x - fleet_w, row_min.y));
+    DrawFleetPanel(world, fleet_w);
+    FleetShip& shown = CurrentShip(world.get_fleet());
+    ImGui::SetCursorScreenPos(row_min);
+    DrawBridgePanel(shown.ship, panel_w);
+    const ImVec2 grid_min(row_min.x + panel_w + gap, row_min.y);
+    const float strip_h = fh + ImGui::GetStyle().ItemSpacing.y;
+    const ImVec2 grid_avail(std::max(0.0f, row_avail.x - panel_w - fleet_w - gap * 2.0f),
+                            std::max(0.0f, row_avail.y - strip_h));
+    ImGui::SetCursorScreenPos(grid_min);
+    if (g_map.shown) {
+        g_build.hover_cell.reset();
+        DrawStarMap(world, shown, grid_avail);
+    } else {
+        DrawShipGrid(world, shown.id, grid_avail);
+    }
+    float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
+    DrawToast(grid_min, grid_avail);
+    // The jump over all of that, then where the ship came out.
+    if (!g_map.shown) {
+        delivery_h += DrawTransitBanner(world, shown, grid_min, grid_avail, delivery_h);
+        DrawJumpTransition(shown.id, grid_min, grid_avail);
+        DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
+        // The war effort's tracker, over the grid's top-left corner (the
+        // star map has its sector panel there).
+        const float inset = ImGui::GetStyle().WindowPadding.x;
+        DrawWarTracker(world, shown, ImVec2(grid_min.x + inset, grid_min.y + inset), grid_avail.y - inset * 2.0f);
+    }
+    DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
+}
+
 void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesystem::path& blueprints_dir) {
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
-    // it again (or, there, the settings); first, though, it lets go of
+    // it again (or, there, the settings); in the Shop, it closes the
+    // encyclopedia looked up from there, then the Shop; first, though, it lets go of
     // the docking port armed, or puts the copy / paste tool away, or the
     // building picked to place, then
     // closes what's open, one at a time:
-    // the Build a new ship window, the Shop, the encyclopedia, the
+    // the Build a new ship window, the encyclopedia, the
     // inspector, the keys overlay, the star map, the Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
     // open last frame.
@@ -523,7 +568,11 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         } else if (paused) {
             paused = false;
             PlayUi(audio::Sound::UiPanelClose);
-        } else if (g_fleet.placing)
+        } else if (g_fleet.show_shop && g_encyclopedia.shown)
+            ToggleEncyclopedia();  // looked up from the Shop: back to it
+        else if (g_fleet.show_shop)
+            CloseShop();
+        else if (g_fleet.placing)
             g_fleet.placing.reset();
         else if (g_dock.ship)
             g_dock = {};
@@ -533,8 +582,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_build.selected.reset();
         else if (g_fleet.show_build)
             g_fleet.show_build = false;
-        else if (g_fleet.show_shop)
-            g_fleet.show_shop = false;
         else if (g_encyclopedia.shown)
             ToggleEncyclopedia();
         else if (g_build.inspected) {
@@ -562,7 +609,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     Ship& hovered = hovered_ship->ship;
     StartJumpTransition(events, current.id);
     FollowActs(world.get_fleet().get_progress());
-    if (!paused && !StoryScreenShowing()) {
+    if (!paused && !StoryScreenShowing() && !g_fleet.show_shop) {
         if (ActionPressed(Action::PreviousShip))
             CycleShip(world.get_fleet(), -1);
         if (ActionPressed(Action::NextShip))
@@ -633,58 +680,26 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             UndoBuildAction(hovered, hovered_ship->id);
     }
 
-    // The mouse wheel zooms the grid; it never scrolls the page.
+    // The mouse wheel zooms the grid; it never scrolls the page. The Shop
+    // takes the whole page while it's open (and the game is paused).
     BeginFullscreenPage("##playing", ImGuiWindowFlags_NoScrollWithMouse);
-    const float fh = ImGui::GetFrameHeight();
-    const float gap = ImGui::GetStyle().WindowPadding.x * 2.0f;
-    const float panel_w = fh * 11.0f;
-    const float fleet_w = fh * 12.0f;
-    // The top bar, across everything; under it the bridge panel (left),
-    // the grid or the star map with the hint bar under it, and the fleet
-    // panel (right).
-    DrawTopBar(world, paused, ImGui::GetContentRegionAvail().x);
-    ImGui::SetCursorScreenPos(
-        ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + ImGui::GetStyle().ItemSpacing.y));
-    const ImVec2 row_min = ImGui::GetCursorScreenPos();
-    const ImVec2 row_avail = ImGui::GetContentRegionAvail();
-    // The fleet panel first: it may switch ships, or rename this one.
-    ImGui::SetCursorScreenPos(ImVec2(row_min.x + row_avail.x - fleet_w, row_min.y));
-    DrawFleetPanel(world, fleet_w);
-    FleetShip& shown = CurrentShip(world.get_fleet());
-    ImGui::SetCursorScreenPos(row_min);
-    DrawBridgePanel(shown.ship, panel_w);
-    const ImVec2 grid_min(row_min.x + panel_w + gap, row_min.y);
-    const float strip_h = fh + ImGui::GetStyle().ItemSpacing.y;
-    const ImVec2 grid_avail(std::max(0.0f, row_avail.x - panel_w - fleet_w - gap * 2.0f),
-                            std::max(0.0f, row_avail.y - strip_h));
-    ImGui::SetCursorScreenPos(grid_min);
-    if (g_map.shown) {
+    if (g_fleet.show_shop) {
         g_build.hover_cell.reset();
-        DrawStarMap(world, shown, grid_avail);
+        DrawShopScreen(world);
     } else {
-        DrawShipGrid(world, shown.id, grid_avail);
+        DrawGamePage(world, paused);
     }
-    float delivery_h = DrawDeliveryBanner(world.get_fleet().get_progress(), grid_min, grid_avail, g_map.shown);
-    DrawToast(grid_min, grid_avail);
-    // The jump over all of that, then where the ship came out.
-    if (!g_map.shown) {
-        delivery_h += DrawTransitBanner(world, shown, grid_min, grid_avail, delivery_h);
-        DrawJumpTransition(shown.id, grid_min, grid_avail);
-        DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
-        // The war effort's tracker, over the grid's top-left corner (the
-        // star map has its sector panel there).
-        const float inset = ImGui::GetStyle().WindowPadding.x;
-        DrawWarTracker(world, shown, ImVec2(grid_min.x + inset, grid_min.y + inset), grid_avail.y - inset * 2.0f);
-    }
-    DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
+    FleetShip& shown = CurrentShip(world.get_fleet());
     if (!paused) {
-        DrawBlueprintLibrary(blueprints_dir);
-        DrawBuildShipWindow(world, shown);
-        DrawShopWindow(world);
+        if (!g_fleet.show_shop) {
+            DrawBlueprintLibrary(blueprints_dir);
+            DrawBuildShipWindow(world, shown);
+            DrawInspectorWindow(world, shown);
+        }
         DrawEncyclopediaWindow(world, shown);
-        DrawInspectorWindow(world, shown);
         DrawKeysWindow();
     }
+    const float fh = ImGui::GetFrameHeight();
     // An act just done: its story, over everything.
     DrawStoryScreen();
     popup_was_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
