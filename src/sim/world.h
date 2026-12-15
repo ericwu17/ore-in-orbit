@@ -21,6 +21,10 @@
 //
 // What happens along the way (cargo landing, deliveries, jumps...)
 // is recorded as events (see events.h), for the UI to take each frame.
+//
+// A tutorial world (tutorial_game) carries a Tutorial (see tutorial.h),
+// which each tick checks against what just happened; a normal game has
+// none, and the tutorial calls below do nothing in it.
 #pragma once
 
 #include "sim/events.h"
@@ -28,8 +32,10 @@
 #include "sim/game_types.h"
 #include "sim/sector.h"
 #include "sim/ship.h"
+#include "sim/tutorial.h"
 
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -128,12 +134,20 @@ private:
     // Docks ship `s` with its stop's ship, unless it already is; whether it's
     // docked with it now.
     bool dock_for_route(const FleetShip& s, const RouteStop& stop);
+    // The tutorial, in a tutorial world (none in a normal game).
+    std::optional<Tutorial> tutorial;
+    // Runs the tutorial's checks against `happened`, reporting each step it
+    // ends.
+    void update_tutorial(const std::vector<Event>& happened);
 
 public:
     // A new game on the map kDefaultMapSeed makes.
     World() : World(kDefaultMapSeed) {}
     // A new game on the map `map_seed` makes.
     explicit World(std::uint64_t map_seed);
+    // A new game with the tutorial, at its first step, on the map
+    // kTutorialMapSeed makes.
+    static World tutorial_game();
 
     // One fixed simulation step (kTicksPerSecond of them per real second).
     void advance_tick();
@@ -207,4 +221,23 @@ public:
     // and why. A stop with a time limit isn't stuck on its count: it leaves
     // when the time is up.
     std::optional<RouteStall> route_stall(int ship) const;
+
+    // --- The tutorial (tutorial.h). Each call does nothing in a normal
+    // game. ---
+    // The tutorial, or null in a normal game.
+    const Tutorial* get_tutorial() const { return tutorial ? &*tutorial : nullptr; }
+    // Runs its checks with nothing new happened: the UI does once a frame,
+    // so what's done while the game is paused (in the Shop) ticks off at
+    // once. (advance_tick runs them with each tick's events.)
+    void check_tutorial();
+    // The UI saw the player do `signal`.
+    void signal_tutorial(TutorialSignal signal);
+    // Skips the tutorial's current step.
+    void skip_tutorial_step();
+    // Puts away the tutorial's hint showing.
+    void dismiss_tutorial_hint();
+    // The player tried a jump, or a placement, that failed with `result`
+    // (which may bring up a hint).
+    void tutorial_jump_failed(JumpResult result);
+    void tutorial_build_failed(BuildResult result);
 };

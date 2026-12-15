@@ -22,7 +22,10 @@
 //                       "points": 12, "earned": 20, "techs": ["Steelworks"] },
 //         "ships": [ { "id": 1, "name": "Flagship", "sector": 0,
 //                      "ship": { "layout": "skiff", "buildings": [...] } } ],
-//         "docks": [ { "left": 1, "right": 2, "lanes": ["to_right", "off", "off", "to_left"] } ] } }
+//         "docks": [ { "left": 1, "right": 2, "lanes": ["to_right", "off", "off", "to_left"] } ] },
+//       "tutorial": { "step": "first_delivery", "tasks_done": ["open_deliveries"],   (a tutorial
+//                     "counts": { "IronPlate": 20 }, "route_stops_seen": [0],         world only)
+//                     "target_sector": 4, "finished": false, "hints_shown": ["collector_full"] } }
 //   }
 #pragma once
 
@@ -51,7 +54,9 @@ constexpr int kSaveVersion = 17;
 // sides), and gave every layout bow and stern ports: a version 15 save's
 // docks are all left to right, and its ships get those ports, closed.
 // Version 17 added route stops leaving when the cargo holds are full or
-// empty, or the ship is idle, and time limits on stops.
+// empty, or the ship is idle, and time limits on stops. The world's optional
+// "tutorial" came later, with no new version: a save without it is a normal
+// game, as every older save is.
 // Saves from before then aren't read: the save list shows them as made by
 // another version.
 constexpr int kOldestSaveVersion = 15;

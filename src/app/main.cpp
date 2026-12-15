@@ -97,12 +97,27 @@ static void save_session(Session& session)
     session.unsaved_seconds = 0.0f;
 }
 
-// Starts the game the save list asked for: a new one (saved at once, so it
-// is in the list from now on) or a saved one. On failure, `error` says why
-// and `session` is unchanged.
+// Starts the game the save list (or the main menu) asked for: a new one
+// (saved at once, so it is in the list from now on) or a saved one; or a
+// new tutorial (saved at once in `tutorial_path`, in place of the one in
+// progress) or the one in progress. On failure, `error` says why and
+// `session` is unchanged.
 static bool start_session(Session& session, const SaveSelectResult& request, const std::filesystem::path& saves_dir,
-                          std::string& error)
+                          const std::filesystem::path& tutorial_path, std::string& error)
 {
+    if (request.action == SaveSelectResult::Action::StartTutorial)
+    {
+        Session fresh{World::tutorial_game(), tutorial_path, "Tutorial"};
+        if (!write_save_file(fresh.save_path, fresh.name, fresh.world, error))
+        {
+            error = "Couldn't start the tutorial: " + error;
+            return false;
+        }
+        session = std::move(fresh);
+        return true;
+    }
+    const std::filesystem::path& load_path =
+        request.action == SaveSelectResult::Action::ContinueTutorial ? tutorial_path : request.path;
     if (request.action == SaveSelectResult::Action::NewGame)
     {
         const std::optional<std::filesystem::path> path = new_save_path(saves_dir, error);
@@ -117,13 +132,13 @@ static bool start_session(Session& session, const SaveSelectResult& request, con
         session = std::move(fresh);
         return true;
     }
-    std::optional<LoadedSave> loaded = load_save_file(request.path, error);
+    std::optional<LoadedSave> loaded = load_save_file(load_path, error);
     if (!loaded)
     {
-        error = "Couldn't load " + request.path.filename().string() + ": " + error;
+        error = "Couldn't load " + load_path.filename().string() + ": " + error;
         return false;
     }
-    session = Session{std::move(loaded->world), request.path, std::move(loaded->header.name)};
+    session = Session{std::move(loaded->world), load_path, std::move(loaded->header.name)};
     return true;
 }
 
@@ -194,7 +209,8 @@ int main(int, char**)
 
     // Persistence: the window layout (imgui.ini), the settings (settings.json:
     // the volumes, the UI scale and the rebound keys), the saves/ folder and the
-    // blueprints/ folder (the blueprint library, shared by every game) live
+    // blueprints/ folder (the blueprint library, shared by every game), and
+    // the tutorial's game (tutorial.json, not in the save list) live
     // in SDL's per-user app-data directory (SDL_GetPrefPath takes an org and
     // an app name — created if needed):
     //   macOS:   ~/Library/Application Support/OreInOrbit/OreInOrbit/
@@ -208,6 +224,7 @@ int main(int, char**)
     const std::filesystem::path saves_dir = std::filesystem::path(pref_dir) / "saves";
     const std::filesystem::path blueprints_dir = std::filesystem::path(pref_dir) / "blueprints";
     const std::filesystem::path settings_path = std::filesystem::path(pref_dir) / "settings.json";
+    const std::filesystem::path tutorial_path = std::filesystem::path(pref_dir) / "tutorial.json";
 
     // Sound (audio/audio.h): without a device the game just runs silent.
     audio::Init();
@@ -243,6 +260,7 @@ int main(int, char**)
     DebugControls debug;  // the debug menu's own pause and single-stepping
     Session session;
     std::string save_list_message;  // why the last new game / load failed
+    std::string main_menu_message;  // why starting or continuing the tutorial failed
     float tick_accumulator = 0.0f;
     const ImVec4 clear_color = ui::theme::kBackdrop;  // the dark steel behind every screen
 
@@ -288,15 +306,22 @@ int main(int, char**)
         const Screen previous_screen = screen;
         switch (screen)
         {
-        case Screen::MainMenu: DrawMainMenu(screen); break;
+        case Screen::MainMenu:
         case Screen::SaveSelect:
         {
-            const SaveSelectResult request = DrawSaveSelect(screen, saves_dir, save_list_message);
+            // Either screen may start a game: the main menu, the tutorial.
+            std::string& message = screen == Screen::MainMenu ? main_menu_message : save_list_message;
+            const SaveSelectResult request = screen == Screen::MainMenu
+                                                 ? DrawMainMenu(screen, tutorial_path, message)
+                                                 : DrawSaveSelect(screen, saves_dir, message);
             if (request.action != SaveSelectResult::Action::None)
             {
-                if (start_session(session, request, saves_dir, save_list_message))
+                if (start_session(session, request, saves_dir, tutorial_path, message))
                 {
-                    if (request.action == SaveSelectResult::Action::NewGame)
+                    if (request.action == SaveSelectResult::Action::StartTutorial)
+                        ShowTutorialIntro();
+                    if (request.action == SaveSelectResult::Action::NewGame ||
+                        request.action == SaveSelectResult::Action::StartTutorial)
                         ShowOpeningBriefing();
                     screen = Screen::Playing;
                     tick_accumulator = 0.0f;

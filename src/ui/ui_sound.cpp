@@ -17,6 +17,7 @@
 #include "audio/sounds.h"
 
 #include <optional>
+#include <utility>
 
 namespace ui {
 
@@ -56,6 +57,7 @@ std::optional<Cue> CueFor(const Event& e) {
     case EventKind::ThrustersCharged:  return Cue{Sound::GameThrustersCharged, 1.0f, Heard::OnShownShip};
     case EventKind::Jumped:            return Cue{Sound::GameJump, 1.0f, Heard::OnShownShip};
     case EventKind::Arrived:           return std::nullopt;
+    case EventKind::TutorialStepDone:  return Cue{Sound::GameTutorialStep, 1.0f, Heard::Anywhere};
     }
     return std::nullopt;
 }
@@ -98,9 +100,12 @@ void VolumeSliders(float width) {
 void PlayEventSounds(const World& world, const std::vector<Event>& events) {
     // The ship on screen, if it's still there (it may have just been lost).
     const FleetShip* shown = world.get_fleet().find(g_fleet.current);
+    bool step_done = false;  // several tutorial steps done at once sound as one
     for (const Event& e : events) {
         const std::optional<Cue> cue = CueFor(e);
         if (!cue)
+            continue;
+        if (e.kind == EventKind::TutorialStepDone && std::exchange(step_done, true))
             continue;
         if (cue->heard == Heard::OnShownShip && (!shown || shown->id != e.ship))
             continue;

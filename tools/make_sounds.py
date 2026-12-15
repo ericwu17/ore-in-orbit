@@ -444,6 +444,14 @@ def game_map_open():
     return crush(lowpass(sweep, 4000) * adsr(d, 0.005, 0.1, 0.5, 0.1), 4, 2)
 
 
+def game_tutorial_step():
+    """A tutorial step done: a relay ticks the box, then two chip beeps
+    rising a fifth, through a short slap: a small win, well under a
+    delivery's fanfare."""
+    rise = seq(beep(note("E5"), 0.06), silence(0.015), beep(note("B5"), 0.14))
+    return mix(relay_click(1.1), echo(rise, 0.09, feedback=0.25, mix=0.2, repeats=3), at=[0, 0.03])
+
+
 SOUNDS = {
     # UI
     "ui_click": ui_click,
@@ -472,6 +480,7 @@ SOUNDS = {
     "game_thrusters_charged": game_thrusters_charged,
     "game_jump": game_jump,
     "game_map_open": game_map_open,
+    "game_tutorial_step": game_tutorial_step,
 }
 
 # Loudness offsets in dB: quieter for what's heard constantly (UI, belts),
@@ -480,7 +489,7 @@ LEVELS = {
     "ui_type": -10, "ui_click": -5, "ui_tab_switch": -4,
     "ui_toggle_on": -4, "ui_toggle_off": -4, "ui_panel_open": -4, "ui_panel_close": -4,
     "build_place_belt": -4, "build_rotate": -5, "build_remove": -9, "build_invalid": -3,
-    "game_ship_switch": -4, "game_craft_queued": -11,
+    "game_ship_switch": -4, "game_craft_queued": -11, "game_tutorial_step": -3,
     "game_jump": 2, "game_delivery_complete": 1,
 }
 

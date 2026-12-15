@@ -440,6 +440,7 @@ TreeClick DrawTree(const Progress& progress, ImVec2 size) {
         ImGui::PushID(static_cast<int>(t));
         if (ImGui::InvisibleButton("##tech", ImVec2(m.node_w, m.node_h)))
             click.tech = t;
+        TutorialAnchor({.kind = AnchorId::Kind::ShopTech, .index = static_cast<int>(t)});
         hovered[t] = ImGui::IsItemHovered();
         ImGui::PopID();
     }
@@ -589,6 +590,7 @@ void DrawTechDetails(Progress& progress, std::size_t t) {
             progress.buy(t);
             PlayUi(audio::Sound::UiConfirm);
         }
+        TutorialAnchor({.kind = AnchorId::Kind::ShopBuy, .index = static_cast<int>(t)});
         if (progress.can_buy(t)) {
             theme::KeyCap("Enter");
             ImGui::SameLine();

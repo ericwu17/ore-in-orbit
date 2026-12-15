@@ -57,6 +57,7 @@ void DrawBuildTab(Ship& ship) {
         if (IconButton("##build", ItemIcon(kind), icon, g_build.selected == kind,
                        {key, amount.c_str()}, count == 0 ? 0.4f : 1.0f))
             ToggleSelected(kind);
+        TutorialAnchor({.kind = AnchorId::Kind::PaletteSlot, .item = kind});
         const Recipe* hand = HandRecipeFor(kind);
         if (hand && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
             const int n = ImGui::GetIO().KeyShift ? 5 : 1;
@@ -233,6 +234,9 @@ void DrawBridgePanel(Ship& ship, float width) {
             g_build.tab = t.tab;
             PlayUi(audio::Sound::UiPanelOpen);
         }
+        TutorialAnchor({.kind = t.tab == Tab::Build   ? AnchorId::Kind::BuildTab
+                                : t.tab == Tab::Craft ? AnchorId::Kind::CraftTab
+                                                      : AnchorId::Kind::CargoTab});
         ImGui::SetItemTooltip("%s", t.tip);
     }
     ImGui::Spacing();
@@ -329,6 +333,7 @@ void DrawHandCraftButtons(Bridge& bridge, ItemCategory category) {
             if (queued > 0)
                 PlayUi(audio::Sound::GameCraftQueued);
         }
+        TutorialAnchor({.kind = AnchorId::Kind::CraftTabItem, .item = r.outputs.front().kind});
         ImGui::EndDisabled();
         const std::string hint = LockedHint(bridge.get_progress(), r);
         RecipeTooltip(r, &bridge.get_inventory(), hint.empty() ? nullptr : hint.c_str());
@@ -554,7 +559,9 @@ void DrawRequests(Bridge& bridge, int ship_id) {
         ImGui::PopID();
     }
     ImGui::SetNextItemWidth(-1.0f);
-    if (BeginIconCombo("##add_request", Icon{}, "Request an item")) {
+    const bool adding = BeginIconCombo("##add_request", Icon{}, "Request an item");
+    TutorialAnchor({.kind = AnchorId::Kind::InspectorRequests});
+    if (adding) {
         BeginComboSearch();
         if (const std::optional<ItemKind> picked = ComboSearchItemOptions(std::nullopt))
             if (!bridge.request_for(*picked)) {
@@ -579,6 +586,7 @@ void DrawOnRequest(Ship& ship, BuildHistory& history, const Building& b) {
         history.touch(ship, *g_build.inspected);
         ship.set_only_when_requested(*g_build.inspected, on);
     }
+    TutorialAnchor({.kind = AnchorId::Kind::InspectorOnRequest, .item = b.item_kind().value_or(ItemKind::Count)});
     ImGui::SetItemTooltip("Runs only while the bridge has fewer of what it makes than\nit requests (click the bridge to request items)");
     const std::optional<ItemKind> product = product_of(b);
     if (!on || !product)
@@ -711,8 +719,10 @@ void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
         const Recipe* current = machine->get_recipe();
         ImGui::TextColored(theme::kTextDim, "Recipe");
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (BeginIconCombo("##recipe", current ? RecipeIcon(*current) : Icon{},
-                           current ? recipe_name(*current) : "Pick a recipe")) {
+        const bool picking = BeginIconCombo("##recipe", current ? RecipeIcon(*current) : Icon{},
+                                            current ? recipe_name(*current) : "Pick a recipe");
+        TutorialAnchor({.kind = AnchorId::Kind::InspectorRecipe, .item = *machine->item_kind()});
+        if (picking) {
             BeginComboSearch();
             if (ComboSearchShows("None")) {
                 if (ComboSearchOption(Icon{}, current == nullptr) && touch() && ship.set_recipe(*g_build.inspected, nullptr))
@@ -744,7 +754,9 @@ void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
         const ItemKind current = collector->get_target();
         ImGui::TextColored(theme::kTextDim, "Gathers");
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (BeginIconCombo("##target", ItemIcon(current), item_name(current))) {
+        const bool picking = BeginIconCombo("##target", ItemIcon(current), item_name(current));
+        TutorialAnchor({.kind = AnchorId::Kind::InspectorTarget, .item = *collector->item_kind()});
+        if (picking) {
             BeginComboSearch();
             for (const ItemKind kind : collector->get_spec().targets) {
                 if (!ComboSearchShows(item_name(kind)))
@@ -845,6 +857,8 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
     const Building* b = InspectedBuilding(ship, shown_ship.id);
     if (!b)
         return;
+    if (dynamic_cast<const Bridge*>(b))
+        TutorialSignalUi(TutorialSignal::InspectedBridge);
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float fh = ImGui::GetFrameHeight();
     // In the middle of the screen the first time it opens; after that, where
@@ -1117,6 +1131,7 @@ void DrawWarButton(World& world, const FleetShip& current) {
     const bool was_open = ImGui::IsPopupOpen(kPopup);
     theme::IconHoverButton(theme::PixelIcon::Crate, "Deliveries##war",
                            was_open ? theme::ButtonKind::Selected : theme::ButtonKind::Normal);
+    TutorialAnchor({.kind = AnchorId::Kind::TopBarDeliveries});
     const ImVec2 button_min = ImGui::GetItemRectMin();
     const ImVec2 button_max = ImGui::GetItemRectMax();
     if (!was_open && ImGui::IsItemHovered())
@@ -1134,6 +1149,7 @@ void DrawWarButton(World& world, const FleetShip& current) {
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0.0f), ImVec2(w, FLT_MAX));
     if (!ImGui::BeginPopup(kPopup))
         return;
+    TutorialSignalUi(TutorialSignal::OpenedDeliveries);
     theme::DecorateWindow();
     const int act = progress.act();
     const std::string heading = act < war_act_count() ? "Act " + std::to_string(act + 1) + ": " +

@@ -232,6 +232,7 @@ std::string Thousands(int n) {
 void SetBuildMessage(BuildResult result) {
     PlayUi(audio::Sound::BuildInvalid);
     ShowMessage(describe(result), theme::kBad);
+    TutorialBuildFailed(result);
 }
 
 std::optional<BuildingSettings> SettingsOf(const Building& b) {

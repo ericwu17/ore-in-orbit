@@ -110,8 +110,10 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
 
     // Zoom about the mouse: the point under it stays put.
     float new_cell = cam.cell;
-    if (ImGui::IsItemHovered() && io.MouseWheel != 0.0f)
+    if (ImGui::IsItemHovered() && io.MouseWheel != 0.0f) {
         new_cell = cam.cell * std::pow(kZoomStep, io.MouseWheel);
+        TutorialSignalUi(TutorialSignal::Zoomed);
+    }
     new_cell = std::clamp(new_cell, min_cell, max_cell);  // also after a window resize
     if (new_cell != cam.cell) {
         const ImVec2 m(io.MousePos.x - canvas_min.x, io.MousePos.y - canvas_min.y);
@@ -138,6 +140,8 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
         cam.offset.y += io.MouseDelta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     }
+    if (keys.x != 0.0f || keys.y != 0.0f || (panning && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)))
+        TutorialSignalUi(TutorialSignal::Panned);
 
     // Keep the middle of the view over the grid.
     const float width = cam.cell * static_cast<float>(extent.w);
@@ -392,6 +396,7 @@ void SettingsDrag(Ship& ship, BuildHistory& history, GridPos cell) {
     if (ApplySettings(ship, cell, *g_settings.copied)) {
         if (const std::optional<BuildingSettings> now = SettingsOf(*ship.building_at(cell)))
             RememberSettings(*now);
+        TutorialSignalUi(TutorialSignal::PastedSettings);
     } else if (pressed && here && !SameSettings(*here, *g_settings.copied)) {
         SetMessage("Those settings don't fit this building");
     }
@@ -572,6 +577,35 @@ void OutlinePort(ImDrawList* draw, const Ship& ship, DockSide side, const Placem
                  ImU32 color, float thickness) {
     const auto [min, max] = PortRect(ship.port_cell(side, 0), side, pl, origin, cell);
     draw->AddRect(min, max, color, 0.0f, 0, thickness);
+}
+
+// Where ship `s` (placed at `pl`) has what the tutorial may point at (see
+// TutorialAnchor): its bridge, its docking ports, and the buildings it
+// asks for.
+void ReportTutorialAnchors(const Fleet& fleet, const FleetShip& s, const Placement& pl, ImVec2 origin, float cell) {
+    using Kind = AnchorId::Kind;
+    const Ship& ship = s.ship;
+    if (const ShipLayout* layout = ship.get_layout()) {
+        const auto [v, size] = ViewRect(pl, layout_to_grid(*layout, layout->bridge), {kBridgeSize, kBridgeSize});
+        const ImVec2 min = CellMin(origin, cell, v);
+        TutorialAnchorRect({.kind = Kind::GridBridge, .index = s.id}, min, FootprintMax(min, cell, size));
+        for (const DockSide side : kDockSides) {
+            const auto [pmin, pmax] = PortRect(ship.port_cell(side, 0), side, pl, origin, cell);
+            const AnchorId port{.kind = Kind::GridPort,
+                                .index = s.id,
+                                .cell = {static_cast<int>(side), fleet.dock_on(s.id, side) ? 1 : 0}};
+            TutorialAnchorRect(port, pmin, pmax);
+        }
+    }
+    for (const GridPos p : ship.placement_order()) {
+        const AnchorId id{.kind = Kind::GridBuilding, .index = s.id, .cell = p};
+        if (!TutorialWants(id))
+            continue;
+        const Building* b = ship.building_anchored_at(p);
+        const auto [v, size] = ViewRect(pl, p, b->footprint());
+        const ImVec2 min = CellMin(origin, cell, v);
+        TutorialAnchorRect(id, min, FootprintMax(min, cell, size));
+    }
 }
 
 // The picker of ports to dock the armed port to (see DockUiState): each
@@ -1062,6 +1096,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         g_camera.turn_at = ImGui::GetTime();
         g_camera.departing.clear();  // they'd be drawn the old way round
         PlayUi(audio::Sound::BuildRotate);
+        TutorialSignalUi(TutorialSignal::TurnedView);
     }
     g_camera.turn_request = 0;
     // What's in view, for the next frame (KeepViewSteady); and the ships
@@ -1248,6 +1283,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                     const Blueprint seen = Turned(*copy, pl.turns);
                     bp.clipboard = seen;
                     HoldBlueprint(seen);
+                    TutorialSignalUi(TutorialSignal::CopiedBlueprint);
                     PlayUi(audio::Sound::UiConfirm);
                     SetMessage("Copied " + BlueprintSummary(seen), theme::kGood);
                 } else {
@@ -1263,9 +1299,10 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                 history.touch(ship, {paste_at->x + b.offset.x, paste_at->y + b.offset.y});
             const PasteResult result = paste(ship, *paste_bp, *paste_at);
             history.commit(ship);
-            if (result.pasted)
+            if (result.pasted) {
                 PlayUi(audio::Sound::BuildBlueprintPlace);
-            else
+                TutorialSignalUi(TutorialSignal::PastedBlueprint);
+            } else
                 SetMessage(describe(result.plan));
             if (result.pasted && result.settings_skipped > 0)
                 SetMessage(std::to_string(result.settings_skipped) +
@@ -1404,6 +1441,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         DrawTunnelLinks(draw, s.fleet_ship->ship, InspectedBuilding(s.fleet_ship->ship, s.fleet_ship->id),
                         s.fleet_ship->id == ship_id && g_build.selected == ItemKind::BeltTunnel, s.at, view_origin,
                         cell);
+        ReportTutorialAnchors(fleet, *s.fleet_ship, s.at, view_origin, cell);
     }
     // The ships that would leave, while the mouse is on a lane pop-over's
     // Undock button.
@@ -1549,7 +1587,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     DrawLanePopover(fleet);
     if (armed)
         DrawDockPicker(fleet, *armed->fleet_ship,
-                       ImVec2(canvas_min.x + ImGui::GetStyle().WindowPadding.x,
+                       ImVec2(canvas_min.x + ImGui::GetStyle().WindowPadding.x + TutorialPanelInset(),
                               canvas_min.y + ImGui::GetStyle().WindowPadding.y));
 }
 

@@ -21,22 +21,27 @@ enum class Screen {
     Settings,
 };
 
-// The title screen: the game's name and the Play / Settings / Credits
-// buttons. Play opens the save list.
-void DrawMainMenu(Screen& screen);
-
-// What the save list asks main.cpp to do: it owns the World, so it starts
-// the game (and switches to Screen::Playing) itself.
+// What the save list, or the main menu, asks main.cpp to do: it owns the
+// World, so it starts the game (and switches to Screen::Playing) itself.
 struct SaveSelectResult {
     enum class Action {
         None,
         NewGame,
         Load,
+        StartTutorial,     // a new tutorial, in place of the one in progress
+        ContinueTutorial,  // the one in progress
     };
     Action action = Action::None;
     std::filesystem::path path;  // Load: the save to load
     std::string name;            // NewGame: what the player named it
 };
+
+// The title screen: the game's name and the Play / Tutorial / Settings /
+// Credits buttons. Play opens the save list. Tutorial starts the tutorial,
+// saved in `tutorial_path`, or, with one in progress there, opens a page
+// offering to continue it or start it over. `message` is shown under the
+// buttons (why starting the tutorial failed: main.cpp puts it there).
+SaveSelectResult DrawMainMenu(Screen& screen, const std::filesystem::path& tutorial_path, std::string& message);
 
 // The save list: New game, and per save Load (or double-click), Rename,
 // Copy and Delete; Back or Escape returns to the menu. New game opens a page
@@ -79,6 +84,9 @@ bool ShopShowing();
 // A new game has just started: its first frame opens on the story screen
 // with the first act's briefing.
 void ShowOpeningBriefing();
+// A new tutorial has just started: before the first act's briefing, the
+// tutorial's own intro.
+void ShowTutorialIntro();
 
 // What the debug menu asks of the frame loop, which steps the simulation.
 struct DebugControls {

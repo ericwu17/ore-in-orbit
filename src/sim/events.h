@@ -10,6 +10,7 @@
 
 #include "sim/game_types.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <vector>
 
@@ -19,6 +20,8 @@ enum class EventKind {
     ThrustersCharged,   // every engine of ship `ship` charged: it can jump
     Jumped,             // ship `ship` jumped, setting out for sector `sector`
     Arrived,            // ship `ship` arrived in sector `sector`, at the end of a jump
+    // The tutorial (see tutorial.h).
+    TutorialStepDone,   // every task of the tutorial's step was done
 };
 
 struct Event {
@@ -31,6 +34,7 @@ struct Event {
 class EventLog {
 private:
     std::vector<Event> events;  // oldest first
+    std::size_t pushed_ = 0;    // every event ever pushed
 
 public:
     // The most it keeps: past that, each new event drops the oldest.
@@ -40,6 +44,15 @@ public:
         if (events.size() >= kCapacity)
             events.erase(events.begin());
         events.push_back(e);
+        ++pushed_;
+    }
+    // How many events have been pushed, all told (taken or not).
+    std::size_t pushed() const { return pushed_; }
+    // The events pushed since pushed() was `then`, oldest first: as many of
+    // them as it still holds.
+    std::vector<Event> since(std::size_t then) const {
+        const std::size_t n = std::min(pushed_ - then, events.size());
+        return {events.end() - static_cast<std::ptrdiff_t>(n), events.end()};
     }
     // Everything since the last take, oldest first; the log is left empty.
     std::vector<Event> take() {

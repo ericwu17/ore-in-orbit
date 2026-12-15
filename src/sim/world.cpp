@@ -77,6 +77,51 @@ World::World(std::uint64_t map_seed) : map(StarMap::generate(map_seed)) {
     fleet.get_progress().set_supply(map.total_left());
 }
 
+World World::tutorial_game() {
+    World world(kTutorialMapSeed);
+    world.tutorial.emplace();
+    world.tutorial->begin(world);
+    return world;
+}
+
+void World::update_tutorial(const std::vector<Event>& happened) {
+    if (!tutorial)
+        return;
+    for (int ended = tutorial->update(*this, happened); ended > 0; --ended)
+        events.push({.kind = EventKind::TutorialStepDone});
+}
+
+void World::check_tutorial() {
+    update_tutorial({});
+}
+
+void World::signal_tutorial(TutorialSignal signal) {
+    if (!tutorial)
+        return;
+    tutorial->signal(signal);
+    update_tutorial({});
+}
+
+void World::skip_tutorial_step() {
+    if (tutorial)
+        tutorial->skip_step(*this);
+}
+
+void World::dismiss_tutorial_hint() {
+    if (tutorial)
+        tutorial->dismiss_hint();
+}
+
+void World::tutorial_jump_failed(JumpResult result) {
+    if (tutorial)
+        tutorial->jump_failed(result);
+}
+
+void World::tutorial_build_failed(BuildResult result) {
+    if (tutorial)
+        tutorial->build_failed(result);
+}
+
 void World::report_engines() {
     std::erase_if(ready_seen, [&](const std::pair<int, bool>& seen) { return !fleet.find(seen.first); });
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
@@ -95,6 +140,7 @@ void World::report_engines() {
 
 void World::advance_tick() {
     ++current_tick;
+    const std::size_t pushed = events.pushed();
 
     // Deliveries complete as the fleet ticks (its providers hand items
     // over).
@@ -103,6 +149,8 @@ void World::advance_tick() {
 
     arrive();
     run_routes();
+    if (tutorial)
+        update_tutorial(events.since(pushed));
 }
 
 void World::drain_sector(int sector, int left) {

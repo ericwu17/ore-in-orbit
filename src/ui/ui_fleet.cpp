@@ -139,6 +139,7 @@ void DrawFleetPanel(World& world, float width) {
     theme::SectionHeading(heading.c_str());
     if (theme::IconButton(theme::PixelIcon::Plus, "Build a new ship...", ImVec2(-FLT_MIN, 0.0f)))
         f.show_build = true;
+    TutorialAnchor({.kind = AnchorId::Kind::FleetBuildShip});
     ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from the active bridge, and comes out empty,\n"
                           "docked to this ship. Or build a copy of a ship, buildings, settings and route too");
     ImGui::Spacing();
@@ -332,6 +333,7 @@ void DrawRouteEditor(World& world, FleetShip& current) {
     };
     ImGui::PushID("route_editor");
     theme::SubHeading("Freight route");
+    TutorialAnchor({.kind = AnchorId::Kind::InspectorRoute});
     ImGui::TextColored(theme::kTextDim,
                        "The ship runs round these stops on its own, jumping as soon as its thrusters are "
                        "charged (keep fuel cells in its bridge). At each stop it waits until the condition is "
@@ -767,7 +769,9 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
     const bool fits = !fleet.launch_spots(current.id, layout).empty();
     const bool copy_route = original && f.build_copy_route && !original->route.stops.empty();
     ImGui::BeginDisabled(result != FleetResult::Ok);
-    if (theme::PrimaryButton(fits ? "Place it..." : "Build (undocked)", ImVec2(-1.0f, 0.0f))) {
+    const bool build = theme::PrimaryButton(fits ? "Place it..." : "Build (undocked)", ImVec2(-1.0f, 0.0f));
+    TutorialAnchor({.kind = AnchorId::Kind::BuildShipLaunch});
+    if (build) {
         if (fits) {
             StartPlacingShip(current.id, f.build_layout, f.build_copy, copy_route);
         } else {
@@ -851,7 +855,9 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
     // Adding it to the ship shown's route.
     if (static_cast<int>(current.route.stops.size()) < kMaxRouteStops &&
         (current.route.stops.empty() || current.route.stops.back().sector != index)) {
-        if (theme::Button("Add to this ship's route", ImVec2(-1.0f, 0.0f))) {
+        const bool add = theme::Button("Add to this ship's route", ImVec2(-1.0f, 0.0f));
+        TutorialAnchor({.kind = AnchorId::Kind::MapAddToRoute});
+        if (add) {
             std::vector<RouteStop> stops = current.route.stops;
             RouteStop stop;
             stop.sector = index;
@@ -888,6 +894,11 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
             world.run_route(current.id, false);
             world.jump(current.id, index);
         }
+        TutorialAnchor({.kind = AnchorId::Kind::MapJump, .index = index});
+        // A click on it greyed out: why not, for the tutorial's hints.
+        if (can != JumpResult::Ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
+            ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            TutorialJumpFailed(can);
         ImGui::EndDisabled();
         if (can != JumpResult::Ok)
             ImGui::TextColored(theme::kWarnText, "%s", describe(can));
@@ -1015,6 +1026,10 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         else
             m.selected = hovered;  // a click: pick a sector, or nothing
     }
+    if (hovered)
+        TutorialSignalUi(TutorialSignal::HoveredSector);
+    if (m.selected)
+        TutorialSectorSelected(*m.selected);
     if (m.selected && (*m.selected >= map.size()))
         m.selected.reset();
 
@@ -1077,6 +1092,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
                 draw->AddQuad(top, right, bottom, left, theme::U32(theme::kGood, 0.7f), 1.5f);
             }
         }
+        TutorialAnchorRect({.kind = AnchorId::Kind::MapSector, .index = i}, ImVec2(c.x - r * 1.6f, c.y - r * 1.6f),
+                           ImVec2(c.x + r * 1.6f, c.y + r * 1.6f));
         if (m.selected == i)
             draw->AddCircle(c, r + 4.0f, theme::U32(theme::kAccent), 0, 2.5f);
         else if (hovered == i)
@@ -1170,7 +1187,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     ImGui::TextColored(theme::kTextDim, "%s", legend);
     ImGui::PopTextWrapPos();
     if (m.selected)
-        DrawSectorPanel(world, current, *m.selected, ImVec2(canvas_min.x + pad, canvas_min.y + pad));
+        DrawSectorPanel(world, current, *m.selected,
+                        ImVec2(canvas_min.x + pad + TutorialPanelInset(), canvas_min.y + pad));
 }
 
 }  // namespace ui

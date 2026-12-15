@@ -15,7 +15,10 @@
 //                      inspector window
 //   ui_fleet.cpp       the fleet panel (right) and windows, and the star map
 //   ui_blueprints.cpp  the Blueprints window (the library)
-//   ui_war.cpp         the story screen when an act is done
+//   ui_war.cpp         the story screen when an act is done, and the
+//                      tutorial's intro and outro
+//   ui_tutorial.cpp    the tutorial's checklist panel, and the arrows and
+//                      highlights pointing at the UI
 //   ui_encyclopedia.cpp the encyclopedia window (E): every item, tech and
 //                      ship, and their supply chains
 //   ui_menus.cpp       the main menu, the save list, the settings page and
@@ -38,6 +41,7 @@
 #include "sim/deliveries.h"
 #include "sim/fleet.h"
 #include "sim/ship.h"
+#include "sim/tutorial.h"
 #include "sim/world.h"
 
 #include "imgui.h"
@@ -767,27 +771,112 @@ void DrawEncyclopediaWindow(const World& world, const FleetShip& shown);
 // ui_war.cpp
 
 // The story screens not shown yet, oldest first: kOpeningStory for a new
-// game's opening briefing, otherwise the war_acts index of an act done;
-// and the game they follow: a new or loaded game shows none for the acts
-// done before it started.
+// game's opening briefing, kTutorialIntro and kTutorialOutro for the
+// tutorial's, otherwise the war_acts index of an act done; and the game
+// they follow: a new or loaded game shows none for the acts done before it
+// started.
 constexpr int kOpeningStory = -1;
+constexpr int kTutorialIntro = -2;
+constexpr int kTutorialOutro = -3;
 struct StoryUiState {
     const Progress* progress = nullptr;
     int seen_act = 0;  // Progress::act() as last seen
     std::vector<int> queue;
     double shown_at = 0.0;  // when the one at the front came up (ImGui::GetTime())
     bool opening = false;   // ShowOpeningBriefing(): queue it for the next game followed
+    bool tutorial_intro = false;  // ShowTutorialIntro(): queue it, first, for the next game followed
 };
 extern StoryUiState g_story;
 // Queues a story screen for each act just done (since last called), and
-// for a new game, its opening briefing.
+// for a new game, its opening briefing (after the tutorial's intro, in a
+// new tutorial).
 void FollowActs(const Progress& progress);
+// Queues a story screen of its own (kTutorialOutro), after any queued.
+void QueueStoryScreen(int screen);
 // The story screen at the front of the queue, over the whole game screen
 // (a modal: nothing else takes the mouse). The opening: the first act's
 // name and briefing. An act done: ACT COMPLETE, its report, and the next
 // act's briefing; after the last act, VICTORY, that the game is won, and
-// the epilogue. Its button (or Enter, Space or Escape) takes it away.
-void DrawStoryScreen();
+// the epilogue. The tutorial's intro, and its outro, which can also leave
+// for the main menu. Its main button (or Enter, Space or Escape) takes it
+// away. Returns whether the player asked for the main menu.
+bool DrawStoryScreen();
+
+// ui_tutorial.cpp: the tutorial's checklist panel, and the arrows and
+// highlights pointing at what its current task is done with. The
+// simulation (sim/tutorial.h) knows nothing of any of it.
+
+// Something on screen a task can point at. Widgets report where they are
+// each frame (TutorialAnchor); ui_tutorial.cpp picks, for the task under
+// way, the first of a list of them (best first) that was reported.
+struct AnchorId {
+    enum class Kind {
+        TopBarShop,
+        TopBarMap,
+        TopBarDeliveries,
+        BuildTab,
+        CraftTab,
+        CargoTab,
+        PaletteSlot,         // `item`
+        CraftTabItem,        // `item`
+        InspectorRecipe,
+        InspectorTarget,
+        InspectorOnRequest,
+        InspectorRequests,
+        InspectorRoute,
+        ShopTech,            // `index`: the tech
+        ShopBuy,             // `index`: the tech picked
+        MapSector,           // `index`: the sector
+        MapJump,             // `index`: the sector picked
+        MapAddToRoute,
+        FleetBuildShip,
+        BuildShipLaunch,
+        GridBridge,          // `index`: the ship
+        GridBuilding,        // `index`: the ship; `cell`: its top-left cell
+        GridPort,            // `index`: the ship; `cell`: {side, 1 if docked else 0}
+        HintBar,
+    };
+    Kind kind = Kind::HintBar;
+    int index = -1;
+    ItemKind item = ItemKind::Count;
+    GridPos cell{-1, -1};
+
+    bool operator==(const AnchorId&) const = default;
+};
+// Records the last widget's rectangle (as much of it as isn't clipped) as
+// where `id` is this frame.
+void TutorialAnchor(const AnchorId& id);
+// Records `min`..`max` (clipped to the window's clip rectangle) as where
+// `id` is.
+void TutorialAnchorRect(const AnchorId& id, ImVec2 min, ImVec2 max);
+// Whether the tutorial points at `id` this frame: the grid reports its
+// buildings only then. In the anchors pointed at, an index of -1 or a cell
+// coordinate of -1 means any.
+bool TutorialWants(const AnchorId& id);
+// What the player did, which only the UI sees, for the tutorial (sent to
+// the World at the end of the frame; nothing in a normal game).
+void TutorialSignalUi(TutorialSignal signal);
+// The player picked sector `sector` on the star map.
+void TutorialSectorSelected(int sector);
+// The player tried a jump, or a placement, that failed so.
+void TutorialJumpFailed(JumpResult result);
+void TutorialBuildFailed(BuildResult result);
+// How far right of the grid's left edge what sits in its top-left corner
+// (the star map's sector panel, the docking picker) starts, to keep clear
+// of the checklist panel: 0 while it isn't shown.
+float TutorialPanelInset();
+// Once a frame, first thing while playing: follows the tutorial (queuing
+// the outro once it's finished) and works out what to point at.
+void BeginTutorialFrame(World& world);
+// The checklist panel, over the grid's top-left corner (`grid_min`), under
+// `banners_h` of banners there. Hidden in a normal game, and once finished.
+void DrawTutorialPanel(World& world, ImVec2 grid_min, float banners_h);
+// Once a frame, last thing while playing: sends the World what the player
+// did and runs its checks, then, with `overlay`, draws the highlight and
+// the arrow from the panel, over everything.
+void EndTutorialFrame(World& world, bool overlay);
+// Leaving a game: the next starts afresh.
+void ResetTutorialUi();
 
 // ui_grid.cpp
 

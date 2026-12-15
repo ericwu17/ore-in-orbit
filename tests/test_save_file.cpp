@@ -8,6 +8,7 @@
 #include "sim/recipes.h"
 #include "sim/ship.h"
 #include "sim/ship_layout.h"
+#include "sim/tutorial.h"
 #include "sim/war.h"
 #include "sim/world.h"
 
@@ -1051,7 +1052,72 @@ void test_skips_unknown() {
     run(loaded->world, 600);
 }
 
+// A tutorial world's tutorial round-trips: its step, the tasks done, the
+// counts, the route stops seen, the sector picked, the hints shown. A save
+// without one is a normal game; one naming an unknown step, task or hint is
+// refused.
+void test_tutorial_round_trip() {
+    World world = World::tutorial_game();
+    while (std::string_view(world.get_tutorial()->current_step()->id) != "jump")
+        world.skip_tutorial_step();
+    world.flagship().inventory().add(ItemKind::Carbon, 7);
+    world.skip_tutorial_step();
+    world.skip_tutorial_step();
+    world.skip_tutorial_step();
+    assert(std::string_view(world.get_tutorial()->current_step()->id) == "freight_route");
+    world.tutorial_build_failed(BuildResult::NoHull);
+    // The stops seen, and counts, edited in: no step under way here has
+    // them.
+    Json save = Json::parse(save_text(world));
+    Json& t = save["world"]["tutorial"];
+    assert(t["step"] == "freight_route");
+    assert(t["tasks_done"].empty() && t["finished"] == false);
+    assert(t["hints_shown"] == Json::array({"build_no_hull"}));
+    t["tasks_done"] = {"miner", "route"};
+    t["route_stops_seen"] = {1, 0};
+    t["counts"] = {{"Carbon", 12}};
+    std::string error;
+    std::optional<LoadedSave> loaded = load_text(save.dump(), error);
+    assert(loaded && error.empty());
+    const Tutorial& tutorial = *loaded->world.get_tutorial();
+    assert(std::string_view(tutorial.current_step()->id) == "freight_route");
+    assert(tutorial.task_done(0) && tutorial.task_done(1) && !tutorial.task_done(2) && !tutorial.task_done(3));
+    assert(tutorial.stops_seen() == std::vector<int>({1, 0}));
+    assert(tutorial.count_at_start(ItemKind::Carbon) == 12);
+    assert(tutorial.target_sector() == world.get_tutorial()->target_sector() && tutorial.target_sector());
+    assert(!tutorial.finished());
+    // Written again, the same.
+    assert(Json::parse(save_text(loaded->world))["world"]["tutorial"] == t);
+    // The hint shown before isn't again.
+    World again = std::move(loaded->world);
+    again.tutorial_build_failed(BuildResult::NoHull);
+    assert(!again.get_tutorial()->hint());
+
+    // Finished.
+    while (!world.get_tutorial()->finished())
+        world.skip_tutorial_step();
+    const std::optional<LoadedSave> over = load_text(save_text(world), error);
+    assert(over && over->world.get_tutorial()->finished() && !over->world.get_tutorial()->current_step());
+
+    // None in a normal game's save, nor after loading one.
+    const Json normal = Json::parse(save_text(World()));
+    assert(!normal["world"].contains("tutorial"));
+    const std::optional<LoadedSave> plain = load_text(normal.dump(), error);
+    assert(plain && !plain->world.get_tutorial());
+
+    refused_after(save, "an unknown tutorial step", [](Json& j) { j["world"]["tutorial"]["step"] = "nonsense"; });
+    refused_after(save, "a task of another step",
+                  [](Json& j) { j["world"]["tutorial"]["tasks_done"] = {"zoom"}; });
+    refused_after(save, "an unknown hint", [](Json& j) { j["world"]["tutorial"]["hints_shown"] = {"nonsense"}; });
+    refused_after(save, "a target sector off the map",
+                  [](Json& j) { j["world"]["tutorial"]["target_sector"] = 1000; });
+    refused_after(save, "a route stop seen past the last",
+                  [](Json& j) { j["world"]["tutorial"]["route_stops_seen"] = {kMaxRouteStops}; });
+    refused_after(save, "a tutorial without its step", [](Json& j) { j["world"]["tutorial"].erase("step"); });
+}
+
 int main() {
+    test_tutorial_round_trip();
     test_names();
     test_round_trip();
     test_tunnel_round_trip();

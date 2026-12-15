@@ -178,6 +178,9 @@ struct Dock {
     int b = 0;
     DockSide b_side = DockSide::Left;
     std::array<Lane, kDockLanes> lanes{};
+    // Items its lanes have carried across since it docked, or was loaded
+    // (not saved: the tutorial watches it, see tutorial.h).
+    int moved = 0;
 
     // Whether it's on ship `id`'s port on `side`.
     bool on(int id, DockSide side) const { return (a == id && a_side == side) || (b == id && b_side == side); }

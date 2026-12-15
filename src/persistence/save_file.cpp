@@ -26,6 +26,7 @@
 #include "sim/war.h"
 #include "sim/ship.h"
 #include "sim/ship_layout.h"
+#include "sim/tutorial.h"
 #include "sim/world.h"
 
 #include <algorithm>
@@ -1021,10 +1022,77 @@ struct SaveAccess {
         return map;
     }
 
+    // The tutorial: its step and the tasks of it done (by id), the counts
+    // its checks compare, the stops of a route seen, the sector it picked,
+    // whether it's finished, and the hints shown (by id). The counters the
+    // checks follow aren't saved (nor are the buildings'): a loaded game
+    // starts them afresh.
+    static Json save_tutorial(const Tutorial& t) {
+        const TutorialStep& step = tutorial_steps()[t.step];
+        Json tasks = Json::array();
+        for (std::size_t i = 0; i < step.tasks.size(); ++i)
+            if (t.task_done(i))
+                tasks.push_back(step.tasks[i].id);
+        Json counts = Json::object();
+        for (const ItemStack& c : t.counts)
+            counts[item_id(c.kind)] = c.count;
+        return {
+            {"step", step.id},
+            {"tasks_done", std::move(tasks)},
+            {"counts", std::move(counts)},
+            {"route_stops_seen", t.route_stops_seen},
+            {"target_sector", t.target ? Json(*t.target) : Json(nullptr)},
+            {"finished", t.finished_},
+            {"hints_shown", t.hints_shown},
+        };
+    }
+
+    static Tutorial load_tutorial(const Json& j, const StarMap& map) {
+        Tutorial t;
+        const std::string id = load_string(j.at("step"), "a tutorial step");
+        const std::optional<std::size_t> step = tutorial_step_index(id);
+        if (!step)
+            throw LoadError("an unknown tutorial step: " + id);
+        t.step = *step;
+        const TutorialStep& s = tutorial_steps()[t.step];
+        t.done.assign(s.tasks.size(), false);
+        for (const Json& task : load_array(j.at("tasks_done"), "tutorial tasks")) {
+            const std::string name = load_string(task, "a tutorial task");
+            const auto it = std::find_if(s.tasks.begin(), s.tasks.end(),
+                                         [&](const TutorialTask& k) { return k.id == name; });
+            if (it == s.tasks.end())
+                throw LoadError("a tutorial task not of its step: " + name);
+            t.done[static_cast<std::size_t>(it - s.tasks.begin())] = true;
+        }
+        const Json& counts = j.at("counts");
+        if (!counts.is_object())
+            throw LoadError("expected an object of item counts, not " + counts.dump());
+        for (const auto& [item, count] : counts.items())
+            if (const std::optional<ItemKind> kind = load_item(Json(item)))
+                t.counts.push_back({*kind, static_cast<int>(load_int(count, 0, kMaxSavedCount))});
+        for (const Json& stop : load_array(j.at("route_stops_seen"), "route stops"))
+            t.route_stops_seen.push_back(static_cast<int>(load_int(stop, 0, kMaxRouteStops - 1)));
+        if (const Json& target = j.at("target_sector"); !target.is_null())
+            t.target = static_cast<int>(load_int(target, 0, map.size() - 1));
+        t.finished_ = j.at("finished").get<bool>();
+        for (const Json& hint : load_array(j.at("hints_shown"), "tutorial hints")) {
+            const std::string name = load_string(hint, "a tutorial hint");
+            const std::vector<const char*>& ids = tutorial_hint_ids();
+            if (std::find_if(ids.begin(), ids.end(), [&](const char* h) { return name == h; }) == ids.end())
+                throw LoadError("an unknown tutorial hint: " + name);
+            t.hints_shown.push_back(name);
+        }
+        return t;
+    }
+
     static Json save_world(const World& world) {
-        return {{"tick", world.current_tick},
-                {"star_map", save_map(world.map)},
-                {"fleet", save_fleet(world.fleet)}};
+        Json j = {{"tick", world.current_tick},
+                  {"star_map", save_map(world.map)},
+                  {"fleet", save_fleet(world.fleet)}};
+        // Only in a tutorial world.
+        if (world.tutorial)
+            j["tutorial"] = save_tutorial(*world.tutorial);
+        return j;
     }
 
     static World load_world(const Json& j) {
@@ -1033,6 +1101,9 @@ struct SaveAccess {
         world.current_tick = load_tick(j.at("tick"), std::numeric_limits<Tick>::max() / 2);
         world.map = load_map(j.at("star_map"));
         world.fleet = load_fleet(j.at("fleet"), world.current_tick, world.map);
+        // None in a normal game, nor in saves from before the tutorial.
+        if (const auto tutorial = j.find("tutorial"); tutorial != j.end())
+            world.tutorial = load_tutorial(*tutorial, world.map);
         return world;
     }
 };

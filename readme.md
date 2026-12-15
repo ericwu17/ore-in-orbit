@@ -87,8 +87,43 @@ so SmartScreen warns on first launch: More info > Run anyway.
 
 ## How it plays
 
-So far there is a main menu (Play, Settings, Credits); Play opens the list of saved
+So far there is a main menu (Play, Tutorial, Settings, Credits); Play opens the list of saved
 games, to start a new one or carry on with one.
+
+### The tutorial
+
+Tutorial, on the main menu, starts a guided game: the real game from a
+normal start, on a fixed star map (`kTutorialMapSeed`, with a carbon field
+one jump from Home), with a checklist saying what to do next. With a
+tutorial in progress, the button asks whether to continue it ("step 7 of
+16") or start over (which asks first). It opens on an intro screen, then
+the first act's briefing, as a new game does.
+
+The checklist panel sits over the grid's top-left corner, under any
+banners: the step's title and text, its tasks (each ticks itself when done,
+in any order; the one under way in amber, those to come dim), Skip step
+(which asks first), and a button folding it to its title. A pulsing amber
+outline, and an arrow from the panel, point at what the task under way is
+done with: a palette slot, a top-bar button, a building on the grid, a
+sector on the map, a tech in the Shop. When that isn't on screen, they
+point at what opens it. Nothing is locked: anything the game allows can be
+done, in any order, and tasks already done tick at once. A step done plays
+a short sound, and its grant, if it has one, lands in the flagship's
+bridge.
+
+The 16 steps: finding your way around; the bridge and the starting kit; a
+first collector and belts; smelting; hand-crafting; assembly; the first
+delivery; the Shop; unloaders; keeping a factory under control; the star
+map; jumping (to the carbon field and back); a second ship; docking;
+freight routes; and scaling up (copying and pasting). Along the way, the
+panel gives one-off hints when something goes wrong: a machine with no
+recipe, a collector with a full buffer or nothing to gather, an unloader
+with no storage behind it, a provider away from Home, a jump without the
+fuel for it or while docked, a building off the hull or none left to place.
+After the last step, an outro says what comes next, then offers the main
+menu or keeping on playing: the world goes on as an ordinary game. The
+step texts, intro and outro are placeholders for now, as the war's story
+is.
 
 ### The ship
 
@@ -633,7 +668,8 @@ clipboard. A library file holds exactly that text.
 ## Saves
 
 Every game is saved in its own file, in the `saves/` folder of the game's
-per-user data directory:
+per-user data directory (the tutorial's in `tutorial.json`, beside the
+folder and not in the save list):
 
 - macOS: `~/Library/Application Support/OreInOrbit/OreInOrbit/saves/`
 - Linux: `~/.local/share/OreInOrbit/OreInOrbit/saves/`
@@ -654,6 +690,13 @@ format 15 save still loads, its docks all left to right. Items and recipes the g
 make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).
+
+A tutorial's game carries a `"tutorial"` key in its `"world"`: the step under
+way and its tasks done (by id, so reordering the steps doesn't break a
+save), the counts its checks compare with, the route stops seen, the target
+sector, whether it's finished, and the hints shown. A save without the key
+has no tutorial, which is what every older save means, so it came without a
+format change.
 
 ## Sprites
 
@@ -803,6 +846,10 @@ One directory per layer under `src/`; includes name their layer
     or nothing.
   - `war.h/.cpp` — the war effort's story and tables: the acts (briefing,
     report, requisitions) and the quota lines.
+  - `tutorial.h/.cpp` — the tutorial (`Tutorial`, which a tutorial
+    `World` carries): its steps and their tasks, each done by a check on
+    the world or by a signal from the UI (`TutorialSignal`), the step under
+    way, grants, the target sector, and the one-off hints.
   - `deliveries.h/.cpp` — the deliveries Home asks for (the acts'
     requisitions, and the quotas, sized to what's earned and what the map
     has left), the techs (price, what each comes after, what it unlocks), the
@@ -863,10 +910,13 @@ One directory per layer under `src/`; includes name their layer
   - `ui_shop.cpp` — the Shop: the full-screen tech tree, the research
     chains under it, and the details of what's picked.
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and
-    each act done.
+    each act done; the tutorial's intro and outro.
+  - `ui_tutorial.cpp` — the tutorial's checklist panel, and the outline
+    and arrow pointing at what its task under way is done with (widgets
+    report where they are each frame as anchors).
   - `ui_fleet.cpp` — the fleet panel (right), the Docking part, the Build a new ship window, and the star map.
   - `ui_blueprints.cpp` — the Blueprints window.
-  - `ui_menus.cpp` — the main menu, save list and credits.
+  - `ui_menus.cpp` — the main menu (and its tutorial page), save list and credits.
   - `ui_debug.cpp` — the debug menu (Accent Grave) and the ImPlot demo window (F2).
   - `ui_common.cpp`, `ui_draw.cpp` — the shared state and widgets, and
     drawing buildings, items and icons (from their sprites, or stand-ins).

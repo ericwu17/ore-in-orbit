@@ -162,6 +162,11 @@ private:
     // Progress (see Fleet), and what any of them unlocks is unlocked on
     // all. A bridge on its own (a lone Ship) has one of its own.
     std::shared_ptr<Progress> progress = std::make_shared<Progress>();
+    // What it has hand-crafted, and what belts have brought it, by item,
+    // since it was built or loaded (not saved: the tutorial watches them,
+    // see tutorial.h).
+    Inventory hand_crafted;
+    Inventory received;
 
 public:
     Bridge();
@@ -192,6 +197,10 @@ public:
     // Drops queued job `index`, refunding its inputs; false if there is none.
     bool cancel_craft(std::size_t index);
     const std::deque<CraftJob>& craft_queue() const { return queue; }
+    // How many of `kind` its finished crafts have made, and how many belts
+    // (or unloaders, or lanes) have handed it, since it was built or loaded.
+    int hand_crafted_count(ItemKind kind) const { return hand_crafted.count(kind); }
+    int received_count(ItemKind kind) const { return received.count(kind); }
 
     // Item requests (see the top of this file).
     const std::vector<ItemStack>& get_requests() const { return requests; }
@@ -536,6 +545,7 @@ private:
 
     std::optional<ItemKind> filter;
     Tick cooldown = 0;  // ticks until it can take an item
+    int moved = 0;      // items taken out since it was built or loaded (not saved)
 
 public:
     explicit Unloader(Direction facing)
@@ -548,6 +558,8 @@ public:
     // It took one `kind`: wait, and with no filter try the kinds after it
     // first next time.
     void unloaded(ItemKind kind);
+    // How many items it has taken out since it was built or loaded.
+    int moved_count() const { return moved; }
     // The kind an unfiltered one tries first (round robin, kept with
     // unloaded()).
     std::size_t next_kind = 0;
@@ -597,6 +609,7 @@ private:
     friend struct SaveAccess;
 
     Tick cooldown = 0;  // ticks until it can take an item
+    int handed = 0;     // items taken since it was built or loaded (not saved)
     // The item it took this tick, for the fleet to hand on before the tick
     // is out. Not saved: it's always gone by then.
     std::optional<ItemKind> passing;
@@ -619,6 +632,8 @@ public:
     // Takes what `shared` has room for from now on, using it up as it does.
     void limit(std::shared_ptr<ProviderRoom> shared) { room = std::move(shared); }
     bool ready() const { return cooldown == 0; }
+    // How many items it has taken to hand over since it was built or loaded.
+    int handed_count() const { return handed; }
     // The item it took this tick, if any, still to be handed on.
     std::optional<ItemKind> get_passing() const { return passing; }
     // Hands the fleet the item it took this tick, if any, to pass on.
@@ -652,6 +667,7 @@ private:
     // that has gained it toward the next.
     int boost = 0;
     int boost_carry = 0;
+    int crafts_done = 0;  // since it was built or loaded (not saved)
 
     bool can_start() const;
 
@@ -694,6 +710,8 @@ public:
     const Inventory& get_input() const { return input; }
     const Inventory& get_output() const { return output; }
     bool crafting() const { return work.has_value(); }
+    // How many crafts it has finished since it was built or loaded.
+    int crafts_finished() const { return crafts_done; }
     // How far along the current craft is, 0 to 1 (0 when idle).
     float craft_progress() const;
     // Crafts per minute while kept supplied (0 without a recipe).

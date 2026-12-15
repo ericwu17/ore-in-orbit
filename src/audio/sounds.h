@@ -45,7 +45,8 @@ namespace audio {
     X(GameShipSwitch, "game_ship_switch")               \
     X(GameThrustersCharged, "game_thrusters_charged")   \
     X(GameJump, "game_jump")                            \
-    X(GameMapOpen, "game_map_open")
+    X(GameMapOpen, "game_map_open")                     \
+    X(GameTutorialStep, "game_tutorial_step")
 
 // When a track plays. There's one mood for now, the calm one, but the
 // music is set up for more. Each mood's tracks are shuffled

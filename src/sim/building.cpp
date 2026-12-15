@@ -127,6 +127,7 @@ Bridge::Bridge() : Building(std::nullopt, Direction::North, GridSize{kBridgeSize
 
 void Bridge::receive(ItemKind kind) {
     inventory.add(kind);
+    received.add(kind);
 }
 
 void Bridge::unload(ItemKind kind) {
@@ -187,6 +188,7 @@ void Bridge::tick() {
     if (++job.elapsed < job.recipe->ticks)
         return;
     inventory.add(job.recipe->outputs);
+    hand_crafted.add(job.recipe->outputs);
     queue.pop_front();
 }
 
@@ -389,6 +391,7 @@ void Unloader::tick() {
 
 void Unloader::unloaded(ItemKind kind) {
     cooldown = kUnloaderTicks;
+    ++moved;
     next_kind = (static_cast<std::size_t>(kind) + 1) % static_cast<std::size_t>(kItemKindCount);
 }
 
@@ -401,6 +404,7 @@ void Provider::receive(ItemKind kind) {
     assert(!passing);
     passing = kind;
     cooldown = kLinkTicks;
+    ++handed;
     if (room) {
         int& left = (*room)[static_cast<std::size_t>(kind)];
         left = std::max(0, left - 1);
@@ -462,6 +466,7 @@ void Machine::tick() {
         return;
     output.add(recipe->outputs);
     work.reset();
+    ++crafts_done;
 }
 
 std::vector<ItemStack> Machine::contents() const {

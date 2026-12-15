@@ -546,7 +546,7 @@ void Fleet::apply_lanes(const Dock& dock) {
 }
 
 void Fleet::cross_docks() {
-    for (const Dock& d : docks)
+    for (Dock& d : docks)
         for (int lane = 0; lane < kDockLanes; ++lane) {
             const Lane mode = d.lanes[static_cast<std::size_t>(lane)];
             if (mode == Lane::Off)
@@ -560,6 +560,7 @@ void Fleet::cross_docks() {
             if (item && to.has_room_at(0)) {
                 to.insert(*item, 0);
                 from.pop_front();
+                ++d.moved;
             }
         }
 }

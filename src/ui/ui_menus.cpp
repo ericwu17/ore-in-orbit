@@ -1,10 +1,13 @@
-// ui_menus.cpp — the screens outside a game: the main menu, the save list,
-// the settings and the credits (see ui.h).
+// ui_menus.cpp — the screens outside a game: the main menu (and its
+// tutorial page), the save list, the settings and the credits (see ui.h).
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 
+#include "persistence/save_file.h"
 #include "persistence/save_slots.h"
 #include "persistence/settings_file.h"
+#include "sim/tutorial.h"
+#include "sim/world.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -139,7 +142,100 @@ SaveSelectResult DrawNewGamePage(SaveListUiState& ui, std::string& message) {
 // ui.h's screens are global; the helpers they use are in namespace ui.
 using namespace ui;
 
-void DrawMainMenu(Screen& screen) {
+namespace {
+
+// The main menu's state: whether the tutorial's page is up (Continue or
+// Start over), what it says of the tutorial in progress, and whether it is
+// asking before starting over. Reset each time the menu opens.
+struct MainMenuUiState {
+    int drawn_frame = -1;  // ImGui::GetFrameCount() when last drawn
+    bool tutorial_page = false;
+    std::string progress;  // "Step 7 of 16", "Finished"; empty if it couldn't be read
+    bool confirm_start_over = false;
+};
+MainMenuUiState g_main_menu;
+
+// The tutorial in progress, saved in `path`: how far it got, or why it
+// can't be read (in `error`).
+std::string TutorialProgress(const fs::path& path, std::string& error) {
+    const std::optional<LoadedSave> loaded = load_save_file(path, error);
+    if (!loaded)
+        return {};
+    const Tutorial* tutorial = loaded->world.get_tutorial();
+    if (!tutorial) {
+        error = "it holds no tutorial";
+        return {};
+    }
+    if (tutorial->finished())
+        return "Finished: the world goes on as an ordinary game";
+    return "Step " + std::to_string(tutorial->step_index() + 1) + " of " + std::to_string(tutorial_step_count()) +
+           ": " + tutorial->current_step()->title;
+}
+
+// The page the Tutorial button opens with a tutorial in progress: Continue
+// it, or Start over (asking first); Back (or Escape) returns to the menu.
+SaveSelectResult DrawTutorialPage(MainMenuUiState& ui, std::string& message) {
+    SaveSelectResult result;
+    BeginFullscreenPage("##tutorial_page");
+    DrawPageStarfield();
+    const float fh = ImGui::GetFrameHeight();
+    const float width = std::min(ImGui::GetContentRegionAvail().x, fh * 24.0f);
+    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - width) * 0.5f);
+    ImGui::BeginChild("##tutorial_page_body", ImVec2(width, 0.0f), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoBackground);
+    theme::SectionHeading("Tutorial");
+    ImGui::PushTextWrapPos(0.0f);
+    if (!ui.progress.empty()) {
+        ImGui::TextColored(theme::kTextDim, "A tutorial is in progress.");
+        ImGui::TextUnformatted(ui.progress.c_str());
+    }
+    if (!message.empty())
+        ImGui::TextColored(theme::kBad, "%s", message.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+
+    bool back = false;
+    if (ui.confirm_start_over) {
+        ImGui::TextColored(theme::kWarnText, "Start over? The tutorial in progress is lost.");
+        if (theme::DangerButton("Start over"))
+            result.action = SaveSelectResult::Action::StartTutorial;
+        ImGui::SameLine();
+        if (theme::Button("Cancel") || ShortcutPressed(ImGuiKey_Escape))
+            ui.confirm_start_over = false;
+    } else {
+        if (!ui.progress.empty()) {
+            if (theme::PrimaryButton("Continue"))
+                result.action = SaveSelectResult::Action::ContinueTutorial;
+            ImGui::SameLine();
+        }
+        if (theme::Button("Start over"))
+            ui.confirm_start_over = true;
+        ImGui::SameLine();
+        if (theme::Button("Back") || ShortcutPressed(ImGuiKey_Escape))
+            back = true;
+    }
+    if (back) {
+        ui.tutorial_page = false;
+        message.clear();
+    }
+    ImGui::EndChild();
+    ImGui::End();
+    return result;
+}
+
+}  // namespace
+
+SaveSelectResult DrawMainMenu(Screen& screen, const fs::path& tutorial_path, std::string& message) {
+    MainMenuUiState& ui = g_main_menu;
+    if (ImGui::GetFrameCount() != ui.drawn_frame + 1) {
+        ui = {};
+        message.clear();
+    }
+    ui.drawn_frame = ImGui::GetFrameCount();
+    if (ui.tutorial_page)
+        return DrawTutorialPage(ui, message);
+
+    SaveSelectResult result;
     BeginFullscreenPage("##main_menu");
     DrawPageStarfield();
 
@@ -147,12 +243,12 @@ void DrawMainMenu(Screen& screen) {
     const ImVec2 button_size = {fh * 8.0f, fh * 1.6f};
     const float spacing = ImGui::GetStyle().ItemSpacing.y;
 
-    // Title plus three buttons, as one block centered vertically.
+    // Title plus four buttons, as one block centered vertically.
     theme::PushMono(theme::kFontHuge * 1.4f);
     const float title_h = ImGui::GetTextLineHeight();
     const float title_w = ImGui::CalcTextSize("ORE IN ORBIT").x;
     theme::PopMono();
-    const float block_h = title_h + fh * 1.5f + 3.0f * button_size.y + 2.0f * spacing;
+    const float block_h = title_h + fh * 1.5f + 4.0f * button_size.y + 3.0f * spacing;
     ImGui::SetCursorPosY((ImGui::GetWindowHeight() - block_h) * 0.5f);
 
     theme::PushMono(theme::kFontHuge * 1.4f);
@@ -171,13 +267,36 @@ void DrawMainMenu(Screen& screen) {
     if (theme::PrimaryButton("Play", button_size))
         screen = Screen::SaveSelect;
     ImGui::SetCursorPosX(button_x);
+    if (theme::Button("Tutorial", button_size)) {
+        // None in progress: start one. Else ask what to do with it.
+        message.clear();
+        if (!fs::exists(tutorial_path)) {
+            result.action = SaveSelectResult::Action::StartTutorial;
+        } else {
+            std::string error;
+            ui.progress = TutorialProgress(tutorial_path, error);
+            ui.tutorial_page = true;
+            if (ui.progress.empty())
+                message = "The tutorial in progress can't be loaded (" + error + "): it can only start over.";
+        }
+    }
+    ImGui::SetItemTooltip("Learn to play, step by step, in a game of its own");
+    ImGui::SetCursorPosX(button_x);
     if (theme::Button("Settings", button_size))
         screen = Screen::Settings;
     ImGui::SetCursorPosX(button_x);
     if (theme::Button("Credits", button_size))
         screen = Screen::Credits;
+    if (!message.empty()) {
+        const float wrap = std::min(ImGui::GetWindowWidth() - fh * 2.0f, fh * 24.0f);
+        ImGui::SetCursorPosX((ImGui::GetWindowWidth() - wrap) * 0.5f);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+        ImGui::TextColored(theme::kBad, "%s", message.c_str());
+        ImGui::PopTextWrapPos();
+    }
 
     ImGui::End();
+    return result;
 }
 
 SaveSelectResult DrawSaveSelect(Screen& screen, const fs::path& saves_dir, std::string& message) {

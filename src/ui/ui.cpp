@@ -1,8 +1,8 @@
 // ui.cpp — the game screen (DrawPlaying): the top bar across it, then the
 // bridge panel, the grid or the star map, and the fleet panel side by side,
 // the hint bar under the grid; banners and toasts
-// over the grid, the windows over it all (the inspector, the keys), and the
-// pause menu. Its parts are in the other ui_*.cpp files (see ui_internal.h).
+// over the grid, the tutorial's checklist panel, the windows over it all
+// (the inspector, the keys), and the pause menu. Its parts are in the other ui_*.cpp files (see ui_internal.h).
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 
@@ -254,6 +254,7 @@ void LeaveGame(Screen& screen) {
     g_build.show_keys = false;
     g_settings = {};
     g_undo.clear();
+    ResetTutorialUi();
 }
 
 // "R / Shift+R": the turn key, and with Shift to turn back.
@@ -300,6 +301,7 @@ void DrawHintBar(ImVec2 min, float width) {
     ImGui::SetCursorScreenPos(min);
     ImGui::BeginChild("##hints", ImVec2(width, fh), ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    TutorialAnchorRect({.kind = AnchorId::Kind::HintBar}, min, ImVec2(min.x + width, min.y + fh));
     ImGui::PushClipRect(min, ImVec2(min.x + width, min.y + fh), true);
     ImGui::SetCursorPosY((fh - ImGui::GetTextLineHeight()) * 0.5f);
     if (g_fleet.placing && !g_map.shown) {
@@ -382,7 +384,10 @@ void DrawTopBar(World& world, bool& paused, float width) {
     }
     ImGui::SetItemTooltip("Pause: settings, the main menu (%s)", KeyName(Action::Pause));
     ImGui::SameLine(0.0f, style.ItemSpacing.x * 3.0f);
-    if (TopBarButton(theme::PixelIcon::Map, "Map", Action::StarMap, g_map.shown, "The star map: sectors, and jumping between them"))
+    const bool map = TopBarButton(theme::PixelIcon::Map, "Map", Action::StarMap, g_map.shown,
+                                  "The star map: sectors, and jumping between them");
+    TutorialAnchor({.kind = AnchorId::Kind::TopBarMap});
+    if (map)
         ShowStarMap(!g_map.shown);
     FleetUiState& f = g_fleet;
     {
@@ -392,6 +397,7 @@ void DrawTopBar(World& world, bool& paused, float width) {
                               f.show_shop ? theme::ButtonKind::Selected : theme::ButtonKind::Normal)) {
             OpenShop();
         }
+        TutorialAnchor({.kind = AnchorId::Kind::TopBarShop});
         ImGui::SetItemTooltip("Spend %s on new technology (the deliveries earn them): the tech tree", kPointsName);
         ImGui::SameLine();
     }
@@ -537,12 +543,15 @@ static void DrawGamePage(World& world, bool& paused) {
         DrawJumpTransition(shown.id, grid_min, grid_avail);
         DrawJumpBanner(world, shown.id, grid_min, grid_avail, delivery_h);
     }
+    // The tutorial's checklist, under the banners.
+    DrawTutorialPanel(world, grid_min, delivery_h);
     DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
 }
 
 void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesystem::path& blueprints_dir) {
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
+    BeginTutorialFrame(world);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
     // it again (or, there, the keyboard controls, then the settings); in the Shop, it closes the
     // encyclopedia looked up from there, then the Shop; first, though, it lets go of
@@ -703,8 +712,12 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         DrawKeysWindow();
     }
     const float fh = ImGui::GetFrameHeight();
-    // An act just done: its story, over everything.
-    DrawStoryScreen();
+    // An act just done (or the tutorial's intro or outro): its story, over
+    // everything. The tutorial's outro can leave for the main menu.
+    if (DrawStoryScreen()) {
+        paused = false;
+        LeaveGame(screen);
+    }
     popup_was_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     // Close the undo actions made this frame, unless something is still
     // held down (a drag on the grid, a field being typed in): that goes on
@@ -749,5 +762,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+    // What the player did for the tutorial, and its arrow, over it all.
+    EndTutorialFrame(world, !paused && !StoryScreenShowing());
     ImGui::End();
 }
