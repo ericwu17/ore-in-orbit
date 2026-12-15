@@ -876,7 +876,7 @@ float StarHash(std::uint32_t i, std::uint32_t salt) {
 
 }  // namespace
 
-void DrawStarfield(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 pan, float alpha, bool animate) {
+void DrawStarfield(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 pan, float alpha, bool animate, float angle) {
     const float w = max.x - min.x;
     const float h = max.y - min.y;
     if (w <= 0.0f || h <= 0.0f || alpha <= 0.0f)
@@ -895,25 +895,39 @@ void DrawStarfield(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 pan, float a
     };
     const float scale = ImGui::GetFrameHeight() / 20.0f;  // follows DPI scaling
     const float time = animate ? static_cast<float>(ImGui::GetTime()) : 0.0f;
+    // The sky is a square tile the area's diagonal across, centered on it,
+    // so it covers the area whichever way it's turned (and is the same sky
+    // at every angle).
+    const ImVec2 center((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
+    const float span = std::hypot(w, h);
+    const float cover = span * span / (w * h);  // how much more sky than area
+    const float cos_a = std::cos(angle), sin_a = std::sin(angle);
     draw->PushClipRect(min, max, true);
     for (std::uint32_t layer = 0; layer < 3; ++layer) {
         const Layer& l = kLayers[layer];
-        const int count = std::min(600, static_cast<int>(w * h / (l.per_star * scale * scale)));
+        const int count = std::min(static_cast<int>(600.0f * cover),
+                                   static_cast<int>(span * span / (l.per_star * scale * scale)));
         const float shift_x = pan.x * l.parallax - time * l.drift * scale;
         const float shift_y = pan.y * l.parallax;
+        const float radius = std::max(0.5f, l.radius * scale);
         for (int i = 0; i < count; ++i) {
             const std::uint32_t n = static_cast<std::uint32_t>(i) + layer * 1000u;
-            // Each star's place in the sky, wrapped round so the field tiles.
-            const float x = std::fmod(StarHash(n, 1) * w + shift_x, w);
-            const float y = std::fmod(StarHash(n, 2) * h + shift_y, h);
-            const ImVec2 p(min.x + (x < 0.0f ? x + w : x), min.y + (y < 0.0f ? y + h : y));
+            // Each star's place in the sky, wrapped round so the field
+            // tiles, from the middle; then turned with the sky.
+            float x = std::fmod(StarHash(n, 1) * span + shift_x, span);
+            float y = std::fmod(StarHash(n, 2) * span + shift_y, span);
+            x = (x < 0.0f ? x + span : x) - span * 0.5f;
+            y = (y < 0.0f ? y + span : y) - span * 0.5f;
+            const ImVec2 p(center.x + x * cos_a - y * sin_a, center.y + x * sin_a + y * cos_a);
+            if (p.x < min.x - radius || p.x > max.x + radius || p.y < min.y - radius || p.y > max.y + radius)
+                continue;
             // A slow twinkle, each star at its own rate.
             const float twinkle = !animate ? 0.85f : 0.75f + 0.25f * std::sin(time * (0.5f + 1.5f * StarHash(n, 3)) + 6.28f * StarHash(n, 4));
             const float a = l.brightness * twinkle * (0.6f + 0.4f * StarHash(n, 5)) * alpha;
             // A few have a tint: cold blue or warm amber.
             const float tint = StarHash(n, 6);
             const ImVec4 color = tint < 0.12f ? kSteelHover : tint < 0.2f ? kAccentHover : kText;
-            draw->AddCircleFilled(p, std::max(0.5f, l.radius * scale), U32(color, a), 6);
+            draw->AddCircleFilled(p, radius, U32(color, a), 6);
         }
     }
     draw->PopClipRect();

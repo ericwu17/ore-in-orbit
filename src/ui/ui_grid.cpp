@@ -1045,6 +1045,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                             (canvas_size.y * 0.5f - g_camera.offset.y) / cell - static_cast<float>(shift.y));
         const ImVec2 turned = TurnPoint(middle, turn);
         g_camera.turns = ((g_camera.turns + turn) % 4 + 4) % 4;
+        g_camera.sky_turns = ((g_camera.sky_turns + turn) % 4 + 4) % 4;
         view = layout_view(g_camera.turns, &shift, &extent);
         g_camera.offset = ImVec2(canvas_size.x * 0.5f - (turned.x + static_cast<float>(shift.x)) * cell,
                                  canvas_size.y * 0.5f - (turned.y + static_cast<float>(shift.y)) * cell);
@@ -1077,8 +1078,19 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     ImGui::InvisibleButton("##ship_grid", canvas_size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
+    const bool was_placed = g_camera.placed;
+    const ImVec2 offset_before = g_camera.offset;
     const bool panning = UpdateCamera(extent, focus.at.cell({kShipGridSize / 2, kShipGridSize / 2}), canvas_min,
                                       canvas_size);
+    // The stars pan as the player pans the view (or zooms it, or it eases
+    // back over the grid): what it moved on screen, in the sky's own frame.
+    // Not when the view is first placed, or when docking re-frames it.
+    if (was_placed) {
+        const float sky_angle = static_cast<float>(g_camera.sky_turns) * 1.5707963f;
+        const ImVec2 moved = Rotated(ImVec2(g_camera.offset.x - offset_before.x, g_camera.offset.y - offset_before.y),
+                                     -sky_angle);
+        g_camera.sky_pan = ImVec2(g_camera.sky_pan.x + moved.x, g_camera.sky_pan.y + moved.y);
+    }
     const float cell = g_camera.cell;
     const ImVec2 view_origin(std::floor(canvas_min.x + g_camera.offset.x), std::floor(canvas_min.y + g_camera.offset.y));
 
@@ -1323,11 +1335,16 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     draw->PushClipRect(canvas_min, canvas_max, true);
     // In transit, space streams past behind the ship, from its bow to its
     // stern as it's seen on screen.
+    // Otherwise, still stars (as behind the star map), turning with the
+    // view.
     const float turn_angle = TurnAngle(g_camera);
     if (focus.fleet_ship->in_transit()) {
         const GridPos stern = turn_step({0, 1}, focus.at.turns);
         DrawTransitBackdrop(draw, canvas_min, canvas_max,
                             Rotated(ImVec2(static_cast<float>(stern.x), static_cast<float>(stern.y)), turn_angle));
+    } else {
+        theme::DrawStarfield(draw, canvas_min, canvas_max, g_camera.sky_pan, 0.8f, false,
+                             static_cast<float>(g_camera.sky_turns) * 1.5707963f + turn_angle);
     }
     // What's drawn from here on turns with the view while a turn eases in.
     const int turning_from = draw->VtxBuffer.Size;

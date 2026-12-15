@@ -257,8 +257,10 @@ void DrawHaloText(ImDrawList* draw, ImVec2 pos, ImU32 color, ImU32 halo, const c
 // to near: dimmer and smaller far away. With `animate`, they drift slowly
 // left, the near ones fastest, and twinkle; without, they hold still.
 // `pan` (a view's offset, in pixels) moves them too, each layer by less
-// than the view moves, so a panned view has depth.
+// than the view moves, so a panned view has depth. `angle` (radians,
+// clockwise on screen) turns the whole sky about the area's middle; `pan`
+// is then in the sky's own frame, before it's turned.
 void DrawStarfield(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 pan = ImVec2(0.0f, 0.0f), float alpha = 1.0f,
-                   bool animate = true);
+                   bool animate = true, float angle = 0.0f);
 
 }  // namespace ui::theme

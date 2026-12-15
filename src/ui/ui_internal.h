@@ -255,6 +255,13 @@ struct Camera {
     // (ImGui::GetTime()), easing to where it now is over kTurnSeconds.
     float turn_from = 0.0f;
     double turn_at = -1.0e9;
+    // The stars behind the ships: how many quarters clockwise they're
+    // turned (as `turns`, but only the player's turns: when docking turns
+    // the group's frame under the view, the ships look the same and so do
+    // the stars), and how far they've been panned, in pixels in their own
+    // (unturned) frame.
+    int sky_turns = 0;
+    ImVec2 sky_pan;
     // The ships in view last frame, where they were in it (cells, with the
     // view's shift), and when (ImGui::GetTime()). When ships dock or undock,
     // the group's frame can move or turn under the camera: the next frame
