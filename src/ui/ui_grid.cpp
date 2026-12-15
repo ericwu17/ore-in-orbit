@@ -579,35 +579,6 @@ void OutlinePort(ImDrawList* draw, const Ship& ship, DockSide side, const Placem
     draw->AddRect(min, max, color, 0.0f, 0, thickness);
 }
 
-// Where ship `s` (placed at `pl`) has what the tutorial may point at (see
-// TutorialAnchor): its bridge, its docking ports, and the buildings it
-// asks for.
-void ReportTutorialAnchors(const Fleet& fleet, const FleetShip& s, const Placement& pl, ImVec2 origin, float cell) {
-    using Kind = AnchorId::Kind;
-    const Ship& ship = s.ship;
-    if (const ShipLayout* layout = ship.get_layout()) {
-        const auto [v, size] = ViewRect(pl, layout_to_grid(*layout, layout->bridge), {kBridgeSize, kBridgeSize});
-        const ImVec2 min = CellMin(origin, cell, v);
-        TutorialAnchorRect({.kind = Kind::GridBridge, .index = s.id}, min, FootprintMax(min, cell, size));
-        for (const DockSide side : kDockSides) {
-            const auto [pmin, pmax] = PortRect(ship.port_cell(side, 0), side, pl, origin, cell);
-            const AnchorId port{.kind = Kind::GridPort,
-                                .index = s.id,
-                                .cell = {static_cast<int>(side), fleet.dock_on(s.id, side) ? 1 : 0}};
-            TutorialAnchorRect(port, pmin, pmax);
-        }
-    }
-    for (const GridPos p : ship.placement_order()) {
-        const AnchorId id{.kind = Kind::GridBuilding, .index = s.id, .cell = p};
-        if (!TutorialWants(id))
-            continue;
-        const Building* b = ship.building_anchored_at(p);
-        const auto [v, size] = ViewRect(pl, p, b->footprint());
-        const ImVec2 min = CellMin(origin, cell, v);
-        TutorialAnchorRect(id, min, FootprintMax(min, cell, size));
-    }
-}
-
 // The picker of ports to dock the armed port to (see DockUiState): each
 // other docked group in its sector (a ship on its own is a group of one),
 // drawn small as it's laid out (group_view), its free ports to click. Sets
@@ -1318,9 +1289,10 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
             History(ship_id).touch(ship, *hover_cell);
             const BuildResult r = ship.remove_building(*hover_cell);
-            if (r == BuildResult::Ok)
+            if (r == BuildResult::Ok) {
                 PlayUi(audio::Sound::BuildRemove);
-            else if (clicked)
+                TutorialSignalUi(TutorialSignal::RemovedBuilding);
+            } else if (clicked)
                 SetBuildMessage(r);
         }
     }
@@ -1441,7 +1413,6 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         DrawTunnelLinks(draw, s.fleet_ship->ship, InspectedBuilding(s.fleet_ship->ship, s.fleet_ship->id),
                         s.fleet_ship->id == ship_id && g_build.selected == ItemKind::BeltTunnel, s.at, view_origin,
                         cell);
-        ReportTutorialAnchors(fleet, *s.fleet_ship, s.at, view_origin, cell);
     }
     // The ships that would leave, while the mouse is on a lane pop-over's
     // Undock button.
