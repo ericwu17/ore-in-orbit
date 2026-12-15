@@ -96,34 +96,38 @@ Tutorial, on the main menu, starts a guided game: the real game from a
 normal start, on a fixed star map (`kTutorialMapSeed`, with a carbon field
 one jump from Home), with a checklist saying what to do next. With a
 tutorial in progress, the button asks whether to continue it ("step 7 of
-16") or start over (which asks first). It opens on an intro screen, then
+18") or start over (which asks first). It opens on an intro screen, then
 the first act's briefing, as a new game does.
 
 The checklist panel sits over the grid's top-left corner, under any
 banners: the step's title and text, its tasks (each ticks itself when done,
 in any order; the one under way in amber, those to come dim), Skip step
-(which asks first), and a button folding it to its title. A pulsing amber
-outline, and an arrow from the panel, point at what the task under way is
-done with: a palette slot, a top-bar button, a building on the grid, a
-sector on the map, a tech in the Shop. When that isn't on screen, they
-point at what opens it. Nothing is locked: anything the game allows can be
-done, in any order, and tasks already done tick at once. A step done plays
-a short sound, and its grant, if it has one, lands in the flagship's
-bridge.
+(which asks first), and a button folding it to its title. Each step's text
+says plainly what to do to pass it, and the good habits that go with it
+(belt a collector's output away, build machines in fabricators, keep
+enough fuel to jump home...). A pulsing amber outline marks a part of the
+UI the task under way introduces, the first time it's needed: a tab, a
+top-bar button, an inspector setting, a sector on the map, a tech in the
+Shop. Nothing on the ship view itself is outlined, and nothing points at
+the outline. Nothing is locked: anything the game allows can be done, in
+any order, and tasks already done tick at once. A step done plays a short
+sound, and its grant, if it has one, lands in the flagship's bridge.
 
-The 16 steps: finding your way around; the bridge and the starting kit; a
-first collector and belts; smelting; hand-crafting; assembly; the first
-delivery; the Shop; unloaders; keeping a factory under control; the star
-map; jumping (to the carbon field and back); a second ship; docking;
-freight routes; and scaling up (copying and pasting). Along the way, the
+The 18 steps: finding your way around; the bridge and the starting kit;
+placing and removing (click to place, right-click to remove); a first
+collector and belts; smelting; hand-crafting; assembly (a fabricator set to
+circuits, fed by two belts); hand-crafting more machines (two collectors, a
+solar furnace and a fabricator); the first delivery; the Shop (the tech
+tree: buying Unloading); unloaders; keeping a factory under control; the
+star map; jumping (to the carbon field and back); a second ship; docking;
+freight routes (starting one is enough); and scaling up (copying and
+pasting). Along the way, the
 panel gives one-off hints when something goes wrong: a machine with no
 recipe, a collector with a full buffer or nothing to gather, an unloader
 with no storage behind it, a provider away from Home, a jump without the
 fuel for it or while docked, a building off the hull or none left to place.
 After the last step, an outro says what comes next, then offers the main
-menu or keeping on playing: the world goes on as an ordinary game. The
-step texts, intro and outro are placeholders for now, as the war's story
-is.
+menu or keeping on playing: the world goes on as an ordinary game.
 
 ### The ship
 
@@ -693,8 +697,9 @@ under way is dropped, its ingredients with it).
 
 A tutorial's game carries a `"tutorial"` key in its `"world"`: the step under
 way and its tasks done (by id, so reordering the steps doesn't break a
-save), the counts its checks compare with, the route stops seen, the target
-sector, whether it's finished, and the hints shown. A save without the key
+save), the counts its checks compare with, the target sector, whether it's
+finished, and the hints shown. (Earlier tutorial saves also have the
+"route_stops_seen" of a task since dropped: it's ignored.) A save without the key
 has no tutorial, which is what every older save means, so it came without a
 format change.
 
@@ -912,8 +917,8 @@ One directory per layer under `src/`; includes name their layer
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and
     each act done; the tutorial's intro and outro.
   - `ui_tutorial.cpp` — the tutorial's checklist panel, and the outline
-    and arrow pointing at what its task under way is done with (widgets
-    report where they are each frame as anchors).
+    round the part of the UI its task under way introduces (widgets report
+    where they are each frame as anchors).
   - `ui_fleet.cpp` — the fleet panel (right), the Docking part, the Build a new ship window, and the star map.
   - `ui_blueprints.cpp` — the Blueprints window.
   - `ui_menus.cpp` — the main menu (and its tutorial page), save list and credits.

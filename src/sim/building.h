@@ -667,7 +667,7 @@ private:
     // that has gained it toward the next.
     int boost = 0;
     int boost_carry = 0;
-    int crafts_done = 0;  // since it was built or loaded (not saved)
+    int crafts_done = 0;  // since it was built, loaded or set to its recipe (not saved)
 
     bool can_start() const;
 
@@ -710,7 +710,8 @@ public:
     const Inventory& get_input() const { return input; }
     const Inventory& get_output() const { return output; }
     bool crafting() const { return work.has_value(); }
-    // How many crafts it has finished since it was built or loaded.
+    // How many crafts of its recipe it has finished since it was built or
+    // loaded, or since it was last set to a different recipe.
     int crafts_finished() const { return crafts_done; }
     // How far along the current craft is, 0 to 1 (0 when idle).
     float craft_progress() const;

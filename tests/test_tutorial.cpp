@@ -208,7 +208,7 @@ void test_signals() {
                          [](const Event& e) { return e.kind == EventKind::TutorialStepDone; }) == 1);
     // Either signal does for a task taking two.
     world.signal_tutorial(TutorialSignal::InspectedBridge);
-    assert(step_id(world) == "first_collector");
+    assert(step_id(world) == "place_remove");
     // The Shop opened back then doesn't count in the Shop's step.
     skip_to(world, "shop");
     world.check_tutorial();
@@ -222,18 +222,19 @@ void test_signals() {
 // finishes the tutorial.
 void test_steps_and_grants() {
     World world = World::tutorial_game();
-    skip_to(world, "assembly");
+    skip_to(world, "craft_machines");
     const Inventory before = world.flagship().inventory();
     world.skip_tutorial_step();
     assert(step_id(world) == "first_delivery");
     const Inventory& after = world.flagship().inventory();
-    assert(after.count(ItemKind::AsteroidCollector) == before.count(ItemKind::AsteroidCollector) + 2);
-    assert(after.count(ItemKind::SolarFurnace) == before.count(ItemKind::SolarFurnace) + 1);
+    // The machines are the player's to craft: only belts are given.
+    assert(after.count(ItemKind::AsteroidCollector) == before.count(ItemKind::AsteroidCollector));
+    assert(after.count(ItemKind::SolarFurnace) == before.count(ItemKind::SolarFurnace));
     assert(after.count(ItemKind::TransportBelt) == before.count(ItemKind::TransportBelt) + 30);
     // Not again, however long it runs.
     run(world, 120);
-    assert(world.flagship().inventory().count(ItemKind::AsteroidCollector) ==
-           before.count(ItemKind::AsteroidCollector) + 2);
+    assert(world.flagship().inventory().count(ItemKind::TransportBelt) ==
+           before.count(ItemKind::TransportBelt) + 30);
 
     // A Skiff's cost, topped up to what it lacks.
     skip_to(world, "jump");
@@ -270,7 +271,26 @@ void test_got_ahead() {
     assert(step_id(world) == "unloaders");
 }
 
-// Step 3: a collector, its ore belted into the bridge.
+// Step 3: a belt placed, then a building removed with a right click
+// (which only the UI sees).
+void test_place_remove() {
+    World world = World::tutorial_game();
+    skip_to(world, "place_remove");
+    // Removing comes from the UI alone: a building removed otherwise (an
+    // undo, a replaced belt) doesn't count.
+    Ship& ship = world.flagship();
+    assert(ship.place(ItemKind::TransportBelt, at(12, 16), Direction::East) == BuildResult::Ok);
+    assert(ship.remove_building(at(12, 16)) == BuildResult::Ok);
+    world.check_tutorial();
+    assert(!done(world, "place_belt") && !done(world, "remove"));
+    assert(ship.place(ItemKind::TransportBelt, at(12, 16), Direction::East) == BuildResult::Ok);
+    world.check_tutorial();
+    assert(done(world, "place_belt") && !done(world, "remove"));
+    world.signal_tutorial(TutorialSignal::RemovedBuilding);
+    assert(step_id(world) == "first_collector");
+}
+
+// Step 4: a collector, its ore belted into the bridge.
 void test_first_collector() {
     World world = World::tutorial_game();
     skip_to(world, "first_collector");
@@ -282,7 +302,7 @@ void test_first_collector() {
     assert(step_id(world) == "smelting");
 }
 
-// Step 4: iron and copper smelted, into the bridge.
+// Step 5: iron and copper smelted, into the bridge.
 void test_smelting() {
     World world = World::tutorial_game();
     skip_to(world, "smelting");
@@ -296,7 +316,7 @@ void test_smelting() {
     assert(run_until_past(world, "smelting", 20 * kTicksPerSecond));
 }
 
-// Step 5: hand-crafting a gear and a circuit.
+// Step 6: hand-crafting a gear and a circuit.
 void test_hand_crafting() {
     World world = World::tutorial_game();
     skip_to(world, "hand_crafting");
@@ -308,7 +328,7 @@ void test_hand_crafting() {
     assert(run_until_past(world, "hand_crafting", 2 * kTicksPerSecond));
 }
 
-// Step 6: a fabricator on gears, fed till it makes one.
+// Step 7: a fabricator on circuits (not gears), fed till it makes one.
 void test_assembly() {
     World world = World::tutorial_game();
     skip_to(world, "assembly");
@@ -317,15 +337,46 @@ void test_assembly() {
     assert(ship.place(ItemKind::FabricatorMk1, fab) == BuildResult::Ok);
     world.check_tutorial();
     assert(!done(world, "place_fabricator"));
+    // Gears, which take one ingredient, don't do.
     assert(ship.set_recipe(fab, recipe_for(ItemKind::Gear)));
+    world.check_tutorial();
+    assert(!done(world, "place_fabricator"));
+    assert(ship.insert_item(fab, at(9, 22), ItemKind::IronPlate));
+    assert(ship.insert_item(fab, at(9, 22), ItemKind::IronPlate));
+    run(world, 5 * kTicksPerSecond);
+    assert(!done(world, "place_fabricator") && !done(world, "fabricator_made"));
+    assert(ship.set_recipe(fab, recipe_for(ItemKind::Circuit)));
     world.check_tutorial();
     assert(done(world, "place_fabricator") && !done(world, "fabricator_made"));
     assert(ship.insert_item(fab, at(9, 22), ItemKind::IronPlate));
-    assert(ship.insert_item(fab, at(9, 22), ItemKind::IronPlate));
+    assert(ship.insert_item(fab, at(9, 22), ItemKind::CopperPlate));
     assert(run_until_past(world, "assembly", 5 * kTicksPerSecond));
 }
 
-// Step 7: the deliveries opened, the provider placed, and a delivery made.
+// Step 8: two collectors, a solar furnace and a fabricator hand-crafted.
+void test_craft_machines() {
+    World world = World::tutorial_game();
+    skip_to(world, "craft_machines");
+    Bridge& bridge = world.flagship().get_bridge();
+    Inventory& stock = world.flagship().inventory();
+    stock.add(ItemKind::IronPlate, 100);
+    stock.add(ItemKind::Gear, 20);
+    stock.add(ItemKind::Circuit, 20);
+    stock.add(ItemKind::Silica, 8);
+    stock.add(ItemKind::IronOre, 4);
+    assert(bridge.queue_craft(*recipe_for(ItemKind::AsteroidCollector)));
+    run(world, 4 * kTicksPerSecond);
+    assert(!done(world, "craft_collectors"));
+    assert(bridge.queue_craft(*recipe_for(ItemKind::AsteroidCollector)));
+    assert(bridge.queue_craft(*recipe_for(ItemKind::SolarFurnace)));
+    run(world, 6 * kTicksPerSecond);
+    assert(done(world, "craft_collectors") && done(world, "craft_furnace") && !done(world, "craft_fabricator"));
+    assert(bridge.queue_craft(*recipe_for(ItemKind::FabricatorMk1)));
+    assert(run_until_past(world, "craft_machines", 4 * kTicksPerSecond));
+    assert(step_id(world) == "first_delivery");
+}
+
+// Step 9: the deliveries opened, the provider placed, and a delivery made.
 void test_first_delivery() {
     World world = World::tutorial_game();
     skip_to(world, "first_delivery");
@@ -340,7 +391,7 @@ void test_first_delivery() {
     assert(step_id(world) == "shop");
 }
 
-// Step 8: Unloading bought.
+// Step 10: Unloading bought.
 void test_shop() {
     World world = World::tutorial_game();
     skip_to(world, "shop");
@@ -352,7 +403,7 @@ void test_shop() {
     assert(step_id(world) == "unloaders");
 }
 
-// Step 9: an unloader on the bridge, unloading into a provider.
+// Step 11: an unloader on the bridge, unloading into a provider.
 void test_unloaders() {
     World world = World::tutorial_game();
     world.get_fleet().get_progress().grant(tech_index("Unloading"));
@@ -379,7 +430,7 @@ void test_unloaders() {
     assert(run_until_past(world, "unloaders", 2 * kTicksPerSecond));
 }
 
-// Step 10: a request on the bridge, a collector run only on request, and
+// Step 12: a request on the bridge, a collector run only on request, and
 // settings pasted.
 void test_control() {
     World world = World::tutorial_game();
@@ -396,7 +447,7 @@ void test_control() {
     assert(step_id(world) == "star_map");
 }
 
-// Steps 11 and 12: the carbon field nearest home picked, then the jump
+// Steps 13 and 14: the carbon field nearest home picked, then the jump
 // there, carbon gathered there, fuel cells set going, and the jump home.
 void test_star_map_and_jump() {
     World world = World::tutorial_game();
@@ -439,7 +490,7 @@ void test_star_map_and_jump() {
     assert(step_id(world) == "second_ship");
 }
 
-// Steps 13 to 15, in one fleet: a second ship launched and built on; a
+// Steps 15 to 17, in one fleet: a second ship launched and built on; a
 // lane across, an item sent, undocking and docking again; a miner belted
 // into its own bridge, sent round a route, all the way.
 void test_fleet_steps() {
@@ -497,10 +548,7 @@ void test_fleet_steps() {
     assert(done(world, "route") && !done(world, "start_route"));
     assert(world.run_route(second, true));
     world.check_tutorial();
-    assert(done(world, "start_route") && !done(world, "full_loop"));
-    // There and back again.
-    assert(run_until_past(world, "freight_route", 300 * kTicksPerSecond));
-    assert(tutorial(world).stops_seen().empty());
+    // Started is enough: no need to wait for a loop.
     assert(step_id(world) == "scaling_up");
     world.signal_tutorial(TutorialSignal::CopiedBlueprint);
     world.signal_tutorial(TutorialSignal::PastedBlueprint);
@@ -561,8 +609,10 @@ int main() {
     test_got_ahead();
     test_first_collector();
     test_smelting();
+    test_place_remove();
     test_hand_crafting();
     test_assembly();
+    test_craft_machines();
     test_first_delivery();
     test_shop();
     test_unloaders();

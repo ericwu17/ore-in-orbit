@@ -802,13 +802,14 @@ void QueueStoryScreen(int screen);
 // away. Returns whether the player asked for the main menu.
 bool DrawStoryScreen();
 
-// ui_tutorial.cpp: the tutorial's checklist panel, and the arrows and
-// highlights pointing at what its current task is done with. The
-// simulation (sim/tutorial.h) knows nothing of any of it.
+// ui_tutorial.cpp: the tutorial's checklist panel, and the outline round
+// the part of the UI that its current task introduces. The simulation
+// (sim/tutorial.h) knows nothing of any of it.
 
-// Something on screen a task can point at. Widgets report where they are
-// each frame (TutorialAnchor); ui_tutorial.cpp picks, for the task under
-// way, the first of a list of them (best first) that was reported.
+// A part of the UI a task can outline: never anything on the ship view
+// itself. Widgets report where they are each frame (TutorialAnchor);
+// ui_tutorial.cpp picks, for the task under way, the first of a list of
+// them (best first) that was reported.
 struct AnchorId {
     enum class Kind {
         TopBarShop,
@@ -831,15 +832,11 @@ struct AnchorId {
         MapAddToRoute,
         FleetBuildShip,
         BuildShipLaunch,
-        GridBridge,          // `index`: the ship
-        GridBuilding,        // `index`: the ship; `cell`: its top-left cell
-        GridPort,            // `index`: the ship; `cell`: {side, 1 if docked else 0}
         HintBar,
     };
     Kind kind = Kind::HintBar;
     int index = -1;
     ItemKind item = ItemKind::Count;
-    GridPos cell{-1, -1};
 
     bool operator==(const AnchorId&) const = default;
 };
@@ -849,9 +846,8 @@ void TutorialAnchor(const AnchorId& id);
 // Records `min`..`max` (clipped to the window's clip rectangle) as where
 // `id` is.
 void TutorialAnchorRect(const AnchorId& id, ImVec2 min, ImVec2 max);
-// Whether the tutorial points at `id` this frame: the grid reports its
-// buildings only then. In the anchors pointed at, an index of -1 or a cell
-// coordinate of -1 means any.
+// Whether the tutorial outlines `id` this frame. In the anchors it wants,
+// an index of -1 means any.
 bool TutorialWants(const AnchorId& id);
 // What the player did, which only the UI sees, for the tutorial (sent to
 // the World at the end of the frame; nothing in a normal game).
@@ -872,8 +868,8 @@ void BeginTutorialFrame(World& world);
 // `banners_h` of banners there. Hidden in a normal game, and once finished.
 void DrawTutorialPanel(World& world, ImVec2 grid_min, float banners_h);
 // Once a frame, last thing while playing: sends the World what the player
-// did and runs its checks, then, with `overlay`, draws the highlight and
-// the arrow from the panel, over everything.
+// did and runs its checks, then, with `overlay`, draws the outline round
+// what the task under way introduces, over everything.
 void EndTutorialFrame(World& world, bool overlay);
 // Leaving a game: the next starts afresh.
 void ResetTutorialUi();

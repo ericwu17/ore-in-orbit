@@ -1023,10 +1023,11 @@ struct SaveAccess {
     }
 
     // The tutorial: its step and the tasks of it done (by id), the counts
-    // its checks compare, the stops of a route seen, the sector it picked,
-    // whether it's finished, and the hints shown (by id). The counters the
-    // checks follow aren't saved (nor are the buildings'): a loaded game
-    // starts them afresh.
+    // its checks compare, the sector it picked, whether it's finished, and
+    // the hints shown (by id). The counters the checks follow aren't saved
+    // (nor are the buildings'): a loaded game starts them afresh. (Earlier
+    // saves also have "route_stops_seen", from a task since dropped: it's
+    // ignored.)
     static Json save_tutorial(const Tutorial& t) {
         const TutorialStep& step = tutorial_steps()[t.step];
         Json tasks = Json::array();
@@ -1040,7 +1041,6 @@ struct SaveAccess {
             {"step", step.id},
             {"tasks_done", std::move(tasks)},
             {"counts", std::move(counts)},
-            {"route_stops_seen", t.route_stops_seen},
             {"target_sector", t.target ? Json(*t.target) : Json(nullptr)},
             {"finished", t.finished_},
             {"hints_shown", t.hints_shown},
@@ -1070,8 +1070,6 @@ struct SaveAccess {
         for (const auto& [item, count] : counts.items())
             if (const std::optional<ItemKind> kind = load_item(Json(item)))
                 t.counts.push_back({*kind, static_cast<int>(load_int(count, 0, kMaxSavedCount))});
-        for (const Json& stop : load_array(j.at("route_stops_seen"), "route stops"))
-            t.route_stops_seen.push_back(static_cast<int>(load_int(stop, 0, kMaxRouteStops - 1)));
         if (const Json& target = j.at("target_sector"); !target.is_null())
             t.target = static_cast<int>(load_int(target, 0, map.size() - 1));
         t.finished_ = j.at("finished").get<bool>();

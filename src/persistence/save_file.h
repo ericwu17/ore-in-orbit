@@ -24,7 +24,7 @@
 //                      "ship": { "layout": "skiff", "buildings": [...] } } ],
 //         "docks": [ { "left": 1, "right": 2, "lanes": ["to_right", "off", "off", "to_left"] } ] },
 //       "tutorial": { "step": "first_delivery", "tasks_done": ["open_deliveries"],   (a tutorial
-//                     "counts": { "IronPlate": 20 }, "route_stops_seen": [0],         world only)
+//                     "counts": { "IronPlate": 20 },                                  world only)
 //                     "target_sector": 4, "finished": false, "hints_shown": ["collector_full"] } }
 //   }
 #pragma once

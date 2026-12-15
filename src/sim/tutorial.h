@@ -1,8 +1,8 @@
 // tutorial.h — the tutorial: a guided game, started from the main menu,
 // that plays the real game from a normal start, with a list of steps saying
 // what to do next. Pure simulation layer: no imgui/SDL/OpenGL headers (see
-// game_types.h). How it looks (the checklist panel, the arrows pointing at
-// the UI) is the UI's business (ui/ui_tutorial.cpp).
+// game_types.h). How it looks (the checklist panel, the outline round a
+// part of the UI it introduces) is the UI's business (ui/ui_tutorial.cpp).
 //
 // A tutorial world (World::tutorial_game) is an ordinary game on a fixed
 // map (kTutorialMapSeed) that carries a Tutorial: the step under way, and
@@ -50,10 +50,16 @@ enum class BuildResult;
 // the same one, with a carbon field one jump from Home.
 constexpr std::uint64_t kTutorialMapSeed = 18;
 
-// The text of every step, and of the intro and outro, until the real text
-// is written (with the war's story: see war.h).
-constexpr const char* kTutorialPlaceholder =
-    "Placeholder text. This explains what the step teaches, in the War Office's voice, once it's written.";
+// What the tutorial's intro and outro screens say (ui/ui_war.cpp).
+constexpr const char* kTutorialIntroText =
+    "This tutorial plays a normal game, one step at a time. The panel in the top-left corner shows the step "
+    "under way: what to do, and a checklist of its tasks. Each task ticks itself off as soon as you do it, in "
+    "any order, and the next step starts once they all are. Nothing is locked: you can do anything the game "
+    "allows, and skip a step from the panel if you already know it.";
+constexpr const char* kTutorialOutroText =
+    "That's the whole loop: gather ore, smelt it, assemble it in fabricators, deliver it for currency, and "
+    "spend that in the Shop on new technology. Build new machines in fabricators rather than by hand, keep "
+    "every ship's fuel cells topped up so it can always jump home, and copy whatever works.";
 
 // What only the UI can see the player do, reported to the tutorial with
 // World::signal_tutorial.
@@ -70,6 +76,7 @@ enum class TutorialSignal {
     HoveredSector,         // a sector on the star map, showing its reserves
     SelectedTargetSector,  // clicked the sector the tutorial picked
     OpenedBuildShip,       // the Build a new ship window
+    RemovedBuilding,       // right-clicked a building off a ship
     PastedSettings,        // Shift+left-click pasted a building's settings
     CopiedBlueprint,       // copied part of a ship
     PastedBlueprint,       // pasted a copy
@@ -90,6 +97,7 @@ struct TutorialTask {
 struct TutorialStep {
     const char* id;  // stable: saves name it
     const char* title;
+    // What to do to pass the step, and the good habits that go with it.
     const char* text;
     std::vector<TutorialTask> tasks;
     // The items whose count in the flagship's bridge its checks compare
@@ -138,10 +146,6 @@ private:
     // watch, when it started (or, for carbon, when the flagship last
     // arrived at the target sector).
     std::vector<ItemStack> counts;
-    // The stops of a ship's route it has been seen at during the freight
-    // route step, in the order it got to them (indices into its stops).
-    std::vector<int> route_stops_seen;
-    int route_ship = 0;  // whose (not saved: the first one seen running again)
     // The sector the star map step picked: the carbon field nearest Home.
     std::optional<int> target;
     // The hints shown so far (by id), and the one showing.
@@ -171,7 +175,6 @@ private:
     // Takes the counts the step's checks watch.
     void take_counts(const World& world);
     void update_tallies(const World& world);
-    void watch_route(const World& world);
     void watch_hints(const World& world);
     // Shows `hint`, unless it has been shown already or another is showing.
     void offer_hint(TutorialHint hint);
@@ -209,9 +212,6 @@ public:
     // What the flagship's bridge held of `kind` as the step started (0 if
     // the step doesn't watch it).
     int count_at_start(ItemKind kind) const;
-    // The stops of its route a ship has been seen at in the freight route
-    // step, in the order it got to them (indices into its stops).
-    const std::vector<int>& stops_seen() const { return route_stops_seen; }
 
     // The hint showing, if any.
     const std::optional<TutorialHint>& hint() const { return hint_; }

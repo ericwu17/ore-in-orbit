@@ -1,11 +1,16 @@
 // ui_tutorial.cpp — the tutorial on screen (see sim/tutorial.h): the
-// checklist panel over the grid's top-left corner, and the pulsing outline
-// and arrow pointing at what the task under way is done with.
+// checklist panel over the grid's top-left corner, and a pulsing outline
+// round the part of the UI that the task under way introduces.
 //
-// Widgets that a task can point at report where they are each frame
+// The outline is kept for what's new: a tab, a top-bar button, an
+// inspector setting, a tech in the Shop, a sector on the star map... the
+// first time a task needs it. It's never drawn on the ship view itself
+// (the step's text says what to build there), and no arrow points at it.
+//
+// Widgets that a task can outline report where they are each frame
 // (TutorialAnchor), but only the ones the task wants (TutorialWants): the
 // task's list of anchors, best first, is worked out at the start of the
-// frame (AnchorsFor), and the first of them reported is pointed at, at its
+// frame (AnchorsFor), and the first of them reported is outlined, at its
 // end. What only the UI sees the player do (zoom, open the Shop...) is
 // queued as it happens and sent to the World at the end of the frame.
 #include "ui/ui.h"
@@ -39,36 +44,31 @@ struct TutorialUiState {
     // finished when last seen: the outro shows when it becomes so.
     const Tutorial* followed = nullptr;
     bool was_finished = false;
-    // What the task under way points at, best first; and where those of
+    // What the task under way outlines, best first; and where those of
     // them reported this frame are.
     std::vector<AnchorId> wanted;
     std::vector<Anchor> anchors;
-    // Said in the panel in place of an arrow ("Currency: 3 of 5...").
+    // Said in the panel under the tasks ("Currency: 3 of 5...").
     std::string note;
     // What the player did this frame, for the World at its end.
     std::vector<TutorialSignal> signals;
     std::optional<int> selected_sector;
     std::optional<JumpResult> jump_failed;
     std::optional<BuildResult> build_failed;
-    // The panel: folded to its title bar, asking whether to skip the step,
-    // and where it was drawn this frame (if it was).
+    // The panel: folded to its title bar, and asking whether to skip the
+    // step.
     bool folded = false;
     bool asking_skip = false;
     std::size_t asking_step = 0;  // the step asked about
-    bool panel_shown = false;
-    ImVec2 panel_min;
-    ImVec2 panel_max;
 };
 TutorialUiState g_tutorial;
 
 bool Matches(const AnchorId& wanted, const AnchorId& reported) {
     return wanted.kind == reported.kind && (wanted.index == -1 || wanted.index == reported.index) &&
-           (wanted.item == ItemKind::Count || wanted.item == reported.item) &&
-           (wanted.cell.x == -1 || wanted.cell.x == reported.cell.x) &&
-           (wanted.cell.y == -1 || wanted.cell.y == reported.cell.y);
+           (wanted.item == ItemKind::Count || wanted.item == reported.item);
 }
 
-// --- What each task points at ---
+// --- What each task outlines ---
 
 AnchorId At(Kind kind) {
     return {.kind = kind};
@@ -79,131 +79,44 @@ AnchorId ItemAt(Kind kind, ItemKind item) {
 AnchorId IndexAt(Kind kind, int index) {
     return {.kind = kind, .index = index};
 }
-AnchorId BridgeOf(int ship) {
-    return {.kind = Kind::GridBridge, .index = ship};
-}
-AnchorId BuildingAt(int ship, GridPos cell) {
-    return {.kind = Kind::GridBuilding, .index = ship, .cell = cell};
-}
 
-// The first building of ship `s` (its top-left cell) for which `f` holds.
-template <typename F>
-std::optional<GridPos> FindBuilding(const FleetShip& s, F f) {
-    for (const GridPos p : s.ship.placement_order())
-        if (const Building* b = s.ship.building_anchored_at(p); b && f(*b))
-            return p;
-    return std::nullopt;
-}
-
-// A machine of kind `kind`, and what it makes (nothing without a recipe).
-bool IsKind(const Building& b, ItemKind kind) {
-    return b.item_kind() == kind;
-}
-std::optional<ItemKind> Makes(const Building& b) {
-    const auto* m = dynamic_cast<const Machine*>(&b);
-    if (!m || !m->get_recipe())
-        return std::nullopt;
-    return m->get_recipe()->outputs.front().kind;
-}
-
-// The first ship of the fleet besides the flagship, if there's one.
-const FleetShip* SecondShip(const World& world) {
-    const auto& ships = world.get_fleet().get_ships();
-    return ships.size() >= 2 ? ships[1].get() : nullptr;
-}
-
-// Building a machine of kind `kind` that makes `product`: its recipe, in
-// the inspector, if one of its kind on the flagship makes something else;
-// else that machine on the grid; else its palette slot.
-std::vector<AnchorId> MachineFor(const World& world, ItemKind kind, std::initializer_list<ItemKind> products) {
-    const FleetShip& flag = world.get_fleet().flagship();
-    const auto right = [&](const Building& b) {
-        const std::optional<ItemKind> out = Makes(b);
-        return out && std::find(products.begin(), products.end(), *out) != products.end();
-    };
-    if (FindBuilding(flag, [&](const Building& b) { return IsKind(b, kind) && right(b); }))
-        return {};
-    if (const std::optional<GridPos> p = FindBuilding(flag, [&](const Building& b) { return IsKind(b, kind); }))
-        return {ItemAt(Kind::InspectorRecipe, kind), BuildingAt(flag.id, *p)};
-    return {ItemAt(Kind::PaletteSlot, kind), At(Kind::BuildTab)};
-}
-
-// Building a belt: its palette slot until it's picked, then the bridge.
-std::vector<AnchorId> BeltTo(const World& world, int ship) {
-    (void)world;
-    if (g_build.selected != ItemKind::TransportBelt)
-        return {ItemAt(Kind::PaletteSlot, ItemKind::TransportBelt), At(Kind::BuildTab), BridgeOf(ship)};
-    return {BridgeOf(ship)};
-}
-
-// Aiming a collector of the flagship's at `ore`.
-std::vector<AnchorId> AimAt(const World& world, ItemKind ore) {
-    const FleetShip& flag = world.get_fleet().flagship();
-    const std::optional<GridPos> p = FindBuilding(flag, [&](const Building& b) {
-        const auto* c = dynamic_cast<const Collector*>(&b);
-        return c && c->get_target() != ore;
-    });
-    if (!p)
-        return {};
-    return {ItemAt(Kind::InspectorTarget, ItemKind::AsteroidCollector), BuildingAt(flag.id, *p)};
-}
-
-// Jumping the flagship to `sector`: its Jump button, the sector on the map,
-// the map.
-std::vector<AnchorId> JumpTo(int sector) {
-    return {IndexAt(Kind::MapJump, sector), IndexAt(Kind::MapSector, sector), At(Kind::TopBarMap)};
-}
-
+// The parts of the UI task `task` of step `step` introduces, best first:
+// none for a task done on the ship view, or with what an earlier task
+// introduced.
 std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std::string_view task,
                                  std::string& note) {
-    const Fleet& fleet = world.get_fleet();
-    const FleetShip& flag = fleet.flagship();
     const Tutorial& tutorial = *world.get_tutorial();
-    const FleetShip* second = SecondShip(world);
-    const auto docked_port = AnchorId{.kind = Kind::GridPort, .cell = {-1, 1}};
-    const auto free_port = AnchorId{.kind = Kind::GridPort, .cell = {-1, 0}};
 
     if (step == "look_around")
         return {At(Kind::HintBar)};
     if (step == "starting_kit")
-        return {At(Kind::CargoTab), BridgeOf(flag.id)};
-    if (step == "first_collector") {
-        if (task == "place_collector")
-            return {ItemAt(Kind::PaletteSlot, ItemKind::AsteroidCollector), At(Kind::BuildTab)};
-        return BeltTo(world, flag.id);
+        return {At(Kind::CargoTab)};
+    if (step == "place_remove") {
+        if (task == "place_belt")
+            return {ItemAt(Kind::PaletteSlot, ItemKind::TransportBelt), At(Kind::BuildTab)};
+        return {};
     }
     if (step == "smelting") {
         if (task == "place_furnace")
-            return MachineFor(world, ItemKind::SolarFurnace, {ItemKind::IronPlate});
+            return {ItemAt(Kind::InspectorRecipe, ItemKind::SolarFurnace)};
         if (task == "aim_copper")
-            return AimAt(world, ItemKind::CopperOre);
-        const ItemKind plate = task == "iron_plates" ? ItemKind::IronPlate : ItemKind::CopperPlate;
-        std::vector<AnchorId> furnace = MachineFor(world, ItemKind::SolarFurnace, {plate});
-        return furnace.empty() ? BeltTo(world, flag.id) : furnace;
+            return {ItemAt(Kind::InspectorTarget, ItemKind::AsteroidCollector)};
+        return {};
     }
     if (step == "hand_crafting") {
         const ItemKind item = task == "craft_gear" ? ItemKind::Gear : ItemKind::Circuit;
         return {ItemAt(Kind::CraftTabItem, item), At(Kind::CraftTab)};
     }
-    if (step == "assembly") {
-        std::vector<AnchorId> fab = MachineFor(world, ItemKind::FabricatorMk1, {ItemKind::Gear, ItemKind::Circuit});
-        if (!fab.empty() || task == "place_fabricator")
-            return fab;
-        if (const std::optional<GridPos> p =
-                FindBuilding(flag, [](const Building& b) { return IsKind(b, ItemKind::FabricatorMk1); }))
-            return {BuildingAt(flag.id, *p)};
-        return {};
-    }
     if (step == "first_delivery") {
-        if (task == "place_provider")
-            return {ItemAt(Kind::PaletteSlot, ItemKind::Provider), At(Kind::BuildTab)};
-        return {At(Kind::TopBarDeliveries)};
+        if (task == "open_deliveries")
+            return {At(Kind::TopBarDeliveries)};
+        return {};
     }
     if (step == "shop") {
         if (task == "open_shop")
             return {At(Kind::TopBarShop)};
         const std::size_t unloading = tech_index("Unloading");
-        const Progress& progress = fleet.get_progress();
+        const Progress& progress = world.get_fleet().get_progress();
         const int cost = all_techs()[unloading].cost;
         if (!progress.bought(unloading) && progress.points() < cost) {
             note = std::string(kPointsName) + ": " + std::to_string(progress.points()) + " of " +
@@ -213,24 +126,12 @@ std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std:
         const int t = static_cast<int>(unloading);
         return {IndexAt(Kind::ShopBuy, t), IndexAt(Kind::ShopTech, t), At(Kind::TopBarShop)};
     }
-    if (step == "unloaders") {
-        if (task == "place_unloader")
-            return {ItemAt(Kind::PaletteSlot, ItemKind::Unloader), At(Kind::BuildTab)};
-        return {BridgeOf(flag.id)};
-    }
     if (step == "control") {
         if (task == "request")
-            return {At(Kind::InspectorRequests), BridgeOf(flag.id)};
-        if (task == "only_when_requested") {
-            const std::optional<GridPos> p = FindBuilding(flag, [](const Building& b) {
-                return dynamic_cast<const Machine*>(&b) || dynamic_cast<const Collector*>(&b);
-            });
-            std::vector<AnchorId> list{At(Kind::InspectorOnRequest)};
-            if (p)
-                list.push_back(BuildingAt(flag.id, *p));
-            return list;
-        }
-        return {At(Kind::HintBar)};
+            return {At(Kind::InspectorRequests)};
+        if (task == "only_when_requested")
+            return {At(Kind::InspectorOnRequest)};
+        return {};
     }
     if (step == "star_map") {
         const int target = tutorial.target_sector().value_or(-1);
@@ -241,55 +142,25 @@ std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std:
     if (step == "jump") {
         const int target = tutorial.target_sector().value_or(-1);
         if (task == "jump_there")
-            return JumpTo(target);
-        if (task == "gather_carbon")
-            return AimAt(world, ItemKind::Carbon);
-        if (task == "fuel_cell")
-            return MachineFor(world, ItemKind::FabricatorMk1, {ItemKind::FuelCell});
-        return JumpTo(kHomeSector);
+            return {IndexAt(Kind::MapJump, target), IndexAt(Kind::MapSector, target)};
+        return {};
     }
     if (step == "second_ship") {
         if (task == "open_build_ship")
             return {At(Kind::FleetBuildShip)};
         if (task == "launch")
             return {At(Kind::BuildShipLaunch), At(Kind::FleetBuildShip)};
-        if (second)
-            return {BridgeOf(second->id)};
         return {};
-    }
-    if (step == "docking") {
-        if (task == "dock_again")
-            return {free_port};
-        return {docked_port};
     }
     if (step == "freight_route") {
-        if (!second)
-            return {};
-        if (task == "miner")
-            return BeltTo(world, second->id);
         if (task == "route")
-            return {At(Kind::InspectorRoute), At(Kind::MapAddToRoute), BridgeOf(second->id)};
-        if (task == "start_route")
-            return {At(Kind::InspectorRoute), BridgeOf(second->id)};
+            return {At(Kind::InspectorRoute), At(Kind::MapAddToRoute)};
         return {};
     }
-    if (step == "scaling_up")
-        return {At(Kind::HintBar)};
     return {};
 }
 
-// Whether something of kind `kind` is drawn on the grid (so not while the
-// star map covers it).
-bool OnGrid(Kind kind) {
-    return kind == Kind::GridBridge || kind == Kind::GridBuilding || kind == Kind::GridPort;
-}
-
 // --- The overlay ---
-
-// The point of `min`..`max` nearest `p`.
-ImVec2 Nearest(ImVec2 min, ImVec2 max, ImVec2 p) {
-    return ImVec2(std::clamp(p.x, min.x, max.x), std::clamp(p.y, min.y, max.y));
-}
 
 // The pulsing outline round `a`.
 void DrawHighlight(ImDrawList* draw, const Anchor& a, float pulse) {
@@ -301,38 +172,6 @@ void DrawHighlight(ImDrawList* draw, const Anchor& a, float pulse) {
                   theme::U32(theme::kAccent, 0.15f + 0.2f * pulse), 0.0f, 0, 4.0f * s);
     draw->AddRect(min, max, theme::U32(theme::kShadow, 0.6f), 0.0f, 0, 4.0f * s);
     draw->AddRect(min, max, theme::U32(theme::kAccent, 0.65f + 0.35f * pulse), 0.0f, 0, 2.5f * s);
-}
-
-// The arrow from the panel to `a`: none when they overlap, or touch.
-void DrawArrow(ImDrawList* draw, ImVec2 panel_min, ImVec2 panel_max, const Anchor& a, float pulse) {
-    const ImVec2 target_c((a.min.x + a.max.x) * 0.5f, (a.min.y + a.max.y) * 0.5f);
-    const ImVec2 from = Nearest(panel_min, panel_max, target_c);
-    const float s = theme::PixelScale();
-    const float gap = 8.0f * s;
-    const ImVec2 to = Nearest(ImVec2(a.min.x - gap, a.min.y - gap), ImVec2(a.max.x + gap, a.max.y + gap), from);
-    const float dx = to.x - from.x;
-    const float dy = to.y - from.y;
-    const float len = std::sqrt(dx * dx + dy * dy);
-    const float head = 14.0f * s;
-    if (len < head * 2.5f)
-        return;
-    const ImVec2 u(dx / len, dy / len);
-    const ImVec2 n(-u.y, u.x);
-    // It bobs toward the target, and starts a little off the panel.
-    const float bob = pulse * 5.0f * s;
-    const ImVec2 start(from.x + u.x * 6.0f * s, from.y + u.y * 6.0f * s);
-    const ImVec2 tip(to.x - u.x * (5.0f * s - bob), to.y - u.y * (5.0f * s - bob));
-    const ImVec2 base(tip.x - u.x * head, tip.y - u.y * head);
-    const ImVec2 left(base.x + n.x * head * 0.6f, base.y + n.y * head * 0.6f);
-    const ImVec2 right(base.x - n.x * head * 0.6f, base.y - n.y * head * 0.6f);
-    const ImU32 shadow = theme::U32(theme::kShadow, 0.6f);
-    const ImU32 amber = theme::U32(theme::kAccent, 0.75f + 0.25f * pulse);
-    draw->AddLine(start, base, shadow, 7.0f * s);
-    draw->AddTriangleFilled(tip, left, right, shadow);
-    draw->AddTriangle(tip, left, right, shadow, 3.0f * s);
-    draw->AddLine(start, base, amber, 4.0f * s);
-    draw->AddTriangleFilled(tip, left, right, amber);
-    draw->AddCircleFilled(start, 4.0f * s, amber);
 }
 
 // --- The panel ---
@@ -435,7 +274,6 @@ void BeginTutorialFrame(World& world) {
     t.wanted.clear();
     t.anchors.clear();
     t.note.clear();
-    t.panel_shown = false;
     if (!tutorial)
         return;
     if (tutorial->finished()) {
@@ -459,25 +297,17 @@ void BeginTutorialFrame(World& world) {
         TutorialSignalUi(TutorialSignal::OpenedCargo);
     if (g_build.tab == Tab::Craft)
         TutorialSignalUi(TutorialSignal::OpenedCraftTab);
-    // A hint about a building points at it; else the task under way, the
-    // first not done yet.
-    if (const std::optional<TutorialHint>& hint = tutorial->hint(); hint && hint->ship != 0) {
-        t.wanted = {BuildingAt(hint->ship, hint->cell)};
-    } else if (const TutorialStep* step = tutorial->current_step()) {
+    // What the task under way (the first not done yet) introduces.
+    if (const TutorialStep* step = tutorial->current_step())
         for (std::size_t i = 0; i < step->tasks.size(); ++i)
             if (!tutorial->task_done(i)) {
                 t.wanted = AnchorsFor(world, step->id, step->tasks[i].id, t.note);
                 break;
             }
-    }
-    // What's on the grid is under the star map: closing it shows it.
-    if (g_map.shown && std::any_of(t.wanted.begin(), t.wanted.end(), [](const AnchorId& a) { return OnGrid(a.kind); }))
-        t.wanted.push_back(At(Kind::TopBarMap));
 }
 
 void DrawTutorialPanel(World& world, ImVec2 grid_min, float banners_h) {
     TutorialUiState& t = g_tutorial;
-    t.panel_shown = false;
     const Tutorial* tutorial = world.get_tutorial();
     if (!tutorial || tutorial->finished())
         return;
@@ -491,7 +321,6 @@ void DrawTutorialPanel(World& world, ImVec2 grid_min, float banners_h) {
     theme::BeginFramedChild("##tutorial", ImVec2(width, 0.0f),
                             ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
                             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    const ImVec2 win_min = ImGui::GetWindowPos();
 
     // The title bar: which step, and the fold button.
     const int index = static_cast<int>(tutorial->step_index());
@@ -505,7 +334,7 @@ void DrawTutorialPanel(World& world, ImVec2 grid_min, float banners_h) {
         t.folded = !t.folded;
         PlayUi(t.folded ? audio::Sound::UiPanelClose : audio::Sound::UiPanelOpen);
     }
-    ImGui::SetItemTooltip(t.folded ? "Show the tutorial's steps" : "Fold the tutorial away (its arrows stay)");
+    ImGui::SetItemTooltip(t.folded ? "Show the tutorial's steps" : "Fold the tutorial away");
     ImGui::PushTextWrapPos(0.0f);
     theme::PushMono(theme::kFontTitle);
     ImGui::TextUnformatted(step->title);
@@ -561,11 +390,7 @@ void DrawTutorialPanel(World& world, ImVec2 grid_min, float banners_h) {
         }
     }
     ImGui::PopTextWrapPos();
-    const ImVec2 win_size = ImGui::GetWindowSize();
     theme::EndFramedChild();
-    t.panel_shown = true;
-    t.panel_min = win_min;
-    t.panel_max = ImVec2(win_min.x + win_size.x, win_min.y + win_size.y);
 }
 
 void EndTutorialFrame(World& world, bool overlay) {
@@ -590,23 +415,20 @@ void EndTutorialFrame(World& world, bool overlay) {
     if (!overlay || t.wanted.empty())
         return;
     // The first wanted that was reported, best first.
-    const Anchor* pointed = nullptr;
+    const Anchor* outlined = nullptr;
     for (const AnchorId& w : t.wanted) {
         for (const Anchor& a : t.anchors)
             if (Matches(w, a.id)) {
-                pointed = &a;
+                outlined = &a;
                 break;
             }
-        if (pointed)
+        if (outlined)
             break;
     }
-    if (!pointed)
+    if (!outlined)
         return;
-    ImDrawList* draw = ImGui::GetForegroundDrawList();
     const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.0f);
-    DrawHighlight(draw, *pointed, pulse);
-    if (t.panel_shown)
-        DrawArrow(draw, t.panel_min, t.panel_max, *pointed, pulse);
+    DrawHighlight(ImGui::GetForegroundDrawList(), *outlined, pulse);
 }
 
 void ResetTutorialUi() {

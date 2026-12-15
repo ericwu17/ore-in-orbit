@@ -438,6 +438,7 @@ std::vector<ItemStack> Machine::set_recipe(const Recipe* r) {
     output = Inventory{};
     work.reset();
     recipe = r;
+    crafts_done = 0;
     return refund;
 }
 
