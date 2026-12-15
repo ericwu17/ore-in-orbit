@@ -922,13 +922,11 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const ImVec2 canvas_min = ImGui::GetCursorScreenPos();
     const ImVec2 canvas_size(std::max(avail.x, 1.0f), std::max(avail.y, 1.0f));
     const ImVec2 canvas_max(canvas_min.x + canvas_size.x, canvas_min.y + canvas_size.y);
-    ImGui::InvisibleButton("##star_map", canvas_size,
-                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle);
+    ImGui::InvisibleButton("##star_map", canvas_size, ImGuiButtonFlags_MouseButtonLeft);
     const ImGuiIO& io = ImGui::GetIO();
 
     // The view: fit the whole map at first; the wheel zooms about the mouse,
-    // and a drag (left or middle) or the pan keys (W A S D unless rebound)
-    // pan.
+    // and a left drag or the pan keys (W A S D unless rebound) pan.
     float extent = 1.0f;
     for (const Sector& s : map.all())
         extent = std::max({extent, std::abs(s.x), std::abs(s.y)});
@@ -1012,8 +1010,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     m.sky_pan.y += keys.y;
     if (ImGui::IsItemActivated())
         m.dragged = false;
-    if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold) ||
-                                  ImGui::IsMouseDown(ImGuiMouseButton_Middle))) {
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold)) {
         m.dragged = true;
         m.offset.x += io.MouseDelta.x;
         m.offset.y += io.MouseDelta.y;

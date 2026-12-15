@@ -123,9 +123,9 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
     }
     const ImVec2 zoomed = cam.offset;  // where zooming left it
 
-    // Pan: the pan keys (W A S D unless rebound), a middle drag, or a left
-    // drag with nothing to build (a left click still inspects; with an item
-    // selected, a left drag builds, as ever).
+    // Pan: the pan keys (W A S D unless rebound), or a left drag with
+    // nothing to build (a left click still inspects; with an item selected,
+    // a left drag builds, as ever).
     const ImVec2 keys = KeyPanDelta();
     cam.offset.x += keys.x;
     cam.offset.y += keys.y;
@@ -133,8 +133,7 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
         cam.left_pans = false;
     if (ImGui::IsItemActive() && LeftDragPans() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold))
         cam.left_pans = true;
-    const bool panning = ImGui::IsItemActive() && (ImGui::IsMouseDown(ImGuiMouseButton_Middle) ||
-                                                   (cam.left_pans && ImGui::IsMouseDown(ImGuiMouseButton_Left)));
+    const bool panning = ImGui::IsItemActive() && cam.left_pans && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (panning) {
         cam.offset.x += io.MouseDelta.x;
         cam.offset.y += io.MouseDelta.y;
@@ -1089,8 +1088,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     };
 
     ImGui::InvisibleButton("##ship_grid", canvas_size,
-                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
-                               ImGuiButtonFlags_MouseButtonMiddle);
+                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     ImVec2 panned;
     const bool panning = UpdateCamera(extent, focus.at.cell({kShipGridSize / 2, kShipGridSize / 2}), canvas_min,
                                       canvas_size, panned);

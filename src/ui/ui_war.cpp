@@ -140,9 +140,10 @@ void DrawActPage(const StoryColumn& c, int done, bool opening) {
 void DrawTutorialPage(const StoryColumn& c, bool intro) {
     c.Heading(intro ? "TUTORIAL" : "TUTORIAL COMPLETE", intro ? theme::kTeal : theme::kGood, "Basic training", 1.2f,
               "", intro ? theme::kAccent : theme::kGood);
-    c.Paragraph("", intro ? kTutorialIntroText : kTutorialOutroText, true);
     if (intro)
         return;
+    c.Paragraph("", kTutorialOutroText, true);
+    
     ImGui::SetCursorPosX(c.x);
     theme::PushMono(theme::kFontTitle);
     ImGui::TextColored(theme::kAccent, "WHAT COMES NEXT");

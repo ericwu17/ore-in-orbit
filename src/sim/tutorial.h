@@ -50,16 +50,10 @@ enum class BuildResult;
 // the same one, with a carbon field one jump from Home.
 constexpr std::uint64_t kTutorialMapSeed = 18;
 
-// What the tutorial's intro and outro screens say (ui/ui_war.cpp).
-constexpr const char* kTutorialIntroText =
-    "This tutorial plays a normal game, one step at a time. The panel in the top-left corner shows the step "
-    "under way: what to do, and a checklist of its tasks. Each task ticks itself off as soon as you do it, in "
-    "any order, and the next step starts once they all are. Nothing is locked: you can do anything the game "
-    "allows, and skip a step from the panel if you already know it.";
 constexpr const char* kTutorialOutroText =
     "That's the whole loop: gather ore, smelt it, assemble it in fabricators, deliver it for currency, and "
     "spend that in the Shop on new technology. Build new machines in fabricators rather than by hand, keep "
-    "every ship's fuel cells topped up so it can always jump home, and copy whatever works.";
+    "every ship's fuel cells topped up so it can always jump home, and copy buildings to scale production.";
 
 // What only the UI can see the player do, reported to the tutorial with
 // World::signal_tutorial.

@@ -301,11 +301,11 @@ std::vector<TutorialStep> make_steps() {
     return {
         make_step("look_around", "Find your way around",
                   "Your flagship is the ship in the middle of the screen. Scroll the mouse wheel to zoom, hold "
-                  "W A S D (or drag with the middle mouse button) to pan, and press , or . to turn the view a "
+                  "W A S D (or drag with the mouse) to pan, and press , or . to turn the view a "
                   "quarter. The bar along the bottom always lists the keys that do something right now.",
                   {
                       by_signal("zoom", "Zoom with the mouse wheel", {Signal::Zoomed}),
-                      by_signal("pan", "Pan with W A S D, or drag with the middle mouse button", {Signal::Panned}),
+                      by_signal("pan", "Pan with W A S D, or drag with the mouse", {Signal::Panned}),
                       by_signal("turn", "Turn the view with , or .", {Signal::TurnedView}),
                   }),
         make_step("starting_kit", "The bridge and the starting kit",
@@ -349,8 +349,8 @@ std::vector<TutorialStep> make_steps() {
                   {IronPlate, CopperPlate}),
         make_step("hand_crafting", "Hand-crafting",
                   "The bridge can craft items by hand from what's in its inventory. Open the Craft tab and click "
-                  "Gear (2 iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow "
-                  "and spends your stock: it's for getting started, and for the odd item you're short of.",
+                  "Gear (2 iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow. "
+                  "Later, we will see how to craft items in fabricators",
                   {
                       by_check("craft_gear", "Hand-craft a gear", crafted_gear),
                       by_check("craft_circuit", "Hand-craft a circuit", crafted_circuit),
@@ -707,6 +707,12 @@ void Tutorial::watch_hints(const World& world) {
         }
     }
     trouble = std::move(still);
+    // The trouble a hint is about was put right (a recipe picked, a belt
+    // laid...): the hint goes too.
+    if (hint_ && hint_->ship != 0 &&
+        std::none_of(trouble.begin(), trouble.end(),
+                     [&](const Trouble& t) { return t.ship == hint_->ship && t.cell == hint_->cell; }))
+        hint_.reset();
 }
 
 int Tutorial::update(World& world, const std::vector<Event>& events) {
