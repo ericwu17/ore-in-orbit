@@ -997,6 +997,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const ImVec2 keys = KeyPanDelta();
     m.offset.x += keys.x;
     m.offset.y += keys.y;
+    m.sky_pan.x += keys.x;
+    m.sky_pan.y += keys.y;
     if (ImGui::IsItemActivated())
         m.dragged = false;
     if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold) ||
@@ -1004,6 +1006,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         m.dragged = true;
         m.offset.x += io.MouseDelta.x;
         m.offset.y += io.MouseDelta.y;
+        m.sky_pan.x += io.MouseDelta.x;
+        m.sky_pan.y += io.MouseDelta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     } else if (ImGui::IsItemDeactivated() && !m.dragged) {
         if (hovered_ship)
@@ -1018,8 +1022,8 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     draw->PushClipRect(canvas_min, canvas_max, true);
     draw->AddRectFilled(canvas_min, canvas_max, theme::U32(theme::kInset));
     // Stars behind the map, still but for moving with it (less than it
-    // does) as it pans.
-    theme::DrawStarfield(draw, canvas_min, canvas_max, m.offset, 0.8f, false);
+    // does) as it pans; not as it zooms.
+    theme::DrawStarfield(draw, canvas_min, canvas_max, m.sky_pan, 0.8f, false);
     draw->AddRect(canvas_min, canvas_max, theme::U32(theme::kBevelDark));
     // Range rings round home, and cross hairs through it, like a plotting
     // table.

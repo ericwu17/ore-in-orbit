@@ -259,7 +259,8 @@ struct Camera {
     // turned (as `turns`, but only the player's turns: when docking turns
     // the group's frame under the view, the ships look the same and so do
     // the stars), and how far they've been panned, in pixels in their own
-    // (unturned) frame.
+    // (unturned) frame: by the player's panning only, not zooming (which
+    // moves `offset` too, to keep the point under the mouse put).
     int sky_turns = 0;
     ImVec2 sky_pan;
     // The ships in view last frame, where they were in it (cells, with the
@@ -368,6 +369,10 @@ struct MapUiState {
     float scale = 1.0f;           // screen pixels per map unit
     ImVec2 offset;                // where home is, relative to the canvas
     bool dragged = false;         // the press on the map became a pan, not a click
+    // How far the stars behind the map have been panned, in pixels: by the
+    // player's panning only, so zooming (which moves `offset` too, to keep
+    // the point under the mouse put) leaves them be.
+    ImVec2 sky_pan;
 };
 extern MapUiState g_map;
 // Shows or hides the star map, with a sound when that changes it.

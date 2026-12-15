@@ -90,8 +90,10 @@ float MinCell(GridSize extent, ImVec2 canvas_size) {
 
 // Pans and zooms the camera from this frame's input on the canvas (the
 // InvisibleButton just submitted, `canvas_size` at `canvas_min`), keeping it
-// within bounds. Returns whether the canvas is being panned.
-bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canvas_size) {
+// within bounds. Returns whether the canvas is being panned; `panned` is set
+// to how far the player's panning moved the view on screen this frame
+// (pixels), leaving out what zooming moved it.
+bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canvas_size, ImVec2& panned) {
     const ImGuiIO& io = ImGui::GetIO();
     Camera& cam = g_camera;
     // Zoomed out, the whole view fits; zoomed in, a few dozen cells do.
@@ -117,6 +119,7 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
         cam.offset = ImVec2(m.x - (m.x - cam.offset.x) * k, m.y - (m.y - cam.offset.y) * k);
         cam.cell = new_cell;
     }
+    const ImVec2 zoomed = cam.offset;  // where zooming left it
 
     // Pan: the pan keys (W A S D unless rebound), a middle drag, or a left
     // drag with nothing to build (a left click still inspects; with an item
@@ -149,6 +152,10 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
     } else {
         cam.offset = kept;
     }
+    // Only a frame the player pans in counts (and then, as far as the view
+    // moved, kept over the grid); one that only zooms or eases back doesn't.
+    const bool pan_input = panning || keys.x != 0.0f || keys.y != 0.0f;
+    panned = pan_input ? ImVec2(cam.offset.x - zoomed.x, cam.offset.y - zoomed.y) : ImVec2(0.0f, 0.0f);
     return panning;
 }
 
@@ -1078,19 +1085,14 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     ImGui::InvisibleButton("##ship_grid", canvas_size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
-    const bool was_placed = g_camera.placed;
-    const ImVec2 offset_before = g_camera.offset;
+    ImVec2 panned;
     const bool panning = UpdateCamera(extent, focus.at.cell({kShipGridSize / 2, kShipGridSize / 2}), canvas_min,
-                                      canvas_size);
-    // The stars pan as the player pans the view (or zooms it, or it eases
-    // back over the grid): what it moved on screen, in the sky's own frame.
-    // Not when the view is first placed, or when docking re-frames it.
-    if (was_placed) {
-        const float sky_angle = static_cast<float>(g_camera.sky_turns) * 1.5707963f;
-        const ImVec2 moved = Rotated(ImVec2(g_camera.offset.x - offset_before.x, g_camera.offset.y - offset_before.y),
-                                     -sky_angle);
-        g_camera.sky_pan = ImVec2(g_camera.sky_pan.x + moved.x, g_camera.sky_pan.y + moved.y);
-    }
+                                      canvas_size, panned);
+    // The stars pan as the player pans the view (not as it zooms, is first
+    // placed, or is re-framed by docking): what it moved on screen, in the
+    // sky's own frame.
+    const ImVec2 sky_moved = Rotated(panned, -static_cast<float>(g_camera.sky_turns) * 1.5707963f);
+    g_camera.sky_pan = ImVec2(g_camera.sky_pan.x + sky_moved.x, g_camera.sky_pan.y + sky_moved.y);
     const float cell = g_camera.cell;
     const ImVec2 view_origin(std::floor(canvas_min.x + g_camera.offset.x), std::floor(canvas_min.y + g_camera.offset.y));
 
