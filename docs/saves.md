@@ -1,0 +1,36 @@
+# Saves
+
+Every game is saved in its own file, in the `saves/` folder of the game's
+per-user data directory (the tutorial's in `tutorial.json`, beside the
+folder and not in the save list):
+
+- macOS: `~/Library/Application Support/OreInOrbit/OreInOrbit/saves/`
+- Linux: `~/.local/share/OreInOrbit/OreInOrbit/saves/`
+- Windows: `%APPDATA%\OreInOrbit\OreInOrbit\saves\`
+
+The game saves when you leave it for the menu, when you close the window,
+and every minute while you play. The save list (Play) starts a new game
+(New game asks for the world's name first, "New World" to begin with),
+loads a save (Load, or double-click it), renames it (Rename), copies it,
+or deletes it (after asking). Saves are JSON, so you can read them; one the game can't
+read stays in the list, greyed out, with the reason in its tooltip. That
+goes for saves from an older save format too (`kSaveVersion`): format 13
+came with the war effort, format 14 took enemies, weapons and combat
+out of the game, and format 15 brought docking (and took requesters, cargo
+pods and suppliers out): saves from before it no longer load
+(`kOldestSaveVersion` is 15). Format 16 docks any port to any port, and gave
+every ship top and bottom ports; a format 15 save still loads, its docks all
+left to right. Format 17 (the current one) added route stops that leave on
+cargo full, cargo empty or idle, and time limits on stops; older saves load
+with none. Items and recipes the game no longer knows don't
+make a save or blueprint unreadable, though: they're simply left out, with
+the buildings, crafts, filters and requests that name them (a craft of one
+under way is dropped, its ingredients with it).
+
+A tutorial's game carries a `"tutorial"` key in its `"world"`: the step under
+way and its tasks done (by id, so reordering the steps doesn't break a
+save), the counts its checks compare with, the target sector, whether it's
+finished, and the hints shown. (Earlier tutorial saves also have the
+"route_stops_seen" of a task since dropped: it's ignored.) A save without the key
+has no tutorial, which is what every older save means, so it came without a
+format change.

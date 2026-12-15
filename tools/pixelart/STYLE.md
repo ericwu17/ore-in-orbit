@@ -73,7 +73,7 @@ built sprite, shrunk to fit 64x64. To draw one by hand instead, register an
 - One module per family in `sprites/`; register each sprite with
   `@building(name, w, h)` or `@item(name)` (`registry.py`). The name is the
   file name: the item's `ItemKind` enumerator, or `Hull`, `Bridge`,
-  `BeltTunnelEntrance`, `<Belt><Shape>` (see the readme's "Sprites").
+  `BeltTunnelEntrance`, `<Belt><Shape>` (see [Sprites](../../docs/assets.md#sprites)).
 - Shared parts go in `kit.py` (pixels and passes) or `shapes.py` (bigger
   shapes) rather than being copied between sprites.
 - Keep sprites deterministic: seed any randomness.

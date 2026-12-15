@@ -1,7 +1,7 @@
 // sprites.h — the game's pictures: an icon for every item, and the built
 // look of every building.
 //
-// They come from assets/sprites/ (see the readme's "Sprites" section),
+// They come from assets/sprites/ (see docs/assets.md, "Sprites"),
 // embedded into the executable at build time like the logo and the font, and
 // are packed into one atlas texture at startup:
 //

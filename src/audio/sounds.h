@@ -2,7 +2,7 @@
 // they come from. Header-only and free of SDL, so the headless tests can
 // check every one has its file (tests/test_sounds.cpp).
 //
-// The files are under assets/sounds/ (see the readme's "Sounds" section),
+// The files are under assets/sounds/ (see docs/assets.md, "Sounds"),
 // made by tools/make_sounds.py, and embedded into the executable at build
 // time like the sprites:
 //

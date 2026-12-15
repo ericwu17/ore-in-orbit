@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## Docs
+
+How the game plays is specified in `docs/design.md`; controls, saves,
+assets, building and the code layout each have a file in `docs/`. When a
+change alters what one of them describes, update it in the same change.
+Keep `README.md` short: it's the project's showcase, not its reference.
+
 ## Git branches
 
 Name branches `claude/<short-kebab-case-description>`, for example `claude/fix-pod-shortage-warning`.
