@@ -797,32 +797,6 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
 
 namespace {
 
-// The deliveries sector `index` takes now: at home, every one (see
-// sim/war.h): the act under way, each open delivery, what it wants and how
-// much is in, and how many wait on a tech. Elsewhere, none.
-void DrawSectorRequest(const Progress& progress, int index) {
-    if (index != kHomeSector)
-        return;
-    if (const int act = progress.act(); act < war_act_count())
-        ImGui::TextColored(theme::kAccent, "War effort, act %d of %d: %s", act + 1, war_act_count(),
-                           war_acts()[static_cast<std::size_t>(act)].name);
-    else
-        ImGui::TextColored(theme::kAccent, "War effort: the quotas go on");
-    // The act's requisitions first, then the quotas.
-    std::vector<std::size_t> open = progress.open_deliveries();
-    std::stable_partition(open.begin(), open.end(), [&](std::size_t d) { return !progress.delivery(d).quota(); });
-    for (const std::size_t d : open) {
-        const Delivery& delivery = progress.delivery(d);
-        ImGui::TextColored(theme::kGood, "%s (+%d %s)", delivery.name.c_str(), delivery.points, kPointsShort);
-        for (const ItemStack& want : delivery.wants)
-            AmountLine(ItemIcon(want.kind),
-                       std::to_string(progress.delivered(d, want.kind)) + " / " + std::to_string(want.count),
-                       theme::kText, true);
-    }
-    if (const std::size_t waiting = progress.waiting_deliveries().size(); waiting > 0)
-        ImGui::TextColored(theme::kWarnText, "%zu more waiting on a tech (Shop)", waiting);
-}
-
 // The picked sector's details, over the map's top-left corner: what's
 // known of it, the ships there, and for the ship shown, jumping there.
 void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 min) {
@@ -838,11 +812,6 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
     ImGui::PopFont();
     if (index == 0)
         ImGui::TextColored(theme::kTextDim, "Home");
-    // The deliveries taken here now (at home), and how many are made.
-    const Progress& progress = world.get_fleet().get_progress();
-    DrawSectorRequest(progress, index);
-    if (const std::size_t made = progress.done_count(); index == kHomeSector && made > 0)
-        ImGui::TextColored(theme::kTextDim, "%zu deliver%s made here", made, made == 1 ? "y" : "ies");
     {
         if (s.field)
             ImGui::TextColored(theme::kAccent, "Field: %s (gathered %d%% faster here)", item_name(*s.field),
