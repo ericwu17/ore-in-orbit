@@ -67,10 +67,10 @@ void test_new_game() {
     // bridge), and only hand-craftable buildings: the rest is built.
     for (const ItemKind kind : {ItemKind::TransportBelt, ItemKind::AsteroidCollector, ItemKind::SolarFurnace,
                                 ItemKind::FabricatorMk1})
-        assert(ship.inventory().count(kind) > 0);
+        assert(ship.stock().count(kind) > 0);
     // And one provider, for the first delivery.
-    assert(ship.inventory().count(ItemKind::Provider) == 1);
-    for (const ItemStack& s : ship.inventory().stacks())
+    assert(ship.stock().count(ItemKind::Provider) == 1);
+    for (const ItemStack& s : ship.stock().stacks())
         if (const Recipe* r = recipe_for(s.kind); r && is_placeable(s.kind))
             assert(r->hand_craftable);
     for (int i = 0; i < 10; ++i)

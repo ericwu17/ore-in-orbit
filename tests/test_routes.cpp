@@ -76,7 +76,7 @@ void test_field_bonus() {
     const ItemKind field = *world.get_map().at(next_door).field;
     flagship.sector = next_door;
     Ship& ship = flagship.ship;
-    ship.inventory().add(ItemKind::AsteroidCollector);
+    ship.stock().add(ItemKind::AsteroidCollector);
     assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     const auto* collector = dynamic_cast<const Collector*>(ship.building_at(kCollectorA));
     const double base = static_cast<double>(kTicksPerSecond) / static_cast<double>(collector->get_spec().interval);
@@ -122,13 +122,13 @@ void test_in_transit() {
     Fleet& fleet = world.get_fleet();
     const int id = fleet.flagship().id;
     Ship& ship = fleet.flagship().ship;
-    ship.inventory().add(starter_layout().cost);
+    ship.stock().add(starter_layout().cost);
     int other = 0;
     assert(fleet.launch(id, starter_layout(), &other) == FleetResult::Ok);
     // Docked, it can't jump.
     assert(world.can_jump(id, world.get_map().at(0).neighbors.front()) == JumpResult::Docked);
     assert(fleet.undock(other));
-    ship.inventory().add(ItemKind::AsteroidCollector);
+    ship.stock().add(ItemKind::AsteroidCollector);
     assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     assert(ship.set_collector_target(kCollectorA, ItemKind::IronOre));
     const auto* collector = dynamic_cast<const Collector*>(ship.building_at(kCollectorA));
@@ -249,7 +249,7 @@ void test_cargo_conditions() {
     assert(world.route_progress(id) == 0);
 
     ship.inventory().add(ItemKind::IronPlate, 30);
-    ship.inventory().add(ItemKind::CargoHold);
+    ship.stock().add(ItemKind::CargoHold);
     assert(ship.place(ItemKind::CargoHold, kCollectorA) == BuildResult::Ok);
     auto* hold = dynamic_cast<CargoHold*>(ship.building_anchored_at(kCollectorA));
     for (int i = 0; i < 20; ++i)
@@ -349,7 +349,7 @@ void test_loaded_jump_time() {
     const Tick base = world.get_map().travel_ticks(0, next_door);
     const int built = ship.built_count();
     assert(world.travel_ticks(id, next_door) == loaded_travel_ticks(base, built));
-    ship.inventory().add(ItemKind::CargoHold);
+    ship.stock().add(ItemKind::CargoHold);
     assert(ship.place(ItemKind::CargoHold, kCollectorA) == BuildResult::Ok);
     assert(ship.built_count() == built + 1);
     assert(world.travel_ticks(id, next_door) > loaded_travel_ticks(base, built) || base < 200);
@@ -402,7 +402,7 @@ void test_route_stall() {
 
 // A ship's cargo holds, emptied: one placed on the starting hull.
 CargoHold& place_hold(Ship& ship) {
-    ship.inventory().add(ItemKind::CargoHold);
+    ship.stock().add(ItemKind::CargoHold);
     assert(ship.place(ItemKind::CargoHold, kCollectorA) == BuildResult::Ok);
     return *dynamic_cast<CargoHold*>(ship.building_anchored_at(kCollectorA));
 }
@@ -583,7 +583,7 @@ void test_docking_route() {
     const int bx = layout_to_grid(starter_layout(), starter_layout().bridge).x;
     const int next_door = world.get_map().at(0).neighbors.front();
     const auto launch = [&] {
-        home_ship.inventory().add(starter_layout().cost);
+        home_ship.stock().add(starter_layout().cost);
         int id = 0;
         assert(fleet.launch(flag, starter_layout(), &id) == FleetResult::Ok);
         fleet.undock(id);
@@ -597,7 +597,7 @@ void test_docking_route() {
     hs.inventory().add(ItemKind::FuelCell, 200);
     // The miner: ore out of its bridge to its right port's lane 1.
     const GridPos m_out = ms.port_cell(DockSide::Right, 1);
-    ms.inventory().add(ItemKind::Unloader);
+    ms.stock().add(ItemKind::Unloader);
     assert(ms.place(ItemKind::Unloader, {bx + kBridgeSize, m_out.y}, Direction::East) == BuildResult::Ok);
     assert(ms.set_filter({bx + kBridgeSize, m_out.y}, ItemKind::IronOre));
     belt_row(ms, m_out.y, bx + kBridgeSize + 1, m_out.x - 1, Direction::East);
@@ -607,7 +607,7 @@ void test_docking_route() {
     const GridPos h_in = hs.port_cell(DockSide::Left, 1);
     belt_row(hs, h_in.y, h_in.x + 1, bx - 1, Direction::East);
     const GridPos h_out = hs.port_cell(DockSide::Left, 2);
-    hs.inventory().add(ItemKind::Unloader);
+    hs.stock().add(ItemKind::Unloader);
     assert(hs.place(ItemKind::Unloader, {bx - 1, h_out.y}, Direction::West) == BuildResult::Ok);
     assert(hs.set_filter({bx - 1, h_out.y}, ItemKind::IronOre));
     belt_row(hs, h_out.y, h_out.x + 1, bx - 2, Direction::West);
@@ -638,10 +638,10 @@ void test_docking_route() {
             // The hauler is the dock's ship `a`: lanes as its own.
             assert(d->a == hauler && d->lanes[1] == Lane::BToA && d->lanes[2] == Lane::Off);
         }
-        // Docked at home with the flagship, whose bridge stays the active one.
+        // Docked at home with the flagship.
         if (d && d->other(hauler) == flag) {
             docked_home = true;
-            assert(d->lanes[2] == Lane::AToB && fleet.active_of(hauler) == flag);
+            assert(d->lanes[2] == Lane::AToB);
         }
         home_again = docked_there && home_ship.inventory().count(ItemKind::IronOre) >= 200;
     }
@@ -672,7 +672,7 @@ void test_copy_ship_and_route() {
     World world;
     Fleet& fleet = world.get_fleet();
     const int flag = fleet.flagship().id;
-    Inventory& stock = fleet.flagship().ship.inventory();
+    Inventory& stock = fleet.flagship().ship.stock();
     const int next_door = world.get_map().at(0).neighbors.front();
 
     // The original: a lone Skiff with a collector and a belt, on a route.
@@ -681,8 +681,8 @@ void test_copy_ship_and_route() {
     assert(fleet.launch(flag, starter_layout(), &original) == FleetResult::Ok);
     fleet.undock(original);
     Ship& os = fleet.find(original)->ship;
-    os.inventory().add(ItemKind::AsteroidCollector);
-    os.inventory().add(ItemKind::TransportBelt);
+    os.stock().add(ItemKind::AsteroidCollector);
+    os.stock().add(ItemKind::TransportBelt);
     assert(os.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     assert(os.set_collector_target(kCollectorA, ItemKind::CopperOre));
     const GridPos belt{kCollectorA.x + 2, kCollectorA.y};

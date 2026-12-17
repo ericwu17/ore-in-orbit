@@ -1,11 +1,10 @@
 // building.h — everything that stands on the hull, as a class hierarchy,
-// plus the bridge's Inventory and hand-crafting queue.
+// plus the Inventory (the bridge's, building buffers, the player's pack).
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //
 //   Building (abstract)
 //   ├── Bridge       the ship's command center; owns the inventory and the
-//   │                item requests, follows the fleet's delivery progress,
-//   │                hand-crafts
+//   │                item requests, follows the fleet's delivery progress
 //   ├── Collector    gathers from space: asteroid collector, tractor array
 //   ├── Conveyor     moves items along: belts
 //   │   ├── Tunnel   the belt tunnel: two of them carry items underground
@@ -134,8 +133,8 @@ protected:
     void set_facing(Direction facing) { dir = facing; }
 };
 
-// A recipe the bridge is hand-crafting. Its inputs left the inventory when
-// it was queued.
+// A recipe the player is hand-crafting (see pack.h). Its inputs left the
+// pack when it was queued.
 struct CraftJob {
     const Recipe* recipe = nullptr;
     Tick elapsed = 0;
@@ -154,7 +153,6 @@ private:
     friend struct SaveAccess;
 
     Inventory inventory;
-    std::deque<CraftJob> queue;  // front is in progress
     // How many of each item the player wants kept in the inventory, in the
     // order they were asked for; at most one per kind (a count may be 0).
     std::vector<ItemStack> requests;
@@ -162,19 +160,15 @@ private:
     // Progress (see Fleet), and what any of them unlocks is unlocked on
     // all. A bridge on its own (a lone Ship) has one of its own.
     std::shared_ptr<Progress> progress = std::make_shared<Progress>();
-    // What it has hand-crafted, and what belts have brought it, by item,
-    // since it was built or loaded (not saved: the tutorial watches them,
-    // see tutorial.h).
-    Inventory hand_crafted;
+    // What belts (or unloaders, or lanes) have brought it, by item, since
+    // it was built or loaded (not saved: the tutorial watches it, see
+    // tutorial.h).
     Inventory received;
 
 public:
     Bridge();
 
     bool removable() const override { return false; }
-    // Advances the front craft job; a finished one puts its outputs in the
-    // inventory.
-    void tick() override;
     // The ship's core: belts deliver anything into the inventory.
     bool accepts(ItemKind) const override { return true; }
     void receive(ItemKind kind) override;
@@ -188,18 +182,9 @@ public:
     // Follows `shared` from now on, instead of the progress it had.
     void share_progress(std::shared_ptr<Progress> shared) { progress = std::move(shared); }
 
-    // Whether queue_craft(recipe) would succeed now.
-    bool can_hand_craft(const Recipe& recipe) const;
-    // Takes the recipe's inputs from the inventory and queues it; false (and
-    // no change) if it isn't hand-craftable, isn't unlocked yet or the inputs
-    // aren't there.
-    bool queue_craft(const Recipe& recipe);
-    // Drops queued job `index`, refunding its inputs; false if there is none.
-    bool cancel_craft(std::size_t index);
-    const std::deque<CraftJob>& craft_queue() const { return queue; }
-    // How many of `kind` its finished crafts have made, and how many belts
-    // (or unloaders, or lanes) have handed it, since it was built or loaded.
-    int hand_crafted_count(ItemKind kind) const { return hand_crafted.count(kind); }
+    // How many of `kind` belts (or unloaders, or lanes) have handed it,
+    // since it was built or loaded. (Hand-crafting is the player's: see
+    // pack.h.)
     int received_count(ItemKind kind) const { return received.count(kind); }
 
     // Item requests (see the top of this file).

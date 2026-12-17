@@ -106,11 +106,11 @@ void test_on_ship() {
 
     // Aiming it goes through the ship, which takes back what it caught;
     // what it can't gather is refused.
-    const int ore = ship.inventory().count(ItemKind::IronOre);
+    const int ore = ship.stock().count(ItemKind::IronOre);
     assert(ship.set_collector_target(kOnHull, ItemKind::Carbon));
     assert(c->get_target() == ItemKind::Carbon);
     assert(c->stored() == 0);
-    assert(ship.inventory().count(ItemKind::IronOre) == ore + 3);
+    assert(ship.stock().count(ItemKind::IronOre) == ore + 3);
     assert(!ship.set_collector_target(kOnHull, ItemKind::IridiumOre));
     assert(c->get_target() == ItemKind::Carbon);
     assert(!ship.set_collector_target(kBridgePos, ItemKind::Carbon));
@@ -119,11 +119,11 @@ void test_on_ship() {
     for (Tick t = 0; t < c->get_spec().interval * 3; ++t)
         world.advance_tick();
     assert(c->items().count(ItemKind::Carbon) == 3);
-    const int items_before = ship.inventory().total() - ship.inventory().count(ItemKind::AsteroidCollector);
-    const int collectors = ship.inventory().count(ItemKind::AsteroidCollector);
+    const int items_before = ship.stock().total() - ship.stock().count(ItemKind::AsteroidCollector);
+    const int collectors = ship.stock().count(ItemKind::AsteroidCollector);
     assert(ship.remove_building(kOnHull) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::AsteroidCollector) == collectors + 1);
-    assert(ship.inventory().total() - ship.inventory().count(ItemKind::AsteroidCollector) == items_before + 3);
+    assert(ship.stock().count(ItemKind::AsteroidCollector) == collectors + 1);
+    assert(ship.stock().total() - ship.stock().count(ItemKind::AsteroidCollector) == items_before + 3);
 }
 
 // The bridge's requests: in the order asked for, one per item, unmet while
@@ -184,7 +184,7 @@ void test_collector_on_request() {
     // A belt carries its catch into the bridge, until it has what it asked
     // for; then it stops, its buffer emptied.
     const GridPos belt{kOnHull.x - 1, kOnHull.y};
-    ship.inventory().add(ItemKind::TransportBelt, 1);
+    ship.stock().add(ItemKind::TransportBelt, 1);
     assert(ship.place(ItemKind::TransportBelt, belt, Direction::North) == BuildResult::Ok);
     ship.inventory().add(ItemKind::IronOre, 2);
     run(interval * 10);

@@ -543,7 +543,7 @@ static void DrawGamePage(World& world, bool& paused) {
     FollowPlayer(world);
     FleetShip& shown = CurrentShip(world.get_fleet());
     ImGui::SetCursorScreenPos(row_min);
-    DrawBridgePanel(shown.ship, panel_w);
+    DrawBridgePanel(world.get_fleet(), shown.ship, panel_w);
     const ImVec2 grid_min(row_min.x + panel_w + gap, row_min.y);
     const float strip_h = fh + ImGui::GetStyle().ItemSpacing.y;
     const ImVec2 grid_avail(std::max(0.0f, row_avail.x - panel_w - fleet_w - gap * 2.0f),

@@ -167,7 +167,8 @@ void test_machines() {
 
 void test_hand_crafting() {
     World world;
-    Bridge& bridge = world.flagship().get_bridge();
+    // Only the player hand-crafts, from their pack into it.
+    Pack& bridge = world.get_fleet().get_pack();
     Inventory& inv = bridge.get_inventory();
     const Recipe& gear = *recipe_for(ItemKind::Gear);
     const int plates = inv.count(ItemKind::IronPlate);

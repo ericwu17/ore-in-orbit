@@ -319,7 +319,7 @@ extern BlueprintUiState g_blueprints;
 
 // Which ship the game screen shows, and the views onto the others, kept
 // while the player looks at another. A docked group shows as one: `current`
-// is its active bridge's ship.
+// is whichever of its ships was picked.
 struct FleetUiState {
     int current = 0;  // ship id; one that isn't there (a new or loaded game): the flagship
     std::unordered_map<int, Camera> cameras;  // by ship id, for the ships not shown
@@ -686,7 +686,7 @@ std::optional<ItemKind> ComboSearchItemOptions(std::optional<ItemKind> current);
 // selected, its facing and the settings new ones get, or while pasting, the
 // blueprint and what it costs), Craft (hand-crafting) and Cargo (everything
 // else in the inventory); and under them, always, the bridge's craft queue.
-void DrawBridgePanel(Ship& ship, float width);
+void DrawBridgePanel(Fleet& fleet, Ship& ship, float width);
 // The top bar's Deliveries button: it can't be clicked, but hovering it
 // drops down the war effort's deliveries (scrolling past the screen's
 // bottom), every one taken at home: the act's requisitions and the quota

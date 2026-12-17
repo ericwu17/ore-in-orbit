@@ -299,10 +299,6 @@ void InspectAt(Fleet& fleet, const Ship& ship, int id, GridPos p) {
         }
     }
     Inspect(ship, id, p);
-    if (!dynamic_cast<const Bridge*>(ship.building_at(p)) || fleet.active_of(id) == id)
-        return;
-    fleet.set_active(id);
-    SwitchToShip(id, true);
 }
 
 // One frame of a left press or drag that builds, the mouse over `cell`:
@@ -415,15 +411,14 @@ void SettingsDrag(Ship& ship, BuildHistory& history, GridPos cell) {
 // times their size zoomed out all the way.
 constexpr float kNameZoom = kZoomStep * 1.1f;
 
-// A ship's name, centered on `center` on a dark plate; yellow for the active
-// bridge of a docked group.
-void DrawShipName(ImDrawList* draw, ImVec2 center, const std::string& name, bool active) {
+// A ship's name, centered on `center` on a dark plate.
+void DrawShipName(ImDrawList* draw, ImVec2 center, const std::string& name) {
     const ImVec2 size = ImGui::CalcTextSize(name.c_str());
     const ImVec2 pad = ImGui::GetStyle().FramePadding;
     const ImVec2 at(std::floor(center.x - size.x * 0.5f), std::floor(center.y - size.y * 0.5f));
     draw->AddRectFilled(ImVec2(at.x - pad.x, at.y - pad.y), ImVec2(at.x + size.x + pad.x, at.y + size.y + pad.y),
                         theme::U32(theme::kShadow, 0.7f), ImGui::GetStyle().FrameRounding);
-    draw->AddText(at, theme::U32(active ? theme::kWarn : theme::kText), name.c_str());
+    draw->AddText(at, theme::U32(theme::kText), name.c_str());
 }
 
 // How long the mouse rests on a building before its tooltip shows.
@@ -459,10 +454,9 @@ std::pair<const Shown*, GridPos> ShipAt(const std::vector<Shown>& view, GridPos 
 
 // Draws ship `ship` (ship `id`) placed at `pl` in the view, whose (0, 0) is
 // at `origin`: its hull, buildings and the items on them, its own cells from
-// `lo` to `hi`. `active_bridge`: its bridge is outlined, the active one of a
-// docked group.
+// `lo` to `hi`.
 void DrawShipCells(ImDrawList* draw, const Ship& ship, int id, const Placement& pl, ImVec2 origin, float cell,
-                   GridPos lo, GridPos hi, bool active_bridge) {
+                   GridPos lo, GridPos hi) {
     const ImU32 hull = theme::U32(theme::kTileHull);
     for (int y = lo.y; y <= hi.y; ++y) {
         for (int x = lo.x; x <= hi.x; ++x) {
@@ -514,8 +508,6 @@ void DrawShipCells(ImDrawList* draw, const Ship& ship, int id, const Placement& 
                     DrawFilterIcon(draw, sorter->get_filter(), min, cell);
                 if (unloader)
                     DrawFilterIcon(draw, unloader->get_filter(), min, cell);
-                if (active_bridge && dynamic_cast<const Bridge*>(b))
-                    draw->AddRect(min, max, theme::U32(theme::kWarn), 0.0f, 0, std::max(2.0f, cell * 0.15f));
                 if (b == InspectedBuilding(ship, id))
                     DrawCornerBrackets(draw, min, max, theme::U32(theme::kAccent), cell);
             }
@@ -1546,7 +1538,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         const GridPos lo{std::clamp(std::min(a.x, b.x), 0, n - 1), std::clamp(std::min(a.y, b.y), 0, n - 1)};
         const GridPos hi{std::clamp(std::max(a.x, b.x), 0, n - 1), std::clamp(std::max(a.y, b.y), 0, n - 1)};
         const int first = draw->VtxBuffer.Size;
-        DrawShipCells(draw, gone->ship, gone->id, d.at, view_origin, cell, lo, hi, false);
+        DrawShipCells(draw, gone->ship, gone->id, d.at, view_origin, cell, lo, hi);
         const float fade = 1.0f - u * u;  // fades out as it goes
         for (int i = first; i < draw->VtxBuffer.Size; ++i) {
             ImDrawVert& v = draw->VtxBuffer[i];
@@ -1560,8 +1552,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         const GridPos b = s.at.local(canvas_hi);
         const GridPos lo{std::clamp(std::min(a.x, b.x), 0, n - 1), std::clamp(std::min(a.y, b.y), 0, n - 1)};
         const GridPos hi{std::clamp(std::max(a.x, b.x), 0, n - 1), std::clamp(std::max(a.y, b.y), 0, n - 1)};
-        DrawShipCells(draw, s.fleet_ship->ship, s.fleet_ship->id, s.at, view_origin, cell, lo, hi,
-                      view.size() > 1 && s.fleet_ship->active);
+        DrawShipCells(draw, s.fleet_ship->ship, s.fleet_ship->id, s.at, view_origin, cell, lo, hi);
         if (s.fleet_ship->in_transit())
             DrawThrusterPlumes(draw, s.fleet_ship->ship, s.at, view_origin, cell);
         DrawTunnelLinks(draw, s.fleet_ship->ship, InspectedBuilding(s.fleet_ship->ship, s.fleet_ship->id),
@@ -1705,8 +1696,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             // Upright, but where the bridge is while the view turns.
             const ImVec2 middle((canvas_min.x + canvas_max.x) * 0.5f, (canvas_min.y + canvas_max.y) * 0.5f);
             const ImVec2 r = Rotated(ImVec2(bmin.x + half - middle.x, bmin.y + half - middle.y), turn_angle);
-            DrawShipName(draw, ImVec2(middle.x + r.x, middle.y + r.y), s.fleet_ship->name,
-                         view.size() > 1 && s.fleet_ship->active);
+            DrawShipName(draw, ImVec2(middle.x + r.x, middle.y + r.y), s.fleet_ship->name);
         }
 
     // The tooltip of the building under the mouse, once it has rested there

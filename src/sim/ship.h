@@ -24,8 +24,8 @@
 //
 // Stock: what the player builds on it comes out of its stock, and what is
 // removed (or a building's buffers, emptied by a new setting) goes back
-// there: its own bridge's inventory, or, while it's docked, the active
-// bridge's of its docked group (see Fleet), which sets it.
+// there: its own bridge's inventory on its own (a lone Ship, as in the
+// tests), or in a fleet the player's pack (see Fleet, which sets it).
 #pragma once
 
 #include "sim/building.h"

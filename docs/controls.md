@@ -32,8 +32,12 @@
   filter, and running only on request). **Shift + left click / drag**: paste them onto each building
   that can take them.
 - **Right click an item in the build palette**, or click it in the left
-  panel's Craft tab: hand-craft one (Shift: 5). The craft queue is at the
-  bottom of the left panel, whichever tab is open.
+  panel's Craft tab: hand-craft one (Shift: 5), from the player's
+  inventory. The craft queue is at the bottom of the left panel, whichever
+  tab is open.
+- **Inspecting a bridge or cargo hold within reach**: "By hand" takes what
+  it holds into the player's inventory (1, 10, all, or every building) or
+  puts what they carry in.
 - **Mouse wheel**: zoom the grid (about the cursor).
 - **Left drag with nothing selected to build**: pan the grid (on the
   player's group, only until they'd leave the middle of the view). With
@@ -87,11 +91,11 @@ requests).
 
 Undoing puts the setup back, not the items: what it takes away is
 refunded, with what it held, as a removal is; what it puts back is paid for
-again from the bridge, as placing is, and comes back empty, with its
-settings (whatever it held when removed stays in the bridge). It's all or
+again from the player's inventory, as placing is, and comes back empty,
+with its settings (whatever it held when removed stays with the player). It's all or
 nothing, and only while the ship still stands as the action left it: if a
 building it touched has been destroyed or changed since, something now
-stands in the way, or the bridge no longer has the buildings to put back,
+stands in the way, or the player no longer has the buildings to put back,
 nothing changes, the message says why, and that action is skipped, so the
 next Ctrl+Z goes on to the one before.
 

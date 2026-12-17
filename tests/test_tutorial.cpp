@@ -74,14 +74,14 @@ bool run_until_past(World& world, std::string_view id, Tick limit) {
 
 // A belt line along row `y` from x = `from` to `to` (exclusive), facing East.
 void belts_east(Ship& ship, int y, int from, int to) {
-    ship.inventory().add(ItemKind::TransportBelt, to - from);
+    ship.stock().add(ItemKind::TransportBelt, to - from);
     for (int x = from; x < to; ++x)
         assert(ship.place(ItemKind::TransportBelt, at(x, y), Direction::East) == BuildResult::Ok);
 }
 
 // A collector at (12, 16), aimed at `target`, belted east into the bridge.
 void collector_into_bridge(Ship& ship, ItemKind target) {
-    ship.inventory().add(ItemKind::AsteroidCollector);
+    ship.stock().add(ItemKind::AsteroidCollector);
     assert(ship.place(ItemKind::AsteroidCollector, at(12, 16)) == BuildResult::Ok);
     assert(ship.set_collector_target(at(12, 16), target));
     belts_east(ship, 16, 14, 18);
@@ -90,8 +90,8 @@ void collector_into_bridge(Ship& ship, ItemKind target) {
 // A collector at (8, y) aimed at `ore`, belted into a solar furnace at
 // (12, y) smelting `plate`, belted into the bridge.
 void smelter_into_bridge(Ship& ship, int y, ItemKind ore, ItemKind plate) {
-    ship.inventory().add(ItemKind::AsteroidCollector);
-    ship.inventory().add(ItemKind::SolarFurnace);
+    ship.stock().add(ItemKind::AsteroidCollector);
+    ship.stock().add(ItemKind::SolarFurnace);
     assert(ship.place(ItemKind::AsteroidCollector, at(8, y)) == BuildResult::Ok);
     assert(ship.set_collector_target(at(8, y), ore));
     belts_east(ship, y, 10, 12);
@@ -223,27 +223,27 @@ void test_signals() {
 void test_steps_and_grants() {
     World world = World::tutorial_game();
     skip_to(world, "craft_machines");
-    const Inventory before = world.flagship().inventory();
+    const Inventory before = world.flagship().stock();
     world.skip_tutorial_step();
     assert(step_id(world) == "first_delivery");
-    const Inventory& after = world.flagship().inventory();
+    const Inventory& after = world.flagship().stock();
     // The machines are the player's to craft: only belts are given.
     assert(after.count(ItemKind::AsteroidCollector) == before.count(ItemKind::AsteroidCollector));
     assert(after.count(ItemKind::SolarFurnace) == before.count(ItemKind::SolarFurnace));
     assert(after.count(ItemKind::TransportBelt) == before.count(ItemKind::TransportBelt) + 30);
     // Not again, however long it runs.
     run(world, 120);
-    assert(world.flagship().inventory().count(ItemKind::TransportBelt) ==
+    assert(world.flagship().stock().count(ItemKind::TransportBelt) ==
            before.count(ItemKind::TransportBelt) + 30);
 
     // A Skiff's cost, topped up to what it lacks.
     skip_to(world, "jump");
-    world.flagship().inventory().add(ItemKind::IronPlate, 500);
+    world.flagship().stock().add(ItemKind::IronPlate, 500);
     world.skip_tutorial_step();
     assert(step_id(world) == "second_ship");
     for (const ItemStack& c : starter_layout().cost)
-        assert(world.flagship().inventory().count(c.kind) >= c.count);
-    assert(world.flagship().inventory().count(ItemKind::IronPlate) >= 500);
+        assert(world.flagship().stock().count(c.kind) >= c.count);
+    assert(world.flagship().stock().count(ItemKind::IronPlate) >= 500);
 
     while (!tutorial(world).finished())
         world.skip_tutorial_step();
@@ -259,7 +259,7 @@ void test_steps_and_grants() {
 void test_got_ahead() {
     World world = World::tutorial_game();
     Ship& ship = world.flagship();
-    ship.inventory().add(ItemKind::Provider);
+    ship.stock().add(ItemKind::Provider);
     assert(ship.place(ItemKind::Provider, at(30, 10)) == BuildResult::Ok);
     world.get_fleet().get_progress().grant(tech_index("Unloading"));
     skip_to(world, "first_delivery");
@@ -320,7 +320,7 @@ void test_smelting() {
 void test_hand_crafting() {
     World world = World::tutorial_game();
     skip_to(world, "hand_crafting");
-    Bridge& bridge = world.flagship().get_bridge();
+    Pack& bridge = world.get_fleet().get_pack();
     assert(bridge.queue_craft(*recipe_for(ItemKind::Gear)));
     run(world, 2 * kTicksPerSecond);
     assert(done(world, "craft_gear") && !done(world, "craft_circuit"));
@@ -357,8 +357,8 @@ void test_assembly() {
 void test_craft_machines() {
     World world = World::tutorial_game();
     skip_to(world, "craft_machines");
-    Bridge& bridge = world.flagship().get_bridge();
-    Inventory& stock = world.flagship().inventory();
+    Pack& bridge = world.get_fleet().get_pack();
+    Inventory& stock = bridge.get_inventory();
     stock.add(ItemKind::IronPlate, 100);
     stock.add(ItemKind::Gear, 20);
     stock.add(ItemKind::Circuit, 20);
@@ -409,8 +409,8 @@ void test_unloaders() {
     world.get_fleet().get_progress().grant(tech_index("Unloading"));
     Ship& ship = world.flagship();
     // A provider at work before the step doesn't count toward it.
-    ship.inventory().add(ItemKind::Unloader);
-    ship.inventory().add(ItemKind::Provider);
+    ship.stock().add(ItemKind::Unloader);
+    ship.stock().add(ItemKind::Provider);
     assert(ship.place(ItemKind::Provider, at(25, 18)) == BuildResult::Ok);
     run(world, 1);  // the fleet tells it what the deliveries want
     assert(ship.insert_item(at(25, 18), at(24, 18), ItemKind::IronPlate));
@@ -425,7 +425,9 @@ void test_unloaders() {
     assert(done(world, "place_unloader") && !done(world, "deliver_from_bridge"));
     run(world, kTicksPerSecond);
     assert(!done(world, "deliver_from_bridge"));
-    // A provider in front of it.
+    // A provider in front of it, and plates in the bridge (belted there by
+    // the factory, by now) for it to deliver.
+    ship.inventory().add(ItemKind::IronPlate, 20);
     assert(ship.place(ItemKind::Provider, at(25, 16)) == BuildResult::Ok);
     assert(run_until_past(world, "unloaders", 2 * kTicksPerSecond));
 }

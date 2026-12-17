@@ -106,10 +106,7 @@ bool more_than_at_start(const TutorialContext& c, ItemKind kind) {
 }
 
 int hand_crafted(const World& world, ItemKind kind) {
-    int n = 0;
-    for (const std::unique_ptr<FleetShip>& s : world.get_fleet().get_ships())
-        n += s->ship.get_bridge().hand_crafted_count(kind);
-    return n;
+    return world.get_fleet().get_pack().hand_crafted_count(kind);
 }
 
 bool is_flagship(const World& world, const FleetShip& s) {
@@ -348,9 +345,10 @@ std::vector<TutorialStep> make_steps() {
                   },
                   {IronPlate, CopperPlate}),
         make_step("hand_crafting", "Hand-crafting",
-                  "The bridge can craft items by hand from what's in its inventory. Open the Craft tab and click "
-                  "Gear (2 iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow. "
-                  "Later, we will see how to craft items in fabricators",
+                  "You craft items by hand from what's in your own inventory. Walk up to the bridge, click it, "
+                  "and under By hand take its iron and copper plates. Then open the Craft tab and click Gear (2 "
+                  "iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow. Later, "
+                  "we will see how to craft items in fabricators",
                   {
                       by_check("craft_gear", "Hand-craft a gear", crafted_gear),
                       by_check("craft_circuit", "Hand-craft a circuit", crafted_circuit),
@@ -371,7 +369,7 @@ std::vector<TutorialStep> make_steps() {
                   "collectors, a solar furnace and a fabricator (right-clicking a building in the Build tab "
                   "crafts one too). Collectors and fabricators take plates, gears and circuits. A solar furnace "
                   "takes silica and iron ore: aim a collector at silica and belt it into the bridge, with some "
-                  "iron ore. Later on, set a fabricator to the machine you need and let it build them for you: "
+                  "iron ore, then take them from the bridge by hand. Later on, set a fabricator to the machine you need and let it build them for you: "
                   "it's much faster than crafting each one by hand.",
                   {
                       by_check("craft_collectors", "Hand-craft 2 asteroid collectors", crafted_collectors),
@@ -774,8 +772,8 @@ void Tutorial::build_failed(BuildResult result) {
         offer_hint({kBuildNoHull, "Buildings go only on the ship's hull, whose shape its layout fixes.", 0, {}});
     else if (result == BuildResult::NoneInInventory)
         offer_hint({kBuildNoneLeft,
-                    "None of those left in the bridge. Hand-craft more in the Craft tab, or right-click the "
-                    "palette icon.",
+                    "None of those left in your inventory. Hand-craft more in the Craft tab, right-click the "
+                    "palette icon, or take some from the bridge (click it, then By hand).",
                     0,
                     {}});
 }

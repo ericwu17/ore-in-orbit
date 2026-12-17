@@ -116,9 +116,9 @@ void test_belt_jam() {
     for (std::size_t i = 0; i < items.size(); ++i)
         assert(items[i].pos == kBeltLength - static_cast<int>(i) * kBeltSpacing);
 
-    const int gears = ship.inventory().count(ItemKind::Gear);
+    const int gears = ship.stock().count(ItemKind::Gear);
     assert(ship.remove_building(p) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::Gear) == gears + full);
+    assert(ship.stock().count(ItemKind::Gear) == gears + full);
 }
 
 // From the side, items join at the back edge, as from behind: at a corner,
@@ -239,17 +239,17 @@ void test_machine_recipe() {
     assert(ship.insert_item(from_east, east, ItemKind::IronOre));
     run(world, 10);
     assert(furnace.crafting() && furnace.get_input().count(ItemKind::IronOre) == 1);
-    const int ore = ship.inventory().count(ItemKind::IronOre);
-    const int plates = ship.inventory().count(ItemKind::IronPlate);
+    const int ore = ship.stock().count(ItemKind::IronOre);
+    const int plates = ship.stock().count(ItemKind::IronPlate);
     assert(ship.set_recipe(p, &iron));
     assert(furnace.crafting() && furnace.get_input().count(ItemKind::IronOre) == 1);
-    assert(ship.inventory().count(ItemKind::IronOre) == ore);
+    assert(ship.stock().count(ItemKind::IronOre) == ore);
 
     // Switching recipe empties it: ingredients, even those of a craft under
     // way, and the products waiting to go out all go back to the bridge.
     assert(ship.set_recipe(p, nullptr));
-    assert(ship.inventory().count(ItemKind::IronOre) == ore + 2);
-    assert(ship.inventory().count(ItemKind::IronPlate) == plates + 2);
+    assert(ship.stock().count(ItemKind::IronOre) == ore + 2);
+    assert(ship.stock().count(ItemKind::IronPlate) == plates + 2);
     assert(!furnace.crafting());
     assert(furnace.get_input().total() == 0 && furnace.get_output().total() == 0);
 
@@ -259,7 +259,7 @@ void test_machine_recipe() {
     run(world, iron.ticks);
     assert(furnace.get_output().count(ItemKind::IronPlate) == 1);
     assert(ship.remove_building(p) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::IronPlate) == plates + 3);
+    assert(ship.stock().count(ItemKind::IronPlate) == plates + 3);
 }
 
 // Output waits while there's nowhere for it to go, and the machine stops
@@ -268,7 +268,7 @@ void test_machine_output_full() {
     World world;
     Ship& ship = world.flagship();
     const GridPos p{b1 + 1, b1 + 1};
-    ship.inventory().add(ItemKind::FabricatorMk1, 1);
+    ship.stock().add(ItemKind::FabricatorMk1, 1);
     for (int y = b1 + 1; y <= b1 + 3; ++y)
         for (int x = b1 + 1; x <= b1 + 3; ++x)
             ensure_hull(ship, {x, y});
@@ -326,9 +326,9 @@ void test_cargo_hold() {
     while (ship.insert_item({b1 + 2, b1 + 1}, {b1 + 3, b1 + 1}, ItemKind::Steel))
         ++stored;
     assert(stored == kCargoCapacity);
-    const int steel = ship.inventory().count(ItemKind::Steel);
+    const int steel = ship.stock().count(ItemKind::Steel);
     assert(ship.remove_building(p) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::Steel) == steel + kCargoCapacity);
+    assert(ship.stock().count(ItemKind::Steel) == steel + kCargoCapacity);
 }
 
 // A sorter (or another 1x1 building, `kind`) one cell diagonally off the
@@ -342,7 +342,7 @@ struct SorterRig {
     const GridPos south{b1 + 1, b0};
 
     explicit SorterRig(Ship& ship, ItemKind kind = ItemKind::FilterSorter) {
-        ship.inventory().add(kind, 1);
+        ship.stock().add(kind, 1);
         assert(ship.place(kind, sorter) == BuildResult::Ok);
         assert(ship.place(ItemKind::TransportBelt, east, Direction::East) == BuildResult::Ok);
         assert(ship.place(ItemKind::TransportBelt, north, Direction::North) == BuildResult::Ok);
@@ -412,11 +412,11 @@ void test_sorter_filter() {
     assert(ship.set_filter(rig.sorter, std::nullopt));
     assert(!sorter.get_filter());
 
-    const int total = ship.inventory().total();
-    const int sorters = ship.inventory().count(ItemKind::FilterSorter);
+    const int total = ship.stock().total();
+    const int sorters = ship.stock().count(ItemKind::FilterSorter);
     assert(ship.remove_building(rig.sorter) == BuildResult::Ok);
-    assert(ship.inventory().total() == total + 1);
-    assert(ship.inventory().count(ItemKind::FilterSorter) == sorters + 1);
+    assert(ship.stock().total() == total + 1);
+    assert(ship.stock().count(ItemKind::FilterSorter) == sorters + 1);
 }
 
 // Two sorters in a row pass an item on, but not into a third; a ring of
@@ -425,7 +425,7 @@ void test_sorter_chain() {
     {
         World world;
         Ship& ship = world.flagship();
-        ship.inventory().add(ItemKind::FilterSorter, 3);
+        ship.stock().add(ItemKind::FilterSorter, 3);
         const int y = b0 - 2;  // a row apart from the bridge
         for (int x = c + 1; x <= c + 3; ++x) {
             assert(ship.place(ItemKind::FilterSorter, {x, y}) == BuildResult::Ok);
@@ -441,7 +441,7 @@ void test_sorter_chain() {
     {
         World world;
         Ship& ship = world.flagship();
-        ship.inventory().add(ItemKind::FilterSorter, 4);
+        ship.stock().add(ItemKind::FilterSorter, 4);
         // Diagonally off the bridge's bottom-right corner, touching nothing.
         for (int y = b1 + 1; y <= b1 + 2; ++y)
             for (int x = b1 + 1; x <= b1 + 2; ++x)
@@ -459,7 +459,7 @@ void test_sorter_feeds() {
     for (int y = c - 1; y <= c; ++y)
         for (int x = b1 + 3; x <= b1 + 4; ++x)
             ensure_hull(ship, {x, y});
-    ship.inventory().add(ItemKind::FilterSorter, 1);
+    ship.stock().add(ItemKind::FilterSorter, 1);
     const GridPos sorter{b1 + 1, c};
     const GridPos hold_pos{b1 + 1, c + 1};  // the sorter's south side
     assert(ship.place(ItemKind::AsteroidCollector, {b1 + 3, c - 1}) == BuildResult::Ok);
@@ -491,7 +491,7 @@ void test_sorter_not_back_into_source() {
     for (int y = b1 + 1; y <= b1 + 4; ++y)
         for (int x = b1 + 1; x <= b1 + 5; ++x)
             ensure_hull(ship, {x, y});
-    ship.inventory().add(ItemKind::FilterSorter, 1);
+    ship.stock().add(ItemKind::FilterSorter, 1);
     const GridPos into{furnace.x - 1, furnace.y};    // points into the furnace
     const GridPos behind{furnace.x - 2, furnace.y};  // feeds it from behind
     assert(ship.place(ItemKind::SolarFurnace, furnace) == BuildResult::Ok);
@@ -572,9 +572,9 @@ void test_junction() {
     run(world, kJunctionTicks);
     assert(belt_at(ship, rig.south).get_items().size() == 2);
 
-    const int plates = ship.inventory().count(ItemKind::IronPlate);
+    const int plates = ship.stock().count(ItemKind::IronPlate);
     assert(ship.remove_building(rig.sorter) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::IronPlate) == plates + kJunctionCapacity);
+    assert(ship.stock().count(ItemKind::IronPlate) == plates + kJunctionCapacity);
 }
 
 // Two belt lines cross through a junction without mixing.
@@ -583,7 +583,7 @@ void test_junction_crossing() {
     Ship& ship = world.flagship();
     const int y = b0 - 4;  // the column down stops a row short of the bridge
     const GridPos junction{c, y};
-    ship.inventory().add(ItemKind::Junction, 1);
+    ship.stock().add(ItemKind::Junction, 1);
     for (int x = c - 2; x <= c + 2; ++x)
         if (x != c) {
             ensure_hull(ship, {x, y});
@@ -639,7 +639,7 @@ void test_router() {
 
     // From the east, it may go west (onto a belt leading away that way), but
     // not back east.
-    ship.inventory().add(ItemKind::TransportBelt, 1);
+    ship.stock().add(ItemKind::TransportBelt, 1);
     assert(ship.place(ItemKind::TransportBelt, rig.west, Direction::West) == BuildResult::Ok);
     assert(ship.remove_building(rig.north) == BuildResult::Ok);
     assert(ship.remove_building(rig.south) == BuildResult::Ok);
@@ -670,7 +670,7 @@ constexpr GridPos kTunnelRow{c - 8, c - 8};
 
 World tunnel_world() {
     World world;
-    world.flagship().inventory().add(ItemKind::BeltTunnel, 20);
+    world.flagship().stock().add(ItemKind::BeltTunnel, 20);
     return world;
 }
 
@@ -786,9 +786,9 @@ void test_tunnel_alone() {
     assert(accepted == kBeltLength / kBeltSpacing + 1);
     assert(belt_at(ship, ahead).get_items().empty());
 
-    const int gears = ship.inventory().count(ItemKind::Gear);
+    const int gears = ship.stock().count(ItemKind::Gear);
     assert(ship.remove_building(p) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::Gear) == gears + accepted);
+    assert(ship.stock().count(ItemKind::Gear) == gears + accepted);
 }
 
 // Taking the exit away leaves the items on their way in the entrance, past
@@ -812,7 +812,7 @@ void test_tunnel_relink() {
     assert(tunnel_at(ship, entrance).get_items().front().pos > 2 * kBeltLength);
 
     assert(ship.remove_building(far) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::Gear) == 0);  // none got that far
+    assert(ship.stock().count(ItemKind::Gear) == 0);  // none got that far
     run(world, 200);
     assert(static_cast<int>(belt_at(ship, entrance).get_items().size()) == inserted);
 
@@ -834,7 +834,7 @@ void test_tunnel_remove_entrance() {
     assert(ship.insert_item(entrance, {entrance.x - 1, entrance.y}, ItemKind::Gear));
     run(world, 30);
     assert(ship.remove_building(entrance) == BuildResult::Ok);
-    assert(ship.inventory().count(ItemKind::Gear) == 1);
+    assert(ship.stock().count(ItemKind::Gear) == 1);
     assert(!tunnel_at(ship, exit).linked());
 }
 
@@ -868,9 +868,9 @@ void test_can_send() {
     {
         World world = tunnel_world();
         Ship& ship = world.flagship();
-        ship.inventory().add(ItemKind::Junction, 1);
-        ship.inventory().add(ItemKind::FilterSorter, 1);
-        ship.inventory().add(ItemKind::Router, 1);
+        ship.stock().add(ItemKind::Junction, 1);
+        ship.stock().add(ItemKind::FilterSorter, 1);
+        ship.stock().add(ItemKind::Router, 1);
         const GridPos belt{b1 + 1, c};
         const GridPos junction{b1 + 2, c};
         const GridPos sorter{b1 + 3, c};
@@ -921,7 +921,7 @@ void test_can_send() {
 void test_unloader_from_hold() {
     World world;
     Ship& ship = world.flagship();
-    ship.inventory().add(ItemKind::Unloader, 1);
+    ship.stock().add(ItemKind::Unloader, 1);
     const GridPos hold{b1 + 4, c};
     const GridPos unloader{b1 + 3, c};
     assert(ship.place(ItemKind::CargoHold, hold) == BuildResult::Ok);
@@ -940,9 +940,9 @@ void test_unloader_from_hold() {
     assert(ship.inventory().count(ItemKind::IronPlate) == plates + 20);
 
     // It holds nothing: removing it refunds just itself.
-    const Inventory before = ship.inventory();
+    const Inventory before = ship.stock();
     assert(ship.remove_building(unloader) == BuildResult::Ok);
-    assert(ship.inventory().total() == before.total() + 1);
+    assert(ship.stock().total() == before.total() + 1);
 }
 
 // With no filter, an unloader takes every kind in turn; with one, only that
@@ -950,7 +950,7 @@ void test_unloader_from_hold() {
 void test_unloader_filter() {
     World world;
     Ship& ship = world.flagship();
-    ship.inventory().add({{ItemKind::Unloader, 1}, {ItemKind::CargoHold, 1}});
+    ship.stock().add({{ItemKind::Unloader, 1}, {ItemKind::CargoHold, 1}});
     const GridPos from{b1 + 4, c};
     const GridPos unloader{b1 + 3, c};
     const GridPos to{b1 + 1, c};
@@ -1011,7 +1011,7 @@ void test_unloader_from_bridge() {
 void test_unloader_no_source() {
     World world;
     Ship& ship = world.flagship();
-    ship.inventory().add(ItemKind::Unloader, 1);
+    ship.stock().add(ItemKind::Unloader, 1);
     const GridPos unloader{b1 + 3, c};
     const GridPos behind{b1 + 2, c};
     const GridPos hold{b1 + 4, c};

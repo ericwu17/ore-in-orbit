@@ -78,7 +78,7 @@ const Recipe& recipe_named(const char* name) {
 // its way to it.
 World busy_world() {
     World world;
-    world.flagship().inventory().add({{ItemKind::TransportBelt, 10},
+    world.flagship().stock().add({{ItemKind::TransportBelt, 10},
                                       {ItemKind::ExpressBelt, 1},
                                       {ItemKind::FilterSorter, 1},
                                       {ItemKind::Junction, 1},
@@ -143,21 +143,20 @@ World busy_world() {
         assert(ship.insert_item({x0 + 5, c + 2}, {x0 + 4, c + 2}, ItemKind::Silica));
         assert(ship.insert_item({x0 + 5, c + 2}, {x0 + 4, c + 2}, ItemKind::Carbon));
     }
-    assert(ship.get_bridge().queue_craft(recipe_named("Gear")));
-    assert(ship.get_bridge().queue_craft(recipe_named("Gear")));
-
-    // A second ship, renamed, docked with two lanes open and its bridge the
-    // active one, and a belt into one of them.
     Fleet& fleet = world.get_fleet();
-    ship.inventory().add(starter_layout().cost);
+    assert(fleet.get_pack().queue_craft(recipe_named("Gear")));
+    assert(fleet.get_pack().queue_craft(recipe_named("Gear")));
+
+    // A second ship, renamed, docked with two lanes open, and a belt into
+    // one of them.
+    ship.stock().add(starter_layout().cost);
     int launched = 0;
     assert(fleet.launch(fleet.flagship().id, starter_layout(), &launched) == FleetResult::Ok);
     assert(fleet.rename(launched, "Tender"));
     assert(fleet.set_lane(fleet.flagship().id, launched, 1, Lane::AToB));
     assert(fleet.set_lane(fleet.flagship().id, launched, 3, Lane::BToA));
-    assert(fleet.set_active(launched));
     const GridPos port = ship.port_cell(DockSide::Right, 1);
-    fleet.find(launched)->ship.inventory().add(ItemKind::TransportBelt, 1);
+    ship.stock().add(ItemKind::TransportBelt, 1);
     assert(ship.place(ItemKind::TransportBelt, {port.x - 1, port.y}, Direction::East) == BuildResult::Ok);
     assert(ship.insert_item({port.x - 1, port.y}, {port.x - 2, port.y}, ItemKind::Gear));
     run(world, 10);
@@ -188,7 +187,7 @@ void test_round_trip() {
     const World world = busy_world();
     const Ship& ship = world.flagship();
     // Everything is mid-flight.
-    assert(ship.get_bridge().craft_queue().size() == 2);
+    assert(world.get_fleet().get_pack().craft_queue().size() == 2);
     assert(dynamic_cast<const Machine&>(*ship.building_at({x0, c})).crafting());
     assert(dynamic_cast<const Machine&>(*ship.building_at({x0 + 5, c + 2})).crafting());
     assert(dynamic_cast<const CargoHold&>(*ship.building_at({x0 + 5, c - 6})).get_stored().total() > 0);
@@ -254,7 +253,8 @@ void test_round_trip() {
     assert(now.bought(tech_index("Refining")) && !now.bought(tech_index("Logistics")));
     assert(fleet.get_docks().size() == 1 && world.get_fleet().get_docks().size() == 1);
     assert(fleet.get_docks()[0].lanes == world.get_fleet().get_docks()[0].lanes);
-    assert(fleet.active_of(tender.id) == tender.id && !fleet.flagship().active);
+    assert(fleet.get_pack().get_inventory() == world.get_fleet().get_pack().get_inventory());
+    assert(fleet.get_pack().craft_queue().size() == 2);
 }
 
 // A loaded game carries on exactly as the original does.
@@ -284,6 +284,8 @@ Json& first_ship(Json& save) { return fleet(save)["ships"][0]; }
 Json& ship_json(Json& save) { return first_ship(save)["ship"]; }
 Json& buildings(Json& save) { return ship_json(save)["buildings"]; }
 Json& bridge(Json& save) { return buildings(save)[0]; }
+// The player's pack.
+Json& pack(Json& save) { return save["world"]["fleet"]["pack"]; }
 // The starter layout's engines, after the bridge.
 Json& engine(Json& save, std::size_t i) { return buildings(save)[1 + i]; }
 
@@ -309,9 +311,10 @@ Json minimal() {
                 "layout": "skiff",
                 "buildings": [
                     {"kind": "Bridge", "x": 0, "y": 0, "facing": "North", "output_side": 0,
-                     "inventory": {}, "queue": []}
+                     "inventory": {}}
                 ]}}],
-            "docks": []}}})");
+            "docks": [],
+            "pack": {"inventory": {}, "queue": []}}}})");
     save["version"] = kSaveVersion;
     const ShipLayout& layout = starter_layout();
     const GridPos at = layout_to_grid(layout, layout.bridge);
@@ -510,7 +513,7 @@ void test_refused() {
     refused_after(save, "an absurd count", [](Json& j) { bridge(j)["inventory"] = {{"Gear", 1e30}}; });
     refused_after(save, "a count as text", [](Json& j) { bridge(j)["inventory"] = {{"Gear", "5"}}; });
     refused_after(save, "a recipe that isn't unlocked yet", [](Json& j) {
-        bridge(j)["queue"] = Json::parse(R"([{"recipe": "Advanced circuit", "elapsed": 0}])");
+        pack(j)["queue"] = Json::parse(R"([{"recipe": "Advanced circuit", "elapsed": 0}])");
     });
     refused_after(save, "no deliveries", [](Json& j) { progress(j).erase("deliveries"); });
     refused_after(save, "no earned", [](Json& j) { progress(j).erase("earned"); });
@@ -522,12 +525,12 @@ void test_refused() {
     refused_after(save, "a tech bought before the one it comes after",
                   [](Json& j) { progress(j)["techs"] = {"Refining"}; });
     refused_after(save, "a recipe the bridge can't make", [](Json& j) {
-        bridge(j)["queue"] = Json::parse(R"([{"recipe": "Glass", "elapsed": 0}])");
+        pack(j)["queue"] = Json::parse(R"([{"recipe": "Glass", "elapsed": 0}])");
     });
     refused_after(save, "a craft past its end", [](Json& j) {
-        bridge(j)["queue"] = Json::parse(R"([{"recipe": "Gear", "elapsed": 100000}])");
+        pack(j)["queue"] = Json::parse(R"([{"recipe": "Gear", "elapsed": 100000}])");
     });
-    refused_after(save, "no craft queue", [](Json& j) { bridge(j).erase("queue"); });
+    refused_after(save, "no craft queue", [](Json& j) { pack(j).erase("queue"); });
     refused_after(save, "requests that aren't a list", [](Json& j) { bridge(j)["requests"] = {{"Gear", 5}}; });
     refused_after(save, "a negative request", [](Json& j) {
         bridge(j)["requests"] = Json::parse(R"([{"item": "Gear", "count": -1}])");
@@ -687,7 +690,7 @@ void test_machine_refused() {
 void test_tunnel_round_trip() {
     World world;
     Ship& ship = world.flagship();
-    ship.inventory().add(ItemKind::BeltTunnel, 2);
+    ship.stock().add(ItemKind::BeltTunnel, 2);
     const GridPos entrance{x0, c + 8};
     const GridPos exit{x0 + 4, c + 8};
     const GridPos hold{x0 + 5, c + 8};
@@ -717,7 +720,7 @@ void test_tunnel_round_trip() {
 void test_unloader_round_trip() {
     World world;
     Ship& ship = world.flagship();
-    ship.inventory().add({{ItemKind::Unloader, 2}, {ItemKind::CargoHold, 1}});
+    ship.stock().add({{ItemKind::Unloader, 2}, {ItemKind::CargoHold, 1}});
     const GridPos from{x0, c + 8};
     const GridPos filtered{x0 + 2, c + 8};
     const GridPos unfiltered{x0 + 2, c + 9};
@@ -1010,8 +1013,8 @@ void test_skips_unknown() {
         if (b["kind"] == "Bridge") {
             b["inventory"]["BatteryBank"] = 3;
             b["requests"] = Json::array({{{"item", "SolarArray"}, {"count", 2}}, {{"item", "Gear"}, {"count", 5}}});
-            b["queue"].push_back({{"recipe", "Solar panel"}, {"elapsed", 10}});
         }
+    fleet["pack"]["queue"].push_back({{"recipe", "Solar panel"}, {"elapsed", 10}});
     at(x0 + 3, c - 2)["filter"] = "BatteryBank";                   // the sorter
     at(x0 + 3, c + 4)["items"].push_back({{"item", "SolarPanel"}, {"pos", 0}});  // the express belt
     at(x0 + 5, c - 6)["stored"]["SolarArray"] = 4;                 // the cargo hold
@@ -1028,7 +1031,7 @@ void test_skips_unknown() {
     assert(copy.placement_order().size() == ship.placement_order().size() - 1);
     // The hand-craft dropped, its ingredients with it, the rest as it was.
     const Bridge& bridge = copy.get_bridge();
-    assert(bridge.craft_queue().size() == 2);
+    assert(loaded->world.get_fleet().get_pack().craft_queue().size() == 2);
     assert(bridge.get_inventory().total() == ship.inventory().total());
     assert(bridge.get_requests().size() == 1 && bridge.get_requests()[0].kind == ItemKind::Gear);
     const auto* sorter = dynamic_cast<const Sorter*>(copy.building_at({x0 + 3, c - 2}));

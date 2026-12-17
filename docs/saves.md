@@ -33,6 +33,15 @@ top-left corner) and which way they face. A save without it, from before
 the player, or with them off the hull or on a ship not in the fleet, starts
 them just below the flagship's bridge, so it came without a format change.
 
+The player's inventory and craft queue are saved in the `"fleet"`'s
+`"pack"` key (`"inventory"`, `"queue"`). A save without it, from when each
+bridge kept its own craft queue and an "active" bridge was built from,
+moves every building (every item that can be placed) out of every bridge
+into the player's inventory as it loads; whatever else the bridges hold
+stays there. A bridge's old craft queue is dropped, its ingredients back in
+that bridge, and the old "active" key is ignored, so this too came without
+a format change.
+
 A tutorial's game carries a `"tutorial"` key in its `"world"`: the step under
 way and its tasks done (by id, so reordering the steps doesn't break a
 save), the counts its checks compare with, the target sector, whether it's

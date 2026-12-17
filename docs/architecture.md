@@ -14,10 +14,10 @@ One directory per layer under `src/`; includes name their layer
     (`footprint_of`, e.g. 2x2 collectors), the collectors' rates and buffers
     (`CollectorSpec`), belts (`Conveyor`, `Tunnel`), unloaders and the
     storage they take from, providers, docking ports, machines and which recipes they run, the
-    `make_building` factory and `Inventory` (the bridge's, and building
-    buffers).
+    `make_building` factory and `Inventory` (the bridges', the player's, and
+    building buffers).
   - `recipes.h/.cpp` — every `Recipe` (inputs, outputs, time, the
-    `CraftCategory` of machine that makes it, and whether the bridge can
+    `CraftCategory` of machine that makes it, and whether the player can
     hand-craft it); a building's cost is the recipe that makes its item.
   - `ship.h/.cpp` — `Ship`: the build grid (its layout's hull, and
     buildings stored at their top-left cell), placement / removal rules,
@@ -27,7 +27,11 @@ One directory per layer under `src/`; includes name their layer
   - `player.h/.cpp` — `Player`: the ship they stand on and where, in
     `kPlayerUnits` per cell; walking (across docked ports, never off the
     hull) and how far they reach (`reaches`). `World` owns one, and walks
-    it each tick the way the UI last asked (`set_walk`).
+    it each tick the way the UI last asked (`set_walk`), and moves items by
+    hand between their pack and a bridge or cargo hold in reach
+    (`take_items`, `put_items`).
+  - `pack.h/.cpp` — `Pack`: the player's inventory, which every ship builds
+    from (`Ship::stock`), and their hand-crafting queue. `Fleet` owns it.
   - `ship_layout.h/.cpp` — the `ShipLayout`s a ship is built in: each one's
     hull, bridge and engines, its cost, and the tech that unlocks it.
   - `sector.h/.cpp` — the `StarMap` of `Sector`s (links, what's left to
@@ -67,8 +71,8 @@ One directory per layer under `src/`; includes name their layer
   - `fleet.h/.cpp` — `Fleet`: the player's ships (`FleetShip`: an id, a
     name, a `Ship` and the sector it's in), the `Progress` they share,
     building a new ship in a layout (`launch`), docks between ships and
-    their lanes (`dock`, `cross_docks`), docked groups and their active
-    bridge (`group`, `settle_groups`), what providers take
+    their lanes (`dock`, `cross_docks`), docked groups (`group`,
+    `settle_groups`, which also points every ship's stock at the pack), what providers take
     (`limit_providers`), and their passing it straight on to deliveries
     (`link`).
   - `world.h/.cpp` — `World`: owns all state (the star map and the
@@ -110,8 +114,9 @@ One directory per layer under `src/`; includes name their layer
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
     ship, following the player on their group), the player's figure (pixel
     art drawn in code) and their reach: building, removing, copying and pasting with the mouse.
-  - `ui_panels.cpp` — the bridge panel (left: Build, Craft and Cargo tabs
-    over the craft queue), the war effort's tracker, and the inspector window.
+  - `ui_panels.cpp` — the left panel (Build, Craft and Items tabs over the
+    craft queue, all the player's), the war effort's tracker, and the
+    inspector window (with "By hand", taking and putting items).
   - `ui_shop.cpp` — the Shop: the full-screen tech tree, the research
     chains under it, and the details of what's picked.
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and
