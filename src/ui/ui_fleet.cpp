@@ -197,6 +197,12 @@ void DrawFleetPanel(World& world, float width) {
         }
         if (statuses.empty())
             statuses.push_back({"No route", theme::kTextDim});
+        // Where the player is.
+        if (std::find(group.begin(), group.end(), world.get_player().ship) != group.end())
+            statuses.insert(statuses.begin(),
+                            {"You're aboard" + (group.size() > 1 ? " " + fleet.find(world.get_player().ship)->name
+                                                                  : std::string()),
+                             theme::kGhost});
         float h = pad + line * 2.0f + pad;
         for (const Status& st : statuses)
             h += ImGui::CalcTextSize(st.text.c_str(), nullptr, false, wrap).y;
@@ -259,7 +265,7 @@ void DrawFleetPanel(World& world, float width) {
     ImGui::EndChild();
     // A ship's row shows that ship's grid: off the star map, too.
     if (show) {
-        SwitchToShip(*show);
+        ViewRemotely(*show);
         ShowStarMap(false);
     }
 }
@@ -274,7 +280,7 @@ void CycleShip(const Fleet& fleet, int step) {
     const int here = fleet.group(g_fleet.current).front();
     for (int i = 0; i < n; ++i)
         if (tabs[static_cast<std::size_t>(i)] == here) {
-            SwitchToShip(tabs[static_cast<std::size_t>((i + step + n) % n)]);
+            ViewRemotely(tabs[static_cast<std::size_t>((i + step + n) % n)]);
             return;
         }
 }
@@ -1014,7 +1020,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     } else if (ImGui::IsItemDeactivated() && !m.dragged) {
         if (hovered_ship)
-            SwitchToShip(*hovered_ship);  // a click on a ship: show it
+            ViewRemotely(*hovered_ship);  // a click on a ship: show it, remotely
         else
             m.selected = hovered;  // a click: pick a sector, or nothing
     }

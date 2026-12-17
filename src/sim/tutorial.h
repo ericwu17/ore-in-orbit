@@ -59,9 +59,9 @@ constexpr const char* kTutorialOutroText =
 // World::signal_tutorial.
 enum class TutorialSignal {
     Zoomed,                // zoomed the ship view in or out
-    Panned,                // panned the ship view
+    Panned,                // walked the player, or panned the ship view
     TurnedView,            // turned the ship view a quarter
-    OpenedCargo,           // the bridge panel's Cargo tab
+    OpenedCargo,           // the left panel's Items tab (the player's inventory)
     InspectedBridge,       // clicked a bridge, opening its inspector
     OpenedCraftTab,        // the bridge panel's Craft tab
     OpenedDeliveries,      // dropped the deliveries list down
@@ -74,6 +74,8 @@ enum class TutorialSignal {
     PastedSettings,        // Shift+left-click pasted a building's settings
     CopiedBlueprint,       // copied part of a ship
     PastedBlueprint,       // pasted a copy
+    PlannedGhost,          // placed a building as a ghost (see ghosts.h)
+    TookItems,             // took items from a bridge or cargo hold, by hand
 };
 
 struct TutorialContext;  // what a check looks at (tutorial.cpp)

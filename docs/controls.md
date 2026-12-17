@@ -8,11 +8,14 @@
   then the Shop; then Build a new ship,
   the encyclopedia, the inspector, the keys
   overlay, the star map, the
-  Blueprints window), and then opens the pause menu, whose Main menu saves
+  Blueprints window), then leaves remote view, and then opens the pause menu, whose Main menu saves
   the game. The pause menu's settings set the effects and music volumes and
   rebind the keys.
 - **W A S D** (hold): walk the player (see [The player](design.md#the-player));
-  on another ship's group, and on the star map, pan instead.
+  in remote view, and on the star map, pan instead.
+- **V**: remote view (see [Remote view](design.md#remote-view)), of the
+  ship shown; again, back to the player. In remote view, building plans
+  ghosts and right click marks buildings for removal.
 - **Left click / drag**: build the selected item on the grid, within the
   player's reach and from their inventory; otherwise it's planned as a
   ghost, built when they come (see [Ghosts](design.md#ghosts-and-removal-marks)). A quick drag
@@ -46,14 +49,14 @@
   an item selected, a left drag builds.
 - **M**: the star map; click a sector for its details, and to jump the
   ship shown there; hover a ship's marker for its name, and click it to
-  switch to that ship. W A S D or drag to pan, mouse wheel to zoom.
+  show that ship in remote view. W A S D or drag to pan, mouse wheel to zoom.
 - **, / .**: turn the view of the ship (or docked group) shown a quarter
   left / right (or the arrow buttons at the grid's top-right corner); it
   swings round in a quick animation.
-- **[ / ]**: show the previous / next ship of the fleet (or click its row
-  in the fleet panel; double-click a row to rename the ship).
+- **[ / ]**: show the previous / next ship of the fleet in remote view (or
+  click its row in the fleet panel; double-click a row to rename the ship).
 - **1–9**: pick the item to build. The palette lists every building
-  unlocked, in a fixed order (faded when there are none in the bridge), so
+  unlocked, in a fixed order (faded when the player has none), so
   the keys stay put. **R** / **Shift+R**: turn what's being built (or a
   blueprint being pasted) clockwise / back.
 - **Q** over a building: pick it to build, facing the same way and with its

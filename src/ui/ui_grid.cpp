@@ -426,13 +426,14 @@ void BuildDrag(World& world, Ship& ship, BuildHistory& history, const Placement&
         const Direction facing = pl.local_direction(build.facing);
         const GridPos anchor = AnchorAt(pl, pl.cell(p), footprint_of(kind, facing));
         const GridSize size = footprint_of(kind, facing);
-        if (!world.player_reaches(build.drag_ship, anchor, size) ||
+        if (!InReach(world, build.drag_ship, anchor, size) ||
             ship.can_place(kind, anchor, facing) == BuildResult::NoneInInventory) {
             history.touch_ghost(plans, anchor);
             result = plans.plan(ship, GhostPiece(kind, anchor, facing));
             if (result == BuildResult::Ok && plans.ghost_at(anchor)) {
                 build.drag_placed.push_back(anchor);
                 PlayUi(audio::Sound::BuildBlueprintPlace, 0.6f);
+                TutorialSignalUi(TutorialSignal::PlannedGhost);
             }
             prev = p;
             continue;
@@ -483,7 +484,8 @@ void RemoveDrag(World& world, Ship& ship, int ship_id, GridPos cell) {
             SetBuildMessage(BuildResult::NothingThere);
         return;
     }
-    if (world.player_reaches_building(ship_id, cell)) {
+    const GridPos anchor = *ship.anchor_of(cell);
+    if (InReach(world, ship_id, anchor, ship.building_anchored_at(anchor)->footprint())) {
         history.touch(ship, cell);
         const BuildResult r = ship.remove_building(cell);
         if (r == BuildResult::Ok) {
@@ -493,7 +495,6 @@ void RemoveDrag(World& world, Ship& ship, int ship_id, GridPos cell) {
             SetBuildMessage(r);
         return;
     }
-    const GridPos anchor = *ship.anchor_of(cell);
     if (plans.marked(anchor)) {
         if (clicked) {
             history.touch_mark(ship, plans, cell);
@@ -602,6 +603,23 @@ void DrawPlansCount(ImDrawList* draw, const std::vector<Shown>& view, const Inve
     draw->AddText(ImVec2(min.x + pad.x, min.y + pad.y), theme::U32(theme::kGhost), text.c_str());
     if (!need.empty())
         draw->AddText(ImVec2(min.x + pad.x, min.y + pad.y + line), theme::U32(theme::kGhostLacking), need.c_str());
+}
+
+// Remote view's marks on the grid from `min` to `max`: a blue frame round
+// it, and a banner at the top naming the ship shown and where it is.
+void DrawRemoteFrame(ImDrawList* draw, const World& world, int ship, ImVec2 min, ImVec2 max) {
+    draw->AddRect(min, max, theme::U32(theme::kGhost, 0.9f), 0.0f, 0, 3.0f);
+    const FleetShip* s = world.get_fleet().find(ship);
+    if (!s)
+        return;
+    const std::string text = "Remote view: " + s->name + ", at " + world.get_map().at(s->sector).name + "  (" +
+                             KeyName(Action::RemoteView) + " or " + KeyName(Action::Pause) + ": back to you)";
+    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+    const ImVec2 pad = ImGui::GetStyle().FramePadding;
+    const ImVec2 at(std::floor((min.x + max.x - size.x) * 0.5f), min.y + pad.y * 2.0f);
+    draw->AddRectFilled(ImVec2(at.x - pad.x, at.y - pad.y), ImVec2(at.x + size.x + pad.x, at.y + size.y + pad.y),
+                        theme::U32(theme::kShadow, 0.8f), ImGui::GetStyle().FrameRounding);
+    draw->AddText(at, theme::U32(theme::kGhost), text.c_str());
 }
 
 // The ship of `view` that view cell `v` belongs to: the one with hull there,
@@ -1374,10 +1392,12 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     for (const Shown& s : view)
         if (s.fleet_ship->id == player.ship)
             player_shown = &s;
+    // In remote view, they stand still and the pan keys pan.
+    const Shown* walker = g_fleet.remote ? nullptr : player_shown;
     {
         const ImVec2 keys = KeyPanDelta();  // which way the view would pan: the other way from walking
         const GridPos screen{keys.x < 0.0f ? 1 : keys.x > 0.0f ? -1 : 0, keys.y < 0.0f ? 1 : keys.y > 0.0f ? -1 : 0};
-        const GridPos way = player_shown ? turn_step(screen, 4 - g_camera.turns) : GridPos{0, 0};
+        const GridPos way = walker ? turn_step(screen, 4 - g_camera.turns) : GridPos{0, 0};
         world.set_walk(way.x, way.y);
         if (way.x != 0 || way.y != 0)
             TutorialSignalUi(TutorialSignal::Panned);
@@ -1387,10 +1407,10 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     ImVec2 panned;
     const bool panning = UpdateCamera(extent, focus.at.cell({kShipGridSize / 2, kShipGridSize / 2}), canvas_min,
-                                      canvas_size, !player_shown, panned);
+                                      canvas_size, !walker, panned);
     // Following the player: they stay inside the middle of the canvas, the
     // view moving only once they walk past kFollowMargin of it.
-    if (player_shown) {
+    if (walker) {
         const ImVec2 at = PlayerOnScreen(player, player_shown->at, ImVec2(canvas_min.x + g_camera.offset.x,
                                                                           canvas_min.y + g_camera.offset.y),
                                          g_camera.cell);
@@ -1722,7 +1742,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         }
         const ImVec2 at = PlayerOnScreen(player, player_shown->at, view_origin, cell);
         const bool building = g_build.selected || bp.tool == Tool::Paste || ImGui::IsMouseDown(ImGuiMouseButton_Right);
-        if (building && !dock.ship && !new_layout) {
+        if (building && !dock.ship && !new_layout && walker) {
             const float r = static_cast<float>(kPlayerReach) * cell;
             draw->AddCircleFilled(at, r, theme::U32(theme::kPlayerReach, 0.06f), 64);
             draw->AddCircle(at, r, theme::U32(theme::kPlayerReach, 0.45f), 64, std::max(1.0f, cell * 0.06f));
@@ -1808,7 +1828,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             // a ghost: outlined blue.
             BuildResult r = ship.can_place(*selected, anchor, facing);
             const bool reached =
-                world.player_reaches(ship_id, anchor, local_size) && r != BuildResult::NoneInInventory;
+                InReach(world, ship_id, anchor, local_size) && r != BuildResult::NoneInInventory;
             if (!reached)
                 r = fleet.find(ship_id)->plans.can_plan(ship, *selected, anchor, facing);
             // A tunnel: its other end, or how far off that can go.
@@ -1855,6 +1875,8 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             DrawShipName(draw, ImVec2(middle.x + r.x, middle.y + r.y), s.fleet_ship->name);
         }
     DrawPlansCount(draw, view, fleet.get_pack().get_inventory(), canvas_min);
+    if (g_fleet.remote)
+        DrawRemoteFrame(draw, world, focus.fleet_ship->id, canvas_min, canvas_max);
 
     // The tooltip of the building under the mouse, once it has rested there
     // a moment with no button down (not while building past it).

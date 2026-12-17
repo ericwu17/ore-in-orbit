@@ -337,9 +337,9 @@ void DrawHintBar(ImVec2 min, float width) {
             if (const char* name = SettingsName(*g_settings.copied))
                 ImGui::TextColored(theme::kAccent, "Holding: %s", name);
     } else if (g_build.selected) {
-        Hint("LMB", "build (out of reach: a ghost)");
-        Hint("RMB", "remove (out of reach: mark)");
-        Hint(PanKeys().c_str(), "walk");
+        Hint("LMB", g_fleet.remote ? "plan a ghost" : "build (out of reach: a ghost)");
+        Hint("RMB", g_fleet.remote ? "mark for removal" : "remove (out of reach: mark)");
+        Hint(PanKeys().c_str(), g_fleet.remote ? "pan" : "walk");
         if (is_rotatable(*g_build.selected)) {
             std::string facing = std::string("turn (now ") + DirectionName(g_build.facing) + ")";
             Hint(TurnKeys().c_str(), facing.c_str());
@@ -353,7 +353,8 @@ void DrawHintBar(ImVec2 min, float width) {
              "turn the view");
         Hint(KeyName(Action::Pick), "pick the building under the mouse");
         Hint(BuildKeys().c_str(), "build");
-        Hint(PanKeys().c_str(), "walk");
+        Hint(PanKeys().c_str(), g_fleet.remote ? "pan" : "walk");
+        Hint(KeyName(Action::RemoteView), g_fleet.remote ? "back to you" : "remote view");
         Hint("Drag", "pan");
         Hint("Shift", "settings");
     }
@@ -372,27 +373,23 @@ bool TopBarButton(theme::PixelIcon icon, const char* label, Action key, bool ope
     return pressed;
 }
 
+// Out of remote view, the grid shows the player's group: when it isn't the
+// one shown (their ship undocked or left on its route, or remote view was
+// just left), it switches to it.
+void FollowPlayer(World& world) {
+    Fleet& fleet = world.get_fleet();
+    if (g_fleet.remote)
+        return;
+    const int player_ship = world.get_player().ship;
+    const std::vector<int> group = fleet.group(CurrentShip(fleet).id);
+    if (fleet.find(player_ship) && std::find(group.begin(), group.end(), player_ship) == group.end())
+        SwitchToShip(player_ship, false);
+}
+
 // The bar across the top of the game screen (`width` across): the pause
 // menu, the windows and views (the star map, the Shop, the encyclopedia,
 // the war effort's deliveries, the blueprint library), and on the right
 // the currency to spend and the keys overlay.
-// When the player's ship leaves the group on screen (undocking, or off on
-// its route), the view goes with them; picking another ship to show doesn't.
-void FollowPlayer(World& world) {
-    Fleet& fleet = world.get_fleet();
-    FleetUiState& f = g_fleet;
-    const int current = CurrentShip(fleet).id;
-    const int player_ship = world.get_player().ship;
-    const std::vector<int> group = fleet.group(current);
-    bool here = std::find(group.begin(), group.end(), player_ship) != group.end();
-    if (!here && f.player_was_shown && current == f.last_shown && fleet.find(player_ship)) {
-        SwitchToShip(player_ship, false);
-        here = true;
-    }
-    f.player_was_shown = here;
-    f.last_shown = CurrentShip(fleet).id;
-}
-
 void DrawTopBar(World& world, bool& paused, float width) {
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const float fh = ImGui::GetFrameHeight();
@@ -481,7 +478,8 @@ void DrawKeysWindow() {
         {"Shift+RMB", "Copy a building's settings"},
         {"Shift+LMB / drag", "Paste them onto buildings that can take them"},
         {"Wheel", "Zoom"},
-        {pan.c_str(), "Walk the player (on the star map, or another ship's view: pan)"},
+        {pan.c_str(), "Walk the player (on the star map, or in remote view: pan)"},
+        {KeyName(Action::RemoteView), "Remote view: look around freely, building plans ghosts (again: back to you)"},
         {"LMB drag", "Pan, with nothing selected to build (on the star map: always)"},
         {build.c_str(), "Pick the item to build (again: build nothing)"},
         {"RMB a palette icon", "Hand-craft one (Shift: 5)"},
@@ -493,7 +491,7 @@ void DrawKeysWindow() {
         {KeyName(Action::Blueprints), "Blueprint library"},
         {KeyName(Action::Encyclopedia), "Encyclopedia (over a building: look it up)"},
         {KeyName(Action::StarMap), "Star map"},
-        {ships.c_str(), "Previous / next ship"},
+        {ships.c_str(), "Previous / next ship, in remote view"},
         {KeyName(Action::KeysList), "This list"},
         {KeyName(Action::Pause), "Put the tool away, close what's open, then pause"},
     };
@@ -626,6 +624,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             ShowStarMap(false);
         else if (bp.show_library)
             bp.show_library = false;
+        else if (g_fleet.remote)
+            LeaveRemoteView();
         else {
             paused = true;
             PlayUi(audio::Sound::UiPanelOpen);
@@ -649,6 +649,13 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             CycleShip(world.get_fleet(), 1);
         if (ActionPressed(Action::StarMap))
             ShowStarMap(!g_map.shown);
+        if (ActionPressed(Action::RemoteView)) {
+            if (g_fleet.remote)
+                LeaveRemoteView();
+            else
+                ViewRemotely(current.id);
+            ShowStarMap(false);
+        }
         const std::vector<ItemKind> list = BuildList(ship);
         for (std::size_t i = 0; i < std::min<std::size_t>(list.size(), 9); ++i)
             if (ActionPressed(static_cast<Action>(static_cast<int>(Action::Build1) + static_cast<int>(i))))

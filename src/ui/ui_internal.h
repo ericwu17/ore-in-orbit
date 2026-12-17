@@ -119,6 +119,7 @@ enum class Action {
     KeysList,
     TurnViewLeft,  // the ship view a quarter turn
     TurnViewRight,
+    RemoteView,  // look around the fleet away from the player, and back
     PanUp,  // the pan keys are held down
     PanLeft,
     PanDown,
@@ -362,11 +363,11 @@ struct FleetUiState {
     // The ship last scrolled into view in the fleet list (a group's first
     // ship): the one shown scrolls into view when it changes.
     std::optional<int> list_in_view;
-    // Whether the player was on the group shown last frame, and which ship
-    // was shown: when the player's ship leaves that group (undocking, or on
-    // its route), the view goes with them (see FollowPlayer).
-    bool player_was_shown = false;
-    int last_shown = 0;
+    // Remote view: the grid shows `current`'s group however far the player
+    // is, panned freely, and building there plans ghosts and removal marks
+    // (see ghosts.h). Otherwise it always shows the player's group,
+    // following them (see FollowPlayer).
+    bool remote = false;
 };
 extern FleetUiState g_fleet;
 
@@ -448,6 +449,13 @@ void ToggleSelected(ItemKind kind);
 // Shows ship `id` (its own camera, nothing inspected), with a sound. One in
 // the same docked group as the ship shown (`same_view`) keeps the view.
 void SwitchToShip(int id, bool same_view = false);
+// Shows ship `id` in remote view (the fleet list, [ and ], the star map).
+void ViewRemotely(int id);
+// Leaves remote view, back to the player.
+void LeaveRemoteView();
+// Whether the player reaches the cells from `min`, `size` across, of ship
+// `ship`: never in remote view, where building plans ghosts.
+bool InReach(const World& world, int ship, GridPos min, GridSize size);
 // Starts placing a new ship in layout `layout` (an index into
 // all_layouts()), built by ship `from`, on the grid (see FleetUiState):
 // closes the Build a new ship window and the star map, and puts away what

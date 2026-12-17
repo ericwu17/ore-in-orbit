@@ -68,9 +68,8 @@ void CommitBuildActions(const Fleet& fleet) {
 
 void UndoBuildAction(World& world, int ship_id) {
     FleetShip& s = *world.get_fleet().find(ship_id);
-    const UndoOutcome outcome = History(ship_id).undo(s.ship, s.plans, [&](GridPos min, GridSize size) {
-        return world.player_reaches(ship_id, min, size);
-    });
+    const UndoOutcome outcome = History(ship_id).undo(
+        s.ship, s.plans, [&](GridPos min, GridSize size) { return InReach(world, ship_id, min, size); });
     if (outcome.result != UndoResult::Ok) {
         SetMessage(describe(outcome));
         PlayUi(audio::Sound::BuildInvalid);
@@ -148,6 +147,23 @@ void SwitchToShip(int id, bool same_view) {
     }
     f.current = id;
     f.renaming.reset();
+}
+
+void ViewRemotely(int id) {
+    if (!g_fleet.remote)
+        PlayUi(audio::Sound::UiPanelOpen);
+    g_fleet.remote = true;
+    SwitchToShip(id);
+}
+
+void LeaveRemoteView() {
+    if (g_fleet.remote)
+        PlayUi(audio::Sound::UiPanelClose);
+    g_fleet.remote = false;
+}
+
+bool InReach(const World& world, int ship, GridPos min, GridSize size) {
+    return !g_fleet.remote && world.player_reaches(ship, min, size);
 }
 
 void StartPlacingShip(int from, std::size_t layout, std::optional<int> copy, bool copy_route) {

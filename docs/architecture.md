@@ -119,7 +119,7 @@ One directory per layer under `src/`; includes name their layer
     laid out, the hint bar, banners and message toasts, the Keys window and the pause
     menu.
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
-    ship, following the player on their group), the player's figure (pixel
+    ship, following the player on their group, free in remote view), the player's figure (pixel
     art drawn in code) and their reach: building, removing, copying and pasting with the mouse,
     and the ghosts and removal marks it plans (drawn over the buildings, and counted in a corner).
   - `ui_panels.cpp` — the left panel (Build, Craft and Items tabs over the
