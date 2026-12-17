@@ -14,7 +14,8 @@
 - **W A S D** (hold): walk the player (see [The player](design.md#the-player));
   on another ship's group, and on the star map, pan instead.
 - **Left click / drag**: build the selected item on the grid, within the
-  player's reach. A quick drag
+  player's reach and from their inventory; otherwise it's planned as a
+  ghost, built when they come (see [Ghosts](design.md#ghosts-and-removal-marks)). A quick drag
   leaves no gaps, and belts drawn by dragging face the way the drag goes,
   turning at corners. Belt tunnels go down one per click, showing what they
   would link to.
@@ -22,12 +23,13 @@
   move it and how you size it); pick a machine's recipe, a collector's target or a sorter's,
   unloader's item, a docking port's lane, and whether a machine or collector runs only while the
   bridge requests it. Inspecting the bridge lists its item requests, to
-  change, remove or add to, and on a docked ship, which bridge is active.
+  change, remove or add to.
   New machines, collectors, sorters,
   unloaders start with the settings last picked for their kind (but always run, not
   only on request).
 - **Right click / drag**: remove buildings within the player's reach and refund them (not the bridge
-  or the engines, which are part of the ship's layout).
+  or the engines, which are part of the ship's layout); out of reach, mark them for removal
+  (right click a marked one to clear its mark). Takes ghosts away anywhere.
 - **Shift + right click a building**: copy its settings (recipe, target or
   filter, and running only on request). **Shift + left click / drag**: paste them onto each building
   that can take them.
@@ -83,19 +85,21 @@
 
 Ctrl+Z (Cmd+Z on macOS) undoes the last build action on the ship shown,
 and again for the one before (up to 200 of them a ship, kept until the game
-is left; not saved). An action is one gesture: a click or a drag that built
-or removed (belts turned round corners included), a blueprint paste, a
-Shift-drag of settings, or one change in the inspector (a recipe, a
-collector's target, a filter, running only on request, the bridge's item
-requests).
+is left; not saved). An action is one gesture: a click or a drag that built,
+removed, planned ghosts or marked buildings (belts turned round corners
+included), a blueprint paste, a Shift-drag of settings, or one change in
+the inspector (a recipe, a collector's target, a filter, running only on
+request, the bridge's item requests).
 
-Undoing puts the setup back, not the items: what it takes away is
-refunded, with what it held, as a removal is; what it puts back is paid for
-again from the player's inventory, as placing is, and comes back empty,
-with its settings (whatever it held when removed stays with the player). It's all or
-nothing, and only while the ship still stands as the action left it: if a
-building it touched has been destroyed or changed since, something now
-stands in the way, or the player no longer has the buildings to put back,
+Undoing puts the setup back, not the items, and never waits on the player.
+What it built comes down where they reach it (refunded, with what it held,
+as a removal is) and is marked for removal where they don't. What it removed
+goes back where they reach it and have it (paid for again from their
+inventory, empty, with its settings), and as a ghost elsewhere. The ghosts
+it planned go (and those built since come down or are marked, as above),
+and its marks are cleared. The message says what's left to walk to. Only
+while the ship still stands as the action left it: if a building it touched
+has been destroyed or changed since, or something now stands in the way,
 nothing changes, the message says why, and that action is skipped, so the
 next Ctrl+Z goes on to the one before.
 
@@ -116,11 +120,14 @@ centered on the grid alike), so a hauler set up once can be laid out again
 on an empty one; it doesn't turn. Saved in the Blueprints window, it keeps
 its place ("ship_x" and "ship_y" in its text).
 
-Pasting is all or nothing: the buildings go down only if every one fits,
-on hull, and the bridge has everything it takes; otherwise nothing
-changes, the pieces in the way show red, and the message says what's
-missing. An identical building already in place counts as done and costs
-nothing. A recipe not unlocked yet is left unset.
+Pasting plans every building as a ghost (see
+[Ghosts](design.md#ghosts-and-removal-marks)), which the player builds as
+they reach them, from anywhere and with nothing in hand. It's all or
+nothing: the ghosts go down only if every one fits, on hull and clear of
+buildings and other ghosts; otherwise nothing changes, the pieces in the
+way show red, and the message says why. An identical building or ghost
+already in place counts as done. A recipe not unlocked yet is left unset
+when the ghost is built.
 
 The Blueprints window (B) keeps copies by name, in a library every game
 shares, in the `blueprints/` folder next to `saves/` (see [Saves](saves.md)). Each

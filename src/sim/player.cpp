@@ -130,13 +130,21 @@ std::optional<UnitPos> player_on(const Player& player, const Fleet& fleet, int s
 }
 
 bool reaches(const Player& player, const Fleet& fleet, int ship, GridPos min, GridSize size) {
+    return reach_distance(player, fleet, ship, min, size).has_value();
+}
+
+std::optional<std::int64_t> reach_distance(const Player& player, const Fleet& fleet, int ship, GridPos min,
+                                           GridSize size) {
     const std::optional<UnitPos> p = player_on(player, fleet, ship);
     if (!p)
-        return false;
+        return std::nullopt;
     const std::int64_t nx = std::clamp(p->x, min.x * kPlayerUnits, (min.x + size.w) * kPlayerUnits);
     const std::int64_t ny = std::clamp(p->y, min.y * kPlayerUnits, (min.y + size.h) * kPlayerUnits);
     const std::int64_t ddx = nx - p->x;
     const std::int64_t ddy = ny - p->y;
     const std::int64_t reach = static_cast<std::int64_t>(kPlayerReach) * kPlayerUnits;
-    return ddx * ddx + ddy * ddy <= reach * reach;
+    const std::int64_t d2 = ddx * ddx + ddy * ddy;
+    if (d2 > reach * reach)
+        return std::nullopt;
+    return d2;
 }

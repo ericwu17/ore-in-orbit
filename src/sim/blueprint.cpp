@@ -97,6 +97,22 @@ std::optional<Blueprint> copy_ship(const Ship& ship) {
     return std::move(copy->first);
 }
 
+int apply_settings(Ship& ship, GridPos at, const BlueprintBuilding& want) {
+    const Building* b = ship.building_anchored_at(at);
+    assert(b);
+    const BlueprintBuilding now = blueprint_building(*b, at);
+    int skipped = 0;
+    if (want.recipe != now.recipe && !ship.set_recipe(at, want.recipe))
+        ++skipped;
+    if (want.target && want.target != now.target)
+        ship.set_collector_target(at, *want.target);
+    if (want.filter != now.filter)
+        ship.set_filter(at, want.filter);
+    if (want.only_when_requested != now.only_when_requested)
+        ship.set_only_when_requested(at, want.only_when_requested);
+    return skipped;
+}
+
 Inventory blueprint_cost(const Blueprint& blueprint) {
     Inventory cost;
     for (const BlueprintBuilding& b : blueprint.buildings)

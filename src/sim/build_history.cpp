@@ -18,24 +18,12 @@ std::string count_of(int n, const char* one, const char* many) {
     return std::to_string(n) + " " + (n == 1 ? one : many);
 }
 
-// Sets the building at `at` to `want`'s settings, changing only those that
-// differ (each change refunds what it held, as in the inspector). Returns
-// how many recipes couldn't be set back (no longer allowed): those are
-// left as they are.
-int restore_settings(Ship& ship, GridPos at, const BlueprintBuilding& want) {
-    const Building* b = ship.building_anchored_at(at);
-    assert(b);
-    const BlueprintBuilding now = blueprint_building(*b, at);
-    int skipped = 0;
-    if (want.recipe != now.recipe && !ship.set_recipe(at, want.recipe))
-        ++skipped;
-    if (want.target && want.target != now.target)
-        ship.set_collector_target(at, *want.target);
-    if (want.filter != now.filter)
-        ship.set_filter(at, want.filter);
-    if (want.only_when_requested != now.only_when_requested)
-        ship.set_only_when_requested(at, want.only_when_requested);
-    return skipped;
+// The ghost with its top-left cell at `at`, if there is one.
+std::optional<BlueprintBuilding> ghost_record(const Plans& plans, GridPos at) {
+    const BlueprintBuilding* g = plans.ghost_at(at);
+    if (!g || g->offset != at)
+        return std::nullopt;
+    return *g;
 }
 
 bool same_requests(const std::vector<ItemStack>& a, const std::vector<ItemStack>& b) {
@@ -74,6 +62,23 @@ std::string describe(const BuildAction& action) {
         parts.push_back("rebuilding " + count_of(rebuilt, "building", "buildings"));
     if (settings > 0)
         parts.push_back("the settings of " + count_of(settings, "building", "buildings"));
+    int planned = 0, unplanned = 0, marked = 0, unmarked = 0;
+    for (const GhostChange& g : action.ghosts) {
+        planned += g.after ? 1 : 0;
+        unplanned += g.before && !g.after ? 1 : 0;
+    }
+    for (const MarkChange& m : action.marks) {
+        marked += m.after && !m.before ? 1 : 0;
+        unmarked += m.before && !m.after ? 1 : 0;
+    }
+    if (planned > 0)
+        parts.push_back("planning " + count_of(planned, "ghost", "ghosts"));
+    if (unplanned > 0)
+        parts.push_back("clearing " + count_of(unplanned, "ghost", "ghosts"));
+    if (marked > 0)
+        parts.push_back("marking " + count_of(marked, "building", "buildings") + " for removal");
+    if (unmarked > 0)
+        parts.push_back("unmarking " + count_of(unmarked, "building", "buildings"));
     if (action.requests_changed)
         parts.push_back("the bridge's requests");
     if (parts.empty())
@@ -87,8 +92,19 @@ std::string describe(const BuildAction& action) {
 std::string describe(const UndoOutcome& outcome) {
     const std::string what = describe(outcome.action);
     switch (outcome.result) {
-    case UndoResult::Ok:
-        return "Undone: " + what;
+    case UndoResult::Ok: {
+        std::string text = "Undone: " + what;
+        if (outcome.ghosts > 0 || outcome.marks > 0) {
+            text += " (";
+            if (outcome.ghosts > 0)
+                text += count_of(outcome.ghosts, "ghost", "ghosts") + " to build";
+            if (outcome.marks > 0)
+                text += (outcome.ghosts > 0 ? ", " : "") + count_of(outcome.marks, "building", "buildings") +
+                        " marked for removal";
+            text += ": walk there to finish)";
+        }
+        return text;
+    }
     case UndoResult::NothingToUndo:
         return "Nothing to undo";
     case UndoResult::Changed:
@@ -133,7 +149,26 @@ void BuildHistory::touch_requests(const Bridge& bridge) {
     }
 }
 
-bool BuildHistory::commit(const Ship& ship) {
+void BuildHistory::touch_ghost(const Plans& plans, GridPos cell) {
+    const BlueprintBuilding* ghost = plans.ghost_at(cell);
+    const GridPos at = ghost ? ghost->offset : cell;
+    is_open = true;
+    const auto same = [&](const GhostChange& g) { return g.at == at; };
+    if (std::none_of(open.ghosts.begin(), open.ghosts.end(), same))
+        open.ghosts.push_back({at, ghost_record(plans, at), std::nullopt});
+}
+
+void BuildHistory::touch_mark(const Ship& ship, const Plans& plans, GridPos cell) {
+    if (!ship.in_bounds(cell))
+        return;
+    const GridPos at = ship.anchor_of(cell).value_or(cell);
+    is_open = true;
+    const auto same = [&](const MarkChange& m) { return m.at == at; };
+    if (std::none_of(open.marks.begin(), open.marks.end(), same))
+        open.marks.push_back({at, plans.marked(at), false});
+}
+
+bool BuildHistory::commit(const Ship& ship, const Plans* plans) {
     if (!is_open)
         return false;
     BuildAction action;
@@ -142,6 +177,18 @@ bool BuildHistory::commit(const Ship& ship) {
         if (c.before != c.after)
             action.changes.push_back(std::move(c));
     }
+    if (plans) {
+        for (GhostChange& g : open.ghosts) {
+            g.after = ghost_record(*plans, g.at);
+            if (g.before != g.after)
+                action.ghosts.push_back(std::move(g));
+        }
+        for (MarkChange& m : open.marks) {
+            m.after = plans->marked(m.at);
+            if (m.before != m.after)
+                action.marks.push_back(m);
+        }
+    }
     if (open.requests_changed && !same_requests(open.requests_before, ship.get_bridge().get_requests())) {
         action.requests_changed = true;
         action.requests_before = std::move(open.requests_before);
@@ -149,7 +196,7 @@ bool BuildHistory::commit(const Ship& ship) {
     }
     open = {};
     is_open = false;
-    if (action.changes.empty() && !action.requests_changed)
+    if (action.changes.empty() && action.ghosts.empty() && action.marks.empty() && !action.requests_changed)
         return false;
     done.push_back(std::move(action));
     if (done.size() > kMaxActions)
@@ -231,7 +278,122 @@ UndoOutcome BuildHistory::undo(Ship& ship) {
     }
     for (const BuildChange& c : action.changes)
         if (c.before)
-            outcome.settings_skipped += restore_settings(ship, c.at, *c.before);
+            outcome.settings_skipped += apply_settings(ship, c.at, *c.before);
+    if (action.requests_changed)
+        restore_requests(ship.get_bridge(), action.requests_before);
+    outcome.result = UndoResult::Ok;
+    return outcome;
+}
+
+UndoOutcome BuildHistory::undo(Ship& ship, Plans& plans, const ReachTest& reach) {
+    commit(ship, &plans);
+    UndoOutcome outcome;
+    if (done.empty())
+        return outcome;
+    outcome.action = std::move(done.back());
+    done.pop_back();
+    const BuildAction& action = outcome.action;
+
+    // The ship must still stand as the action left it.
+    for (const BuildChange& c : action.changes) {
+        if (building_record(ship, c.at) != c.after) {
+            outcome.result = UndoResult::Changed;
+            return outcome;
+        }
+    }
+
+    // What goes back must fit once what the action built and planned is
+    // gone (or marked to go: a ghost can wait on it).
+    std::vector<GridPos> going;
+    for (const BuildChange& c : action.changes)
+        if (structural(c) && c.after)
+            going.push_back(c.at);
+    std::vector<GridPos> ghosts_going;
+    for (const GhostChange& g : action.ghosts)
+        if (g.after)
+            ghosts_going.push_back(g.at);
+    for (const BuildChange& c : action.changes) {
+        if (!structural(c) || !c.before)
+            continue;
+        const GridSize size = footprint_of(c.before->kind, c.before->facing);
+        for (int y = c.at.y; y < c.at.y + size.h; ++y) {
+            for (int x = c.at.x; x < c.at.x + size.w; ++x) {
+                const GridPos cell{x, y};
+                if (!ship.in_bounds(cell) || !ship.has_hull(cell)) {
+                    outcome.result = UndoResult::Blocked;
+                    return outcome;
+                }
+                const std::optional<GridPos> there = ship.anchor_of(cell);
+                const BlueprintBuilding* ghost = plans.ghost_at(cell);
+                if ((there && std::find(going.begin(), going.end(), *there) == going.end()) ||
+                    (ghost && std::find(ghosts_going.begin(), ghosts_going.end(), ghost->offset) ==
+                                  ghosts_going.end())) {
+                    outcome.result = UndoResult::Blocked;
+                    return outcome;
+                }
+            }
+        }
+    }
+
+    // Take away the ghosts it planned: those since built are taken away as
+    // buildings are, below.
+    std::vector<BlueprintBuilding> built_since;
+    for (auto g = action.ghosts.rbegin(); g != action.ghosts.rend(); ++g) {
+        if (!g->after)
+            continue;
+        if (ghost_record(plans, g->at) == g->after)
+            plans.unplan(g->at);
+        else if (const std::optional<BlueprintBuilding> b = building_record(ship, g->at);
+                 b && b->kind == g->after->kind && b->facing == g->after->facing)
+            built_since.push_back(*b);
+    }
+    // Take away what it built: where the player reaches, now; elsewhere,
+    // marked to go.
+    const auto take_away = [&](GridPos at) {
+        const Building* b = ship.building_anchored_at(at);
+        if (reach(at, b->footprint())) {
+            const BuildResult removed = ship.remove_building(at);
+            assert(removed == BuildResult::Ok);
+            (void)removed;
+        } else if (plans.mark(ship, at)) {
+            ++outcome.marks;
+        }
+    };
+    for (auto c = action.changes.rbegin(); c != action.changes.rend(); ++c)
+        if (structural(*c) && c->after)
+            take_away(c->at);
+    for (const BlueprintBuilding& b : built_since)
+        take_away(b.offset);
+    // Put back what it removed: where the player reaches it and has it,
+    // now; elsewhere, as a ghost.
+    for (const BuildChange& c : action.changes) {
+        if (!structural(c) || !c.before)
+            continue;
+        const BlueprintBuilding& b = *c.before;
+        if (reach(c.at, footprint_of(b.kind, b.facing)) &&
+            ship.place(b.kind, c.at, b.facing) == BuildResult::Ok) {
+            outcome.settings_skipped += apply_settings(ship, c.at, b);
+            continue;
+        }
+        BlueprintBuilding ghost = b;
+        ghost.offset = c.at;
+        if (plans.plan(ship, ghost) == BuildResult::Ok)
+            ++outcome.ghosts;
+    }
+    // The ghosts it took away, back; the marks, as they were.
+    for (const GhostChange& g : action.ghosts)
+        if (g.before)
+            plans.plan(ship, *g.before);
+    for (const MarkChange& m : action.marks) {
+        if (m.after && !m.before)
+            plans.unmark(ship, m.at);
+        else if (m.before && !m.after)
+            plans.mark(ship, m.at);
+    }
+    // The settings of what stayed.
+    for (const BuildChange& c : action.changes)
+        if (c.before && !structural(c))
+            outcome.settings_skipped += apply_settings(ship, c.at, *c.before);
     if (action.requests_changed)
         restore_requests(ship.get_bridge(), action.requests_before);
     outcome.result = UndoResult::Ok;

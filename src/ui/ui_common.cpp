@@ -61,13 +61,16 @@ void CommitBuildActions(const Fleet& fleet) {
             it = g_undo.erase(it);
             continue;
         }
-        it->second.commit(s->ship);
+        it->second.commit(s->ship, &s->plans);
         ++it;
     }
 }
 
-void UndoBuildAction(Ship& ship, int ship_id) {
-    const UndoOutcome outcome = History(ship_id).undo(ship);
+void UndoBuildAction(World& world, int ship_id) {
+    FleetShip& s = *world.get_fleet().find(ship_id);
+    const UndoOutcome outcome = History(ship_id).undo(s.ship, s.plans, [&](GridPos min, GridSize size) {
+        return world.player_reaches(ship_id, min, size);
+    });
     if (outcome.result != UndoResult::Ok) {
         SetMessage(describe(outcome));
         PlayUi(audio::Sound::BuildInvalid);

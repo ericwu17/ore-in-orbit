@@ -17,6 +17,7 @@
 // A bad save never asserts.
 #include "persistence/save_file.h"
 
+#include "persistence/blueprint_file.h"
 #include "persistence/json_io.h"
 #include "sim/building.h"
 #include "sim/fleet.h"
@@ -743,6 +744,22 @@ struct SaveAccess {
                          {"name", s->name},
                          {"sector", s->sector},
                          {"ship", save_ship(s->ship)}};
+            // Only with ghosts or removal marks (see ghosts.h).
+            if (!s->plans.get_ghosts().empty()) {
+                Blueprint ghosts;
+                ghosts.size = {kShipGridSize, kShipGridSize};
+                for (const auto& [k, g] : s->plans.get_ghosts())
+                    ghosts.buildings.push_back(g);
+                ship["ghosts"] = blueprint_to_json(ghosts);
+            }
+            if (!s->plans.get_marks().empty()) {
+                Json marks = Json::array();
+                for (const int k : s->plans.get_marks()) {
+                    const GridPos at = Plans::cell_of(k);
+                    marks.push_back({at.x, at.y});
+                }
+                ship["marks"] = std::move(marks);
+            }
             // Only while in transit.
             if (s->transit)
                 ship["transit"] = {{"from", s->transit->from},
@@ -826,6 +843,15 @@ struct SaveAccess {
             loaded->name = std::move(name);
             loaded->ship = load_ship(s.at("ship"), fleet.progress);
             loaded->sector = sector;
+            // Its plans, from saves since there were any: marks first, so
+            // ghosts can wait on them. One that no longer fits is dropped.
+            if (const auto marks = s.find("marks"); marks != s.end())
+                for (const Json& m : load_array(*marks, "removal marks"))
+                    loaded->plans.mark(loaded->ship, {static_cast<int>(load_int(m.at(0), 0, kShipGridSize - 1)),
+                                                      static_cast<int>(load_int(m.at(1), 0, kShipGridSize - 1))});
+            if (const auto ghosts = s.find("ghosts"); ghosts != s.end())
+                for (const BlueprintBuilding& g : blueprint_from_json(*ghosts).buildings)
+                    loaded->plans.plan(loaded->ship, g);
             fleet.ships.push_back(std::move(loaded));
             // Docked, with no route, in saves from before travel took time.
             if (const auto transit = s.find("transit"); transit != s.end()) {

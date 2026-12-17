@@ -192,9 +192,9 @@ void DrawCopyBox(ImDrawList* draw, const Ship& ship, GridPos a, GridPos b, const
 // there already), each piece that can't go down outlined (warning-colored
 // when it only lacks the items), and its bounds, good or bad. Returns the
 // plan.
-PastePlan DrawPasteGhost(ImDrawList* draw, const Ship& ship, const Blueprint& blueprint, GridPos at,
-                         const Placement& pl, ImVec2 origin, float cell) {
-    const PastePlan plan = plan_paste(ship, blueprint, at);
+PastePlan DrawPasteGhost(ImDrawList* draw, const Ship& ship, const Plans& plans, const Blueprint& blueprint,
+                         GridPos at, const Placement& pl, ImVec2 origin, float cell) {
+    const PastePlan plan = plan_ghost_paste(ship, plans, blueprint, at);
     for (const PasteEntry& e : plan.entries) {
         if (e.satisfied)
             continue;
@@ -216,9 +216,52 @@ PastePlan DrawPasteGhost(ImDrawList* draw, const Ship& ship, const Blueprint& bl
     }
     const auto [v, size] = ViewRect(pl, at, blueprint.size);
     const ImVec2 min = CellMin(origin, cell, v);
-    draw->AddRect(min, FootprintMax(min, cell, size), theme::U32(plan.ok() ? theme::kGood : theme::kBad), 0.0f, 0,
-                  2.0f);
+    draw->AddRect(min, FootprintMax(min, cell, size), theme::U32(plan.blocked == 0 ? theme::kGood : theme::kBad), 0.0f,
+                  0, 2.0f);
     return plan;
+}
+
+// Ship `s`'s ghosts, translucent and tinted blue (outlined amber when
+// neither `pack` nor its bridge has the building), and a red cross over each
+// building marked for removal (see ghosts.h).
+void DrawPlans(ImDrawList* draw, const FleetShip& s, const Inventory& pack, const Placement& pl, ImVec2 origin,
+               float cell) {
+    const Plans& plans = s.plans;
+    const ImVec2 clip_min = draw->GetClipRectMin(), clip_max = draw->GetClipRectMax();
+    const float line = std::max(1.5f, cell * 0.1f);
+    for (const auto& [k, g] : plans.get_ghosts()) {
+        const auto [v, size] = ViewRect(pl, g.offset, footprint_of(g.kind, g.facing));
+        const ImVec2 min = CellMin(origin, cell, v);
+        const ImVec2 max = FootprintMax(min, cell, size);
+        if (max.x < clip_min.x || max.y < clip_min.y || min.x > clip_max.x || min.y > clip_max.y)
+            continue;
+        DrawBuilding(draw, min, cell, size, g.kind, pl.direction(g.facing), 0.6f);
+        draw->AddRectFilled(min, max, theme::U32(theme::kGhost, 0.12f));
+        if (g.recipe && !g.recipe->outputs.empty())
+            DrawCornerItem(draw, min, max, cell, g.recipe->outputs.front().kind);
+        if (g.target)
+            DrawCornerItem(draw, min, max, cell, *g.target);
+        const bool can = Plans::affordable(g, pack, s.ship.inventory());
+        draw->AddRect(min, max, theme::U32(can ? theme::kGhost : theme::kGhostLacking, 0.9f), 0.0f, 0,
+                      std::max(1.0f, cell * 0.06f));
+    }
+    for (const int k : plans.get_marks()) {
+        const GridPos at = Plans::cell_of(k);
+        const Building* b = s.ship.building_anchored_at(at);
+        if (!b)
+            continue;
+        const auto [v, size] = ViewRect(pl, at, b->footprint());
+        const ImVec2 min = CellMin(origin, cell, v);
+        const ImVec2 max = FootprintMax(min, cell, size);
+        if (max.x < clip_min.x || max.y < clip_min.y || min.x > clip_max.x || min.y > clip_max.y)
+            continue;
+        const ImU32 red = theme::U32(theme::kRemovalMark, 0.9f);
+        const float inset = cell * 0.2f;
+        draw->AddRectFilled(min, max, theme::U32(theme::kRemovalMark, 0.15f));
+        draw->AddLine(ImVec2(min.x + inset, min.y + inset), ImVec2(max.x - inset, max.y - inset), red, line);
+        draw->AddLine(ImVec2(max.x - inset, min.y + inset), ImVec2(min.x + inset, max.y - inset), red, line);
+        draw->AddRect(min, max, red, 0.0f, 0, std::max(1.0f, cell * 0.06f));
+    }
 }
 
 // A belt tunnel's underground stretch, from cell `a` to cell `b`.
@@ -271,10 +314,43 @@ void ApplyLastSettings(Ship& ship, GridPos p, ItemKind kind) {
         ApplySettings(ship, p, last->second);
 }
 
+// A ghost of `kind` at `anchor` facing `facing`, with the settings last
+// picked for its kind, as a building placed there would get them.
+BlueprintBuilding GhostPiece(ItemKind kind, GridPos anchor, Direction facing) {
+    BlueprintBuilding piece;
+    piece.kind = kind;
+    piece.offset = anchor;
+    piece.facing = facing;
+    const auto last = g_settings.last.find(static_cast<int>(kind));
+    if (last != g_settings.last.end()) {
+        piece.recipe = last->second.recipe;
+        piece.target = last->second.target;
+        if (last->second.has_filter)
+            piece.filter = last->second.filter;
+        piece.only_when_requested = last->second.only_when_requested;
+    }
+    return piece;
+}
+
 // Turns the belt this drag put at `p` to face `facing` (taking it up and
 // putting it down again), so the one before a corner points round it.
-void RefaceDragged(Ship& ship, BuildHistory& history, GridPos p, ItemKind kind, Direction facing) {
+void RefaceDragged(Ship& ship, Plans& plans, BuildHistory& history, GridPos p, ItemKind kind, Direction facing) {
     const std::vector<GridPos>& placed = g_build.drag_placed;
+    if (std::find(placed.begin(), placed.end(), p) == placed.end())
+        return;
+    // A ghost it planned there turns the same way.
+    if (const BlueprintBuilding* ghost = plans.ghost_at(p);
+        ghost && ghost->offset == p && ghost->kind == kind && ghost->facing != facing) {
+        history.touch_ghost(plans, p);
+        BlueprintBuilding turned = *plans.unplan(p);
+        const Direction before = turned.facing;
+        turned.facing = facing;
+        if (plans.plan(ship, turned) != BuildResult::Ok) {
+            turned.facing = before;
+            plans.plan(ship, turned);
+        }
+        return;
+    }
     const Building* b = ship.building_anchored_at(p);
     if (!b || b->item_kind() != kind || b->facing() == facing ||
         std::find(placed.begin(), placed.end(), p) == placed.end())
@@ -310,10 +386,13 @@ void InspectAt(Fleet& fleet, const Ship& ship, int id, GridPos p) {
 // here: the click inspects on release, in DrawShipGrid, unless it panned.)
 // `cell` is a local cell of the ship, placed at `pl` in the view; the
 // selected item's footprint goes with its top-left corner on screen there,
-// facing as build.facing is seen on screen. Only within the player's reach
-// (a cell out of it is skipped, as one that doesn't work).
+// facing as build.facing is seen on screen. Within the player's reach, and
+// in their pack, it's built at once (a ghost in the way gives way);
+// otherwise it's planned as a ghost (see ghosts.h), for them to build when
+// they come (or from the ship's bridge).
 void BuildDrag(World& world, Ship& ship, BuildHistory& history, const Placement& pl, GridPos cell) {
     Fleet& fleet = world.get_fleet();
+    Plans& plans = fleet.find(g_build.drag_ship)->plans;
     BuildUiState& build = g_build;
     const bool pressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (pressed || !build.drag_last) {
@@ -342,15 +421,30 @@ void BuildDrag(World& world, Ship& ship, BuildHistory& history, const Placement&
         if (DragTurns(kind) && (p.x != prev.x || p.y != prev.y)) {
             const Direction way = DirectionBetween(prev, p);
             build.facing = pl.direction(way);
-            RefaceDragged(ship, history, prev, kind, way);
+            RefaceDragged(ship, plans, history, prev, kind, way);
         }
         const Direction facing = pl.local_direction(build.facing);
         const GridPos anchor = AnchorAt(pl, pl.cell(p), footprint_of(kind, facing));
-        if (!world.player_reaches(build.drag_ship, anchor, footprint_of(kind, facing))) {
-            result = BuildResult::OutOfReach;
+        const GridSize size = footprint_of(kind, facing);
+        if (!world.player_reaches(build.drag_ship, anchor, size) ||
+            ship.can_place(kind, anchor, facing) == BuildResult::NoneInInventory) {
+            history.touch_ghost(plans, anchor);
+            result = plans.plan(ship, GhostPiece(kind, anchor, facing));
+            if (result == BuildResult::Ok && plans.ghost_at(anchor)) {
+                build.drag_placed.push_back(anchor);
+                PlayUi(audio::Sound::BuildBlueprintPlace, 0.6f);
+            }
             prev = p;
             continue;
         }
+        // Ghosts in the way give way to a building put down by hand.
+        if (ship.can_place(kind, anchor, facing) == BuildResult::Ok)
+            for (int y = anchor.y; y < anchor.y + size.h; ++y)
+                for (int x = anchor.x; x < anchor.x + size.w; ++x)
+                    if (plans.ghost_at({x, y})) {
+                        history.touch_ghost(plans, {x, y});
+                        plans.unplan({x, y});
+                    }
         history.touch(ship, anchor);
         result = ship.place(kind, anchor, facing);
         if (result == BuildResult::Ok) {
@@ -368,6 +462,51 @@ void BuildDrag(World& world, Ship& ship, BuildHistory& history, const Placement&
     } else if (result) {
         SetBuildMessage(*result);
     }
+}
+
+// One frame of a right press or drag over `cell` of ship `ship_id`: takes
+// away a ghost there (wherever it is), removes a building the player
+// reaches, and marks one they don't for removal (see ghosts.h); a click on
+// a marked one clears its mark instead.
+void RemoveDrag(World& world, Ship& ship, int ship_id, GridPos cell) {
+    const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    Plans& plans = world.get_fleet().find(ship_id)->plans;
+    BuildHistory& history = History(ship_id);
+    if (plans.ghost_at(cell)) {
+        history.touch_ghost(plans, cell);
+        plans.unplan(cell);
+        PlayUi(audio::Sound::BuildRemove, 0.6f);
+        return;
+    }
+    if (!ship.building_at(cell)) {
+        if (clicked)
+            SetBuildMessage(BuildResult::NothingThere);
+        return;
+    }
+    if (world.player_reaches_building(ship_id, cell)) {
+        history.touch(ship, cell);
+        const BuildResult r = ship.remove_building(cell);
+        if (r == BuildResult::Ok) {
+            PlayUi(audio::Sound::BuildRemove);
+            TutorialSignalUi(TutorialSignal::RemovedBuilding);
+        } else if (clicked)
+            SetBuildMessage(r);
+        return;
+    }
+    const GridPos anchor = *ship.anchor_of(cell);
+    if (plans.marked(anchor)) {
+        if (clicked) {
+            history.touch_mark(ship, plans, cell);
+            plans.unmark(ship, cell);
+            PlayUi(audio::Sound::UiToggleOff);
+        }
+        return;
+    }
+    history.touch_mark(ship, plans, cell);
+    if (plans.mark(ship, cell))
+        PlayUi(audio::Sound::BuildRemove, 0.6f);
+    else if (clicked)
+        SetBuildMessage(BuildResult::NotRemovable);
 }
 
 // Shift + mouse on the grid, over `cell`: a right click copies the settings
@@ -429,6 +568,41 @@ struct Shown {
     FleetShip* fleet_ship;
     Placement at;
 };
+
+// In the grid's top-left corner, at `at`: how many ghosts and removal marks
+// wait on the ships of `view`, and what buildings the ghosts lack, beyond
+// what `pack` and each ship's bridge hold ("38 ghosts: need 12 Transport
+// belt, 2 Solar furnace").
+void DrawPlansCount(ImDrawList* draw, const std::vector<Shown>& view, const Inventory& pack, ImVec2 at) {
+    std::size_t ghosts = 0, marks = 0;
+    Inventory lacking;
+    for (const Shown& s : view) {
+        ghosts += s.fleet_ship->plans.get_ghosts().size();
+        marks += s.fleet_ship->plans.get_marks().size();
+        lacking.add(s.fleet_ship->plans.lacking(pack, s.fleet_ship->ship.inventory()));
+    }
+    if (ghosts == 0 && marks == 0)
+        return;
+    std::string text;
+    if (ghosts > 0)
+        text = std::to_string(ghosts) + (ghosts == 1 ? " ghost" : " ghosts");
+    if (marks > 0)
+        text += (text.empty() ? "" : ", ") + std::to_string(marks) + " to remove";
+    std::string need;
+    for (const ItemStack& st : lacking.stacks())
+        need += (need.empty() ? "need " : ", ") + std::to_string(st.count) + " " + item_name(st.kind);
+    const ImVec2 pad = ImGui::GetStyle().FramePadding;
+    const float line = ImGui::GetTextLineHeight();
+    const ImVec2 size1 = ImGui::CalcTextSize(text.c_str());
+    const ImVec2 size2 = need.empty() ? ImVec2(0.0f, 0.0f) : ImGui::CalcTextSize(need.c_str());
+    const ImVec2 min(at.x + pad.x * 2.0f, at.y + pad.y * 2.0f);
+    const ImVec2 max(min.x + std::max(size1.x, size2.x) + pad.x * 2.0f,
+                     min.y + line * (need.empty() ? 1.0f : 2.0f) + pad.y * 2.0f);
+    draw->AddRectFilled(min, max, theme::U32(theme::kShadow, 0.75f), ImGui::GetStyle().FrameRounding);
+    draw->AddText(ImVec2(min.x + pad.x, min.y + pad.y), theme::U32(theme::kGhost), text.c_str());
+    if (!need.empty())
+        draw->AddText(ImVec2(min.x + pad.x, min.y + pad.y + line), theme::U32(theme::kGhostLacking), need.c_str());
+}
 
 // The ship of `view` that view cell `v` belongs to: the one with hull there,
 // else the one whose hull is nearest, and that cell in its grid.
@@ -1017,15 +1191,6 @@ void KeepViewSteady(Camera& cam, Fleet& fleet, int shown, std::vector<Shown>& vi
 }
 
 
-// Whether the player reaches every building of `blueprint` pasted with its
-// top-left cell at `at` on ship `ship`.
-bool PasteInReach(const World& world, int ship, const Blueprint& blueprint, GridPos at) {
-    for (const BlueprintBuilding& b : blueprint.buildings)
-        if (!world.player_reaches(ship, {at.x + b.offset.x, at.y + b.offset.y}, footprint_of(b.kind, b.facing)))
-            return false;
-    return true;
-}
-
 // The player's figure, 12 pixels square, as they face on screen: one row a
 // line, top first. o: outline; s, d: the suit and its shade; v, h: the visor
 // and its glint; p: the pack. Walking, the feet (the last two rows) take
@@ -1402,26 +1567,21 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                     SetMessage("Nothing there to copy");
                 }
             }
-        } else if (paste_at && ImGui::IsItemActive() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-                   !PasteInReach(world, ship_id, *paste_bp, *paste_at)) {
-            SetBuildMessage(BuildResult::OutOfReach);
         } else if (paste_at && ImGui::IsItemActive() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-            // A paste is one action of its own, done at once.
+            // A paste is one action of its own, done at once: every piece a
+            // ghost, built as the player reaches it (see ghosts.h).
+            Plans& plans = fleet.find(ship_id)->plans;
             BuildHistory& history = History(ship_id);
-            history.commit(ship);
+            history.commit(ship, &plans);
             for (const BlueprintBuilding& b : paste_bp->buildings)
-                history.touch(ship, {paste_at->x + b.offset.x, paste_at->y + b.offset.y});
-            const PasteResult result = paste(ship, *paste_bp, *paste_at);
-            history.commit(ship);
-            if (result.pasted) {
+                history.touch_ghost(plans, {paste_at->x + b.offset.x, paste_at->y + b.offset.y});
+            const PastePlan result = paste_ghosts(ship, plans, *paste_bp, *paste_at);
+            history.commit(ship, &plans);
+            if (result.blocked == 0) {
                 PlayUi(audio::Sound::BuildBlueprintPlace);
                 TutorialSignalUi(TutorialSignal::PastedBlueprint);
             } else
-                SetMessage(describe(result.plan));
-            if (result.pasted && result.settings_skipped > 0)
-                SetMessage(std::to_string(result.settings_skipped) +
-                               " recipe(s) not unlocked yet: those machines have none",
-                           theme::kWarnText);
+                SetMessage(describe(result));
         }
     } else if (hover_cell && ImGui::IsItemActive() && ImGui::GetIO().KeyShift) {
         SettingsDrag(ship, History(ship_id), *hover_cell);
@@ -1429,17 +1589,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             BuildDrag(world, ship, History(ship_id), pl, *hover_cell);
         } else if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
-            const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-            // Only what the player reaches.
-            const bool reached = !ship.building_at(*hover_cell) || world.player_reaches_building(ship_id, *hover_cell);
-            if (reached)
-                History(ship_id).touch(ship, *hover_cell);
-            const BuildResult r = reached ? ship.remove_building(*hover_cell) : BuildResult::OutOfReach;
-            if (r == BuildResult::Ok) {
-                PlayUi(audio::Sound::BuildRemove);
-                TutorialSignalUi(TutorialSignal::RemovedBuilding);
-            } else if (clicked)
-                SetBuildMessage(r);
+            RemoveDrag(world, ship, ship_id, *hover_cell);
         }
     }
     // With nothing selected to build, a left click on a building inspects
@@ -1559,6 +1709,8 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                         s.fleet_ship->id == ship_id && g_build.selected == ItemKind::BeltTunnel, s.at, view_origin,
                         cell);
     }
+    for (const Shown& s : view)
+        DrawPlans(draw, *s.fleet_ship, fleet.get_pack().get_inventory(), s.at, view_origin, cell);
     // The player, over the buildings, and how far they reach while there's
     // something to build, paste or remove.
     if (player_shown) {
@@ -1636,11 +1788,10 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     // Pasting: a ghost of the blueprint, and why it can't go there if so.
     bp.paste_status.clear();
     if (paste_at && bp.tool == Tool::Paste && bp.held) {
-        const PastePlan plan = DrawPasteGhost(draw, ship, *paste_bp, *paste_at, pl, view_origin, cell);
-        if (!plan.ok())
+        const PastePlan plan =
+            DrawPasteGhost(draw, ship, fleet.find(ship_id)->plans, *paste_bp, *paste_at, pl, view_origin, cell);
+        if (plan.blocked > 0)
             bp.paste_status = describe(plan);
-        else if (!PasteInReach(world, ship_id, *paste_bp, *paste_at))
-            bp.paste_status = describe(BuildResult::OutOfReach);
     }
 
     // Hover preview: a ghost of what would be built (its footprint's
@@ -1653,9 +1804,13 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             const GridSize size = OnScreen(pl, local_size);
             const ImVec2 min = CellMin(view_origin, cell, mouse_view);
             const ImVec2 max = FootprintMax(min, cell, size);
+            // Out of reach, or with none in the pack, it would be planned as
+            // a ghost: outlined blue.
             BuildResult r = ship.can_place(*selected, anchor, facing);
-            if (r == BuildResult::Ok && !world.player_reaches(ship_id, anchor, local_size))
-                r = BuildResult::OutOfReach;
+            const bool reached =
+                world.player_reaches(ship_id, anchor, local_size) && r != BuildResult::NoneInInventory;
+            if (!reached)
+                r = fleet.find(ship_id)->plans.can_plan(ship, *selected, anchor, facing);
             // A tunnel: its other end, or how far off that can go.
             TunnelPreview tunnel;
             if (*selected == ItemKind::BeltTunnel && r == BuildResult::Ok) {
@@ -1677,14 +1832,15 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                 DrawBuilding(draw, min, cell, size, *selected, g_build.facing, 0.45f, tunnel.is_exit,
                              sprites::HasShapes(*selected) ? BeltShapeAt(ship, anchor, facing)
                                                            : sprites::BeltShape::Straight);
-            draw->AddRect(min, max, theme::U32(r == BuildResult::Ok ? theme::kGood : theme::kBad), 0.0f, 0, 2.0f);
+            draw->AddRect(min, max,
+                          theme::U32(r != BuildResult::Ok ? theme::kBad : reached ? theme::kGood : theme::kGhost), 0.0f,
+                          0, 2.0f);
         }
     }
 
     RotateDrawn(draw, turning_from, ImVec2((canvas_min.x + canvas_max.x) * 0.5f, (canvas_min.y + canvas_max.y) * 0.5f),
                 turn_angle);
-    // Zoomed out, each ship's name over its bridge (the active one's in the
-    // highlight's yellow, docked).
+    // Zoomed out, each ship's name over its bridge.
     if (cell < MinCell(extent, canvas_size) * kNameZoom)
         for (const Shown& s : view) {
             const ShipLayout* layout = s.fleet_ship->ship.get_layout();
@@ -1698,6 +1854,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             const ImVec2 r = Rotated(ImVec2(bmin.x + half - middle.x, bmin.y + half - middle.y), turn_angle);
             DrawShipName(draw, ImVec2(middle.x + r.x, middle.y + r.y), s.fleet_ship->name);
         }
+    DrawPlansCount(draw, view, fleet.get_pack().get_inventory(), canvas_min);
 
     // The tooltip of the building under the mouse, once it has rested there
     // a moment with no button down (not while building past it).

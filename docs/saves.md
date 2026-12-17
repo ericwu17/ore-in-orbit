@@ -33,6 +33,14 @@ top-left corner) and which way they face. A save without it, from before
 the player, or with them off the hull or on a ship not in the fleet, starts
 them just below the flagship's bridge, so it came without a format change.
 
+A ship's ghosts and removal marks (see the design's "Ghosts and removal
+marks") are saved with it, under the ship's entry in the `"fleet"`'s
+`"ships"`: `"ghosts"` as a blueprint (the same JSON as a blueprint's text,
+each building's `"x"` and `"y"` its cell on the ship's grid) and `"marks"`
+as `[x, y]` cells of marked buildings. Each is left out when there are none.
+One that no longer fits as it loads is dropped. Older saves have none, so
+they came without a format change.
+
 The player's inventory and craft queue are saved in the `"fleet"`'s
 `"pack"` key (`"inventory"`, `"queue"`). A save without it, from when each
 bridge kept its own craft queue and an "active" bridge was built from,

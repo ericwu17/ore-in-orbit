@@ -141,7 +141,8 @@ void DrawFleetPanel(World& world, float width) {
         f.show_build = true;
     TutorialAnchor({.kind = AnchorId::Kind::FleetBuildShip});
     ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from your inventory, and comes out empty,\n"
-                          "docked to this ship. Or build a copy of a ship, buildings, settings and route too");
+                          "docked to this ship. Or build a copy of a ship: its buildings come as ghosts to build,\n"
+                          "with their settings, and its route too");
     ImGui::Spacing();
 
     // The rows, scrolling, over the switch-ships hint.
@@ -744,13 +745,13 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
 
     if (original) {
         const std::optional<Blueprint> buildings = copy_ship(original->ship);
-        ImGui::Text("A copy of %s, with its %zu buildings", original->name.c_str(),
+        ImGui::Text("A copy of %s, with its %zu buildings as ghosts, to build", original->name.c_str(),
                     buildings ? buildings->buildings.size() : std::size_t{0});
     }
 
-    // What it costs, against what this bridge has.
-    const Inventory& inv = current.ship.inventory();
-    ImGui::TextColored(theme::kTextDim, "Costs (from %s)", current.name.c_str());
+    // What it costs, against what the player has.
+    const Inventory& inv = world.get_fleet().get_pack().get_inventory();
+    ImGui::TextColored(theme::kTextDim, "Costs (from your inventory)");
     for (const ItemStack& s : original ? world.copy_cost(original->id) : layout.cost) {
         const int have = inv.count(s.kind);
         AmountLine(ItemIcon(s.kind), Fraction(have, s.count), have >= s.count ? theme::kText : theme::kBad, true);

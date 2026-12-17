@@ -217,9 +217,10 @@ BuildHistory& History(int ship_id);
 // Commits every ship's open action (forgetting the histories of ships no
 // longer in the fleet).
 void CommitBuildActions(const Fleet& fleet);
-// Undoes the last action on `ship` (ship `ship_id`), saying what was undone,
-// or why it couldn't be.
-void UndoBuildAction(Ship& ship, int ship_id);
+// Undoes the last action on ship `ship_id`, saying what was undone,
+// or why it couldn't be: what the player doesn't reach through ghosts and
+// removal marks.
+void UndoBuildAction(World& world, int ship_id);
 
 // How long a message (SetMessage) shows.
 constexpr double kMessageSeconds = 3.0;

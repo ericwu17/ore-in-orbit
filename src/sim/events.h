@@ -20,6 +20,9 @@ enum class EventKind {
     ThrustersCharged,   // every engine of ship `ship` charged: it can jump
     Jumped,             // ship `ship` jumped, setting out for sector `sector`
     Arrived,            // ship `ship` arrived in sector `sector`, at the end of a jump
+    // The player.
+    GhostBuilt,         // a ghost on ship `ship` was built (see ghosts.h)
+    MarkRemoved,        // a building marked on ship `ship` was removed
     // The tutorial (see tutorial.h).
     TutorialStepDone,   // every task of the tutorial's step was done
 };

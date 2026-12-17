@@ -665,9 +665,9 @@ void test_docking_route() {
     assert(world.route_stall(hauler) == RouteStall::CantDock && !fleet.docked(hauler));
 }
 
-// Copying a ship: a new one in its layout, with its buildings and their
-// settings where they are on it, and its route (stopped), paid for in full
-// from the active bridge; and copying a route from one ship to another.
+// Copying a ship: a new one in its layout, paid for from the player's pack,
+// with its buildings and their settings planned as ghosts where they are on
+// it, and its route (stopped); and copying a route from one ship to another.
 void test_copy_ship_and_route() {
     World world;
     Fleet& fleet = world.get_fleet();
@@ -693,43 +693,37 @@ void test_copy_ship_and_route() {
     assert(world.set_route(original, stops) == RouteResult::Ok);
     assert(world.run_route(original, true));
 
-    // It costs the hull and one of each building, all in the active bridge.
-    std::vector<ItemStack> cost = world.copy_cost(original);
-    Inventory want;
-    want.add(starter_layout().cost);
-    want.add(ItemKind::AsteroidCollector);
-    want.add(ItemKind::TransportBelt);
-    assert(cost == want.stacks());
+    // It costs only the hull, from the player's pack; its buildings come
+    // as ghosts.
+    assert(world.copy_cost(original) == starter_layout().cost);
     stock = Inventory{};
-    stock.add(starter_layout().cost);
-    assert(world.can_copy_ship(flag, original) == FleetResult::NotEnoughToCopy);
-    assert(world.copy_ship(flag, original, true) == FleetResult::NotEnoughToCopy);
-    assert(fleet.get_ships().size() == 2 && stock.has(starter_layout().cost));
+    assert(world.can_copy_ship(flag, original) == FleetResult::NotEnoughForLayout);
+    assert(world.copy_ship(flag, original, true) == FleetResult::NotEnoughForLayout);
+    assert(fleet.get_ships().size() == 2);
     assert(world.can_copy_ship(flag, 99) == FleetResult::NoSuchShip);
-    stock.add(ItemKind::AsteroidCollector);
-    stock.add(ItemKind::TransportBelt);
+    stock.add(starter_layout().cost);
     stock.add(ItemKind::Gear, 3);  // left alone
 
-    // Docked beside the builder, the copy is built from its bridge.
+    // Docked beside the builder, empty, every building a ghost with its
+    // settings.
     int copy = 0;
     assert(world.copy_ship(flag, original, true, &copy) == FleetResult::Ok);
     assert(stock.total() == 3 && stock.count(ItemKind::Gear) == 3);
     const FleetShip& c = *fleet.find(copy);
     assert(c.ship.get_layout() == &starter_layout() && fleet.docked(copy));
-    assert(copy_ship(c.ship) == copy_ship(os));
-    const auto* collector = dynamic_cast<const Collector*>(c.ship.building_anchored_at(kCollectorA));
-    assert(collector && collector->get_target() == ItemKind::CopperOre);
-    assert(c.ship.building_anchored_at(belt)->facing() == Direction::East);
+    assert(c.ship.built_count() == 0 && c.plans.get_ghosts().size() == 2);
+    const BlueprintBuilding* ghost = c.plans.ghost_at(kCollectorA);
+    assert(ghost && ghost->kind == ItemKind::AsteroidCollector && ghost->target == ItemKind::CopperOre);
+    assert(c.plans.ghost_at(belt)->facing == Direction::East);
     // With the route, stopped, its docking stop docking with the same ship.
     assert(c.route.stops == stops && !c.route.running);
     assert(c.ship.inventory().total() == 0);
 
     // Without the route, none.
-    for (const ItemStack& s : world.copy_cost(original))
-        stock.add(s.kind, s.count);
+    stock.add(starter_layout().cost);
     int bare = 0;
     assert(world.copy_ship(flag, original, false, &bare) == FleetResult::Ok);
-    assert(fleet.find(bare)->route.stops.empty() && copy_ship(fleet.find(bare)->ship) == copy_ship(os));
+    assert(fleet.find(bare)->route.stops.empty() && fleet.find(bare)->plans.get_ghosts().size() == 2);
     assert(stock.total() == 3);
 
     // Copying a route: the same stops, on a ship with none.
