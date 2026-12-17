@@ -264,8 +264,8 @@ ports face each other, lane to lane, so the second ship turns a quarter or
 half way round unless the ports are on opposite sides (left to right, top
 to bottom), and no hull of one ship (or of the ships docked to it) may
 overlap another's. Ships differ in size, so docked ships don't form a grid.
-Docked ships form a group that shows as one row ("Flagship + Ship 2") and
-is drawn together on the grid. Two ships of one group never dock to each
+Docked ships form a group that shows as one row, under its active bridge's
+name ("Flagship +1 docked"), and is drawn together on the grid. Two ships of one group never dock to each
 other again: when two groups dock, any other free ports that end up face to
 face across them dock too, with their lanes closed, so no two ports of a
 group ever face each other undocked. Undocking splits a group in two at
