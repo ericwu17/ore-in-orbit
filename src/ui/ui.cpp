@@ -337,8 +337,9 @@ void DrawHintBar(ImVec2 min, float width) {
             if (const char* name = SettingsName(*g_settings.copied))
                 ImGui::TextColored(theme::kAccent, "Holding: %s", name);
     } else if (g_build.selected) {
-        Hint("LMB", "build");
+        Hint("LMB", "build (within reach)");
         Hint("RMB", "remove");
+        Hint(PanKeys().c_str(), "walk");
         if (is_rotatable(*g_build.selected)) {
             std::string facing = std::string("turn (now ") + DirectionName(g_build.facing) + ")";
             Hint(TurnKeys().c_str(), facing.c_str());
@@ -352,7 +353,8 @@ void DrawHintBar(ImVec2 min, float width) {
              "turn the view");
         Hint(KeyName(Action::Pick), "pick the building under the mouse");
         Hint(BuildKeys().c_str(), "build");
-        Hint(("Drag, " + PanKeys()).c_str(), "pan");
+        Hint(PanKeys().c_str(), "walk");
+        Hint("Drag", "pan");
         Hint("Shift", "settings");
     }
     ImGui::PopClipRect();
@@ -374,6 +376,23 @@ bool TopBarButton(theme::PixelIcon icon, const char* label, Action key, bool ope
 // menu, the windows and views (the star map, the Shop, the encyclopedia,
 // the war effort's deliveries, the blueprint library), and on the right
 // the currency to spend and the keys overlay.
+// When the player's ship leaves the group on screen (undocking, or off on
+// its route), the view goes with them; picking another ship to show doesn't.
+void FollowPlayer(World& world) {
+    Fleet& fleet = world.get_fleet();
+    FleetUiState& f = g_fleet;
+    const int current = CurrentShip(fleet).id;
+    const int player_ship = world.get_player().ship;
+    const std::vector<int> group = fleet.group(current);
+    bool here = std::find(group.begin(), group.end(), player_ship) != group.end();
+    if (!here && f.player_was_shown && current == f.last_shown && fleet.find(player_ship)) {
+        SwitchToShip(player_ship, false);
+        here = true;
+    }
+    f.player_was_shown = here;
+    f.last_shown = CurrentShip(fleet).id;
+}
+
 void DrawTopBar(World& world, bool& paused, float width) {
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const float fh = ImGui::GetFrameHeight();
@@ -456,13 +475,13 @@ void DrawKeysWindow() {
         const char* key;
         const char* does;
     } rows[] = {
-        {"LMB / drag", "Build the selected item; belts face the way you drag"},
+        {"LMB / drag", "Build the selected item, within the player's reach; belts face the way you drag"},
         {"LMB a building", "Inspect it: a machine's recipe, a collector's target, a sorter's filter"},
-        {"RMB / drag", "Remove buildings (refunded)"},
+        {"RMB / drag", "Remove buildings within reach (refunded)"},
         {"Shift+RMB", "Copy a building's settings"},
         {"Shift+LMB / drag", "Paste them onto buildings that can take them"},
         {"Wheel", "Zoom"},
-        {pan.c_str(), "Pan (on the ship and the star map)"},
+        {pan.c_str(), "Walk the player (on the star map, or another ship's view: pan)"},
         {"LMB drag", "Pan, with nothing selected to build (on the star map: always)"},
         {build.c_str(), "Pick the item to build (again: build nothing)"},
         {"RMB a palette icon", "Hand-craft one (Shift: 5)"},
@@ -521,6 +540,7 @@ static void DrawGamePage(World& world, bool& paused) {
     // The fleet panel first: it may switch ships, or rename this one.
     ImGui::SetCursorScreenPos(ImVec2(row_min.x + row_avail.x - fleet_w, row_min.y));
     DrawFleetPanel(world, fleet_w);
+    FollowPlayer(world);
     FleetShip& shown = CurrentShip(world.get_fleet());
     ImGui::SetCursorScreenPos(row_min);
     DrawBridgePanel(shown.ship, panel_w);
@@ -530,6 +550,7 @@ static void DrawGamePage(World& world, bool& paused) {
                             std::max(0.0f, row_avail.y - strip_h));
     ImGui::SetCursorScreenPos(grid_min);
     if (g_map.shown) {
+        world.set_walk(0, 0);  // the pan keys pan the map
         g_build.hover_cell.reset();
         DrawStarMap(world, shown, grid_avail);
     } else {

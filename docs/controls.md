@@ -11,7 +11,10 @@
   Blueprints window), and then opens the pause menu, whose Main menu saves
   the game. The pause menu's settings set the effects and music volumes and
   rebind the keys.
-- **Left click / drag**: build the selected item on the grid. A quick drag
+- **W A S D** (hold): walk the player (see [The player](design.md#the-player));
+  on another ship's group, and on the star map, pan instead.
+- **Left click / drag**: build the selected item on the grid, within the
+  player's reach. A quick drag
   leaves no gaps, and belts drawn by dragging face the way the drag goes,
   turning at corners. Belt tunnels go down one per click, showing what they
   would link to.
@@ -23,7 +26,7 @@
   New machines, collectors, sorters,
   unloaders start with the settings last picked for their kind (but always run, not
   only on request).
-- **Right click / drag**: remove buildings and refund them (not the bridge
+- **Right click / drag**: remove buildings within the player's reach and refund them (not the bridge
   or the engines, which are part of the ship's layout).
 - **Shift + right click a building**: copy its settings (recipe, target or
   filter, and running only on request). **Shift + left click / drag**: paste them onto each building
@@ -32,8 +35,9 @@
   panel's Craft tab: hand-craft one (Shift: 5). The craft queue is at the
   bottom of the left panel, whichever tab is open.
 - **Mouse wheel**: zoom the grid (about the cursor).
-- **W A S D** (hold), or **left drag with nothing selected to build**:
-  pan the grid. With an item selected, a left drag builds.
+- **Left drag with nothing selected to build**: pan the grid (on the
+  player's group, only until they'd leave the middle of the view). With
+  an item selected, a left drag builds.
 - **M**: the star map; click a sector for its details, and to jump the
   ship shown there; hover a ship's marker for its name, and click it to
   switch to that ship. W A S D or drag to pan, mouse wheel to zoom.

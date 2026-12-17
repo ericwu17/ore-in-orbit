@@ -51,6 +51,7 @@ enum class BuildResult {
     NoneInInventory,
     NothingThere,      // no building to remove on that cell
     NotRemovable,      // the bridge or an engine: part of the layout
+    OutOfReach,        // too far from the player (see player.h); Ship never says so
 };
 
 // A short player-facing explanation ("Needs hull under every tile", ...).

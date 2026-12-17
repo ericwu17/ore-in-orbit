@@ -146,11 +146,38 @@ void World::advance_tick() {
     // over).
     fleet.tick(current_tick, events, &map);
     report_engines();
+    if (!fleet.find(player.ship))
+        player = spawn_player(fleet, fleet.flagship().id);
+    walk(player, fleet, walk_x, walk_y);
 
     arrive();
     run_routes();
     if (tutorial)
         update_tutorial(events.since(pushed));
+}
+
+void World::set_player(const Player& p) {
+    player = fleet.find(p.ship) ? p : spawn_player(fleet, fleet.flagship().id);
+}
+
+void World::set_walk(int dx, int dy) {
+    walk_x = std::clamp(dx, -1, 1);
+    walk_y = std::clamp(dy, -1, 1);
+}
+
+bool World::player_reaches(int ship, GridPos min, GridSize size) const {
+    return reaches(player, fleet, ship, min, size);
+}
+
+bool World::player_reaches_building(int ship, GridPos p) const {
+    const FleetShip* s = fleet.find(ship);
+    if (!s)
+        return false;
+    const std::optional<GridPos> anchor = s->ship.anchor_of(p);
+    const Building* b = anchor ? s->ship.building_anchored_at(*anchor) : nullptr;
+    if (!b)
+        return false;
+    return reaches(player, fleet, ship, *anchor, b->footprint());
 }
 
 void World::drain_sector(int sector, int left) {

@@ -52,6 +52,29 @@ needs hull under it, and the hull never grows. Everything placed comes out of
 the bridge's inventory, and removing it gives it back (with anything stored
 inside it). The bridge can hand-craft the simpler items, to get started.
 
+### The player
+
+The player is an engineer in a spacesuit who walks the fleet's hulls, and
+every building placed or removed is placed or removed by them. A new game
+starts them just below the flagship's bridge. W A S D walk them, 8 cells a
+second, the way the keys point on screen (whichever way the view is
+turned), and the view follows them once they walk into the outer part of
+it. They walk anywhere on a ship's hull, its docking ports included, and
+over every building; never off the hull into space. A docked port is a
+gangway: they walk across it onto the other ship. They're always aboard
+one ship and go where it goes: on its jumps, off with it when it undocks
+(standing on a lane tile, they stay with the ship whose port it is), and
+the view goes with them when their ship leaves the group on screen.
+
+They reach 10 cells, from their middle to the nearest cell of a building:
+only what's in reach can be built, removed or pasted (a paste needs every
+piece of it in reach). While there's something to build or paste, or the
+right button is down, a ring shows how far they reach, and a cell out of
+reach outlines red ("Out of reach: walk closer"). Everything else works
+from anywhere: inspecting, recipes, requests, docking, routes and jumps. On
+another ship's group (picked in the fleet panel) nothing is in reach, and
+W A S D pan the view as before.
+
 ## Belts and machines
 
 Each collector is aimed at one raw resource (iron ore, copper ore, silica or
