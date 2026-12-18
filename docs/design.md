@@ -60,8 +60,8 @@ The player is an engineer in a spacesuit who walks the fleet's hulls, and
 every building placed or removed is placed or removed by them. A new game
 starts them just below the flagship's bridge. W A S D walk them, 8 cells a
 second, the way the keys point on screen (whichever way the view is
-turned), and the view follows them once they walk into the outer part of
-it. They walk anywhere on a ship's hull, its docking ports included, and
+turned), and the view keeps them exactly in its middle, zooming about
+them too. They walk anywhere on a ship's hull, its docking ports included, and
 over every building; never off the hull into space. A docked port is a
 gangway: they walk across it onto the other ship. They're always aboard
 one ship and go where it goes: on its jumps, off with it when it undocks

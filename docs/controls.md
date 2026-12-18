@@ -43,9 +43,10 @@
 - **Inspecting a bridge or cargo hold within reach**: "By hand" takes what
   it holds into the player's inventory (1, 10, all, or every building) or
   puts what they carry in.
-- **Mouse wheel**: zoom the grid (about the cursor).
-- **Left drag with nothing selected to build**: pan the grid (on the
-  player's group, only until they'd leave the middle of the view). With
+- **Mouse wheel**: zoom the grid (about the cursor; on the player's
+  group, about the player, who stays in the middle of the view).
+- **Left drag with nothing selected to build**: pan the grid, in remote
+  view and on the star map (the player's own view stays on them). With
   an item selected, a left drag builds.
 - **M**: the star map; click a sector for its details, and to jump the
   ship shown there; hover a ship's marker for its name, and click it to

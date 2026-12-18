@@ -90,7 +90,8 @@ float MinCell(GridSize extent, ImVec2 canvas_size) {
 
 // Pans and zooms the camera from this frame's input on the canvas (the
 // InvisibleButton just submitted, `canvas_size` at `canvas_min`), keeping it
-// within bounds (the pan keys pan only with `keys_pan`). Returns whether the canvas is being panned; `panned` is set
+// within bounds (the pan keys and a left drag pan only with `keys_pan`:
+// otherwise the view is kept on the player). Returns whether the canvas is being panned; `panned` is set
 // to how far the player's panning moved the view on screen this frame
 // (pixels), leaving out what zooming moved it.
 bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canvas_size, bool keys_pan,
@@ -133,7 +134,8 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
     cam.offset.y += keys.y;
     if (ImGui::IsItemActivated())
         cam.left_pans = false;
-    if (ImGui::IsItemActive() && LeftDragPans() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold))
+    if (keys_pan && ImGui::IsItemActive() && LeftDragPans() &&
+        ImGui::IsMouseDragging(ImGuiMouseButton_Left, kPanDragThreshold))
         cam.left_pans = true;
     const bool panning = ImGui::IsItemActive() && cam.left_pans && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (panning) {
@@ -1308,10 +1310,6 @@ ImVec2 PlayerOnScreen(const Player& player, const Placement& at, ImVec2 origin, 
     return ImVec2(origin.x + static_cast<float>(v.x) * k, origin.y + static_cast<float>(v.y) * k);
 }
 
-// The share of the canvas, each side, the player may walk into before the
-// view follows them.
-constexpr float kFollowMargin = 0.3f;
-
 }  // namespace
 
 void DrawShipGrid(World& world, int shown, ImVec2 avail) {
@@ -1408,16 +1406,14 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     ImVec2 panned;
     const bool panning = UpdateCamera(extent, focus.at.cell({kShipGridSize / 2, kShipGridSize / 2}), canvas_min,
                                       canvas_size, !walker, panned);
-    // Following the player: they stay inside the middle of the canvas, the
-    // view moving only once they walk past kFollowMargin of it.
+    // Following the player: the view keeps them exactly in the middle of
+    // the canvas (zooming too goes about them).
     if (walker) {
         const ImVec2 at = PlayerOnScreen(player, player_shown->at, ImVec2(canvas_min.x + g_camera.offset.x,
                                                                           canvas_min.y + g_camera.offset.y),
                                          g_camera.cell);
-        const ImVec2 lo(canvas_min.x + canvas_size.x * kFollowMargin, canvas_min.y + canvas_size.y * kFollowMargin);
-        const ImVec2 hi(canvas_max.x - canvas_size.x * kFollowMargin, canvas_max.y - canvas_size.y * kFollowMargin);
-        g_camera.offset.x += at.x < lo.x ? lo.x - at.x : at.x > hi.x ? hi.x - at.x : 0.0f;
-        g_camera.offset.y += at.y < lo.y ? lo.y - at.y : at.y > hi.y ? hi.y - at.y : 0.0f;
+        g_camera.offset.x += (canvas_min.x + canvas_max.x) * 0.5f - at.x;
+        g_camera.offset.y += (canvas_min.y + canvas_max.y) * 0.5f - at.y;
     }
     // The stars pan as the player pans the view (not as it zooms, is first
     // placed, or is re-framed by docking): what it moved on screen, in the
