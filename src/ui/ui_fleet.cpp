@@ -182,6 +182,11 @@ void DrawFleetPanel(World& world, float width) {
         std::string names;
         for (const int id : group)
             names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
+        // A group's row names only its oldest ship, with how many others
+        // are docked (the tooltip lists them all), so it fits the row.
+        std::string label = fleet.find(active)->name;
+        if (group.size() > 1)
+            label += " +" + std::to_string(group.size() - 1) + " docked";
         const std::string where = WhereLabel(world, *s);
         struct Status {
             std::string text;
@@ -223,8 +228,8 @@ void DrawFleetPanel(World& world, float width) {
         }
         const ShipLayout* layout = s->ship.get_layout();
         if (group.size() > 1)
-            ImGui::SetItemTooltip("%zu ships docked together\nDouble-click to rename %s", group.size(),
-                                  fleet.find(active)->name.c_str());
+            ImGui::SetItemTooltip("%zu ships docked together: %s\nDouble-click to rename %s", group.size(),
+                                  names.c_str(), fleet.find(active)->name.c_str());
         else
             ImGui::SetItemTooltip("%s, a %s\nDouble-click to rename", s->name.c_str(), layout ? layout->name : "ship");
         ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -236,7 +241,7 @@ void DrawFleetPanel(World& world, float width) {
                              theme::PixelIcon::Ship, theme::IconScale());
         const float tx = row_min.x + pad + icon_w;
         float y = row_min.y + pad;
-        draw->AddText(ImVec2(tx, y), theme::U32(theme::kText), names.c_str());
+        draw->AddText(ImVec2(tx, y), theme::U32(theme::kText), label.c_str());
         y += line;
         draw->AddText(ImVec2(tx, y), theme::U32(theme::kTextDim), where.c_str());
         y += line;
