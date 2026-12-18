@@ -128,7 +128,7 @@ std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std:
     }
     if (step == "control") {
         if (task == "request")
-            return {At(Kind::InspectorRequests)};
+            return {At(Kind::InspectorRequests), At(Kind::InspectorRequestsButton)};
         if (task == "only_when_requested")
             return {At(Kind::InspectorOnRequest)};
         return {};
@@ -154,7 +154,7 @@ std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std:
     }
     if (step == "freight_route") {
         if (task == "route")
-            return {At(Kind::InspectorRoute), At(Kind::MapAddToRoute)};
+            return {At(Kind::InspectorRoute), At(Kind::MapAddToRoute), At(Kind::InspectorRouteButton)};
         return {};
     }
     return {};

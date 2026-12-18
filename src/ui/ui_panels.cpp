@@ -558,10 +558,11 @@ void DrawOnRequest(Ship& ship, BuildHistory& history, const Building& b) {
                have >= *wanted ? "  in the bridge: on standby" : "  in the bridge: running");
 }
 
-// Whether the inspector window has a settings column for `b`: the bridge
-// (its requests), a machine, a collector, or anything with a filter.
+// Whether the inspector window has a settings column for `b`: a machine, a
+// collector, or anything with a filter. (The bridge has screens of its own
+// instead: DrawBridgeScreens.)
 bool HasSettings(const Building& b) {
-    if (dynamic_cast<const Bridge*>(&b) || dynamic_cast<const Machine*>(&b) || dynamic_cast<const Collector*>(&b))
+    if (dynamic_cast<const Machine*>(&b) || dynamic_cast<const Collector*>(&b))
         return true;
     const std::optional<BuildingSettings> settings = SettingsOf(b);
     return settings && settings->has_filter;
@@ -644,18 +645,12 @@ void DrawLanePopover(Fleet& fleet) {
 
 namespace {
 
-// The inspector window's settings column (HasSettings): for the bridge,
-// docking (see DrawDocking), and its item requests; for a machine, the
+// The inspector window's settings column (HasSettings): for a machine, the
 // recipe picker; for a collector, what it gathers (for both, whether they run
 // only on request); for a sorter or an unloader, the filter
 // picker.
-void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
+void DrawSettings(FleetShip& shown, const Building& b) {
     Ship& ship = shown.ship;
-    if (dynamic_cast<const Bridge*>(&b)) {
-        DrawDocking(fleet, shown);
-        DrawRequests(ship.get_bridge(), shown.id);
-        return;
-    }
     theme::SubHeading("Settings");
     // Each change is an action to undo: noted before it's made.
     BuildHistory& history = History(shown.id);
@@ -753,9 +748,9 @@ void DrawSettings(Fleet& fleet, FleetShip& shown, const Building& b) {
 }
 
 // The top of the inspector window: a sunk strip with an amber stripe down
-// its left edge, the building's picture, and beside it its name and which
-// way it faces.
-void DrawInspectorHeader(const Building& b) {
+// its left edge, the building's picture, and beside it its name, which
+// way it faces, and `note` (if any: a bridge's docking), dim.
+void DrawInspectorHeader(const Building& b, const std::string& note = {}) {
     const std::optional<ItemKind> kind = b.item_kind();
     const float fh = ImGui::GetFrameHeight();
     const float pad = ImGui::GetStyle().WindowPadding.y;
@@ -785,6 +780,8 @@ void DrawInspectorHeader(const Building& b) {
     }
     if (b.rotatable())
         ImGui::TextColored(theme::kTextDim, "Facing %s", DirectionName(b.facing()));
+    if (!note.empty())
+        ImGui::TextColored(theme::kTextDim, "%s", note.c_str());
     ImGui::EndGroup();
     const ImVec2 max(min.x + width, std::max(picture_min.y + picture, ImGui::GetItemRectMax().y) + pad);
     draw->ChannelsSetCurrent(0);
@@ -796,7 +793,91 @@ void DrawInspectorHeader(const Building& b) {
     ImGui::Dummy(ImVec2(width, max.y - min.y));
 }
 
+// A bridge's inspector shows one screen at a time: its slots and the
+// player's (with buttons to the other screens), its item requests, or its
+// ship's freight route.
+enum class BridgeScreen { Inventories, Requests, Route };
+BridgeScreen g_bridge_screen = BridgeScreen::Inventories;
+// The frame a bridge's inspector was last drawn: one not drawn last frame
+// opens on its inventories again.
+int g_bridge_screen_frame = -2;
+// The ship whose bridge that was.
+int g_bridge_screen_ship = -1;
+
+// The bridge inspector's three buttons, across the window over its
+// inventories: copying the ship's buildings, and its Requests and Freight
+// route screens.
+void DrawBridgeButtons(const FleetShip& ship) {
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float w = (ImGui::GetContentRegionAvail().x - spacing * 2.0f) / 3.0f;
+    const ImVec2 size(w, ImGui::GetFrameHeight() * 1.4f);
+    if (theme::Button("Copy buildings", size))
+        CopyWholeShip(ship);
+    ImGui::SetItemTooltip("Copies every building on %s, with its settings, to paste onto another ship where it is "
+                          "on this one",
+                          ship.name.c_str());
+    ImGui::SameLine();
+    const std::size_t requests = ship.ship.get_bridge().get_requests().size();
+    const std::string requests_label =
+        requests == 0 ? std::string("Requests") : "Requests (" + std::to_string(requests) + ")";
+    if (theme::Button((requests_label + "###requests").c_str(), size)) {
+        g_bridge_screen = BridgeScreen::Requests;
+        PlayUi(audio::Sound::UiPanelOpen);
+    }
+    TutorialAnchor({.kind = AnchorId::Kind::InspectorRequestsButton});
+    ImGui::SetItemTooltip("How many of each item to keep in the bridge: machines and collectors set to run only on "
+                          "request stop once it has them");
+    ImGui::SameLine();
+    const std::size_t stops = ship.route.stops.size();
+    const std::string route_label =
+        stops == 0 ? std::string("Freight route")
+                   : "Freight route (" + std::to_string(stops) + (stops == 1 ? " stop" : " stops") +
+                         (ship.route.running ? ", running)" : ")");
+    if (theme::Button((route_label + "###route").c_str(), size)) {
+        g_bridge_screen = BridgeScreen::Route;
+        PlayUi(audio::Sound::UiPanelOpen);
+    }
+    TutorialAnchor({.kind = AnchorId::Kind::InspectorRouteButton});
+    ImGui::SetItemTooltip("The stops %s runs round on its own, to edit, start and stop", ship.name.c_str());
+    ImGui::Spacing();
+}
+
+// A bridge's inspector, under its heading: the screen it's on.
+void DrawBridgeScreens(World& world, FleetShip& ship, const Building& bridge) {
+    const int frame = ImGui::GetFrameCount();
+    if (g_bridge_screen_frame < frame - 1 || g_bridge_screen_ship != ship.id)
+        g_bridge_screen = BridgeScreen::Inventories;
+    g_bridge_screen_frame = frame;
+    g_bridge_screen_ship = ship.id;
+    if (g_bridge_screen == BridgeScreen::Inventories) {
+        DrawBridgeButtons(ship);
+        DrawStorageTransfer(world, ship.id, *g_build.inspected, bridge);
+        return;
+    }
+    if (theme::Button("< Back")) {
+        g_bridge_screen = BridgeScreen::Inventories;
+        PlayUi(audio::Sound::UiPanelClose);
+        return;
+    }
+    ImGui::SetItemTooltip("Back to the bridge's slots and yours");
+    if (g_bridge_screen == BridgeScreen::Requests)
+        DrawRequests(ship.ship.get_bridge(), ship.id);
+    else
+        DrawRouteEditor(world, ship);
+}
+
+// The least height the inspector of a bridge or cargo hold was last drawn
+// at to show its slots in full, without scrolling.
+float g_storage_inspector_height = 0.0f;
+
 }  // namespace
+
+void InspectBridgeRoute(const FleetShip& s) {
+    InspectBridge(s);
+    g_bridge_screen = BridgeScreen::Route;
+    g_bridge_screen_ship = s.id;
+    g_bridge_screen_frame = ImGui::GetFrameCount();
+}
 
 void DrawInspectorWindow(World& world, FleetShip& shown_group) {
     Fleet& fleet = world.get_fleet();
@@ -822,8 +903,18 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
     // fit scrolls.
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(fh * 32.0f, fh * 20.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(fh * 22.0f, fh * 8.0f),
-                                        ImVec2(viewport->WorkSize.x * 0.9f, viewport->WorkSize.y * 0.8f));
+    // A bridge or cargo hold: at least wide and tall enough for its slots
+    // and the player's at full size.
+    const bool storage = dynamic_cast<const Bridge*>(b) || dynamic_cast<const CargoHold*>(b);
+    const ImVec2 max_size(viewport->WorkSize.x * 0.9f, viewport->WorkSize.y * 0.8f);
+    ImVec2 min_size(fh * 22.0f, fh * 8.0f);
+    if (storage) {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        min_size.x = std::max(min_size.x, StorageTransferWidth() + style.WindowPadding.x * 2.0f + style.ScrollbarSize);
+        min_size.y = std::max(min_size.y, g_storage_inspector_height);
+    }
+    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(min_size.x, max_size.x), std::min(min_size.y, max_size.y)),
+                                        max_size);
     bool open = true;
     const bool shown = ImGui::Begin("Inspect###inspector", &open, ImGuiWindowFlags_NoCollapse);
     if (!open) {
@@ -835,12 +926,39 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
         return;
     }
     theme::DecorateWindow();
+    // Grown to fit a bridge's or cargo hold's slots, it's moved back up onto
+    // the screen if that took its bottom off it.
+    if (storage) {
+        const ImVec2 pos = ImGui::GetWindowPos();
+        const float bottom = viewport->WorkPos.y + viewport->WorkSize.y;
+        if (pos.y + ImGui::GetWindowSize().y > bottom)
+            ImGui::SetWindowPos(ImVec2(pos.x, std::max(viewport->WorkPos.y, bottom - ImGui::GetWindowSize().y)));
+    }
     ImGui::PushTextWrapPos(0.0f);
+    // A bridge: which ships its ship is docked with under its name, then
+    // the screen it's on (its slots and the player's, its requests or its
+    // freight route), and nothing else.
+    if (dynamic_cast<const Bridge*>(b)) {
+        DrawInspectorHeader(*b, DockedLabel(fleet, shown_ship));
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("To dock, click a free docking port on the grid, then a port of another ship. Click a "
+                              "lane of a docked port to set which way it carries items, or to undock.");
+        const bool inventories = g_bridge_screen == BridgeScreen::Inventories;
+        DrawBridgeScreens(world, shown_ship, *b);
+        if (inventories && g_bridge_screen == BridgeScreen::Inventories)
+            g_storage_inspector_height =
+                ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + ImGui::GetStyle().WindowPadding.y;
+        ImGui::PopTextWrapPos();
+        ImGui::End();
+        return;
+    }
     DrawInspectorHeader(*b);
-    // A bridge or cargo hold: what it holds, and moving items by hand while
-    // the player reaches it, first.
-    if (dynamic_cast<const Bridge*>(b) || dynamic_cast<const CargoHold*>(b))
+    // A cargo hold: what it holds, and moving items by hand while the player
+    // reaches it, first.
+    if (dynamic_cast<const CargoHold*>(b)) {
         DrawStorageTransfer(world, shown_ship.id, *g_build.inspected, *b);
+        g_storage_inspector_height = ImGui::GetCursorPosY() + ImGui::GetStyle().WindowPadding.y;
+    }
     // A machine or collector: what it has made, to take by hand.
     DrawOutputTransfer(world, shown_ship.id, *g_build.inspected, *b);
     // What it's doing on the left and what can be set on the right, or just
@@ -851,15 +969,12 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
         theme::SubHeading("Status");
         BuildingDetails(*b, false);
         ImGui::TableNextColumn();
-        DrawSettings(fleet, shown_ship, *b);
+        DrawSettings(shown_ship, *b);
         ImGui::EndTable();
     } else {
         theme::SubHeading("Status");
         BuildingDetails(*b, false);
     }
-    // A bridge: its ship's freight route, across the window.
-    if (dynamic_cast<const Bridge*>(b))
-        DrawRouteEditor(world, shown_ship);
     ImGui::PopTextWrapPos();
     ImGui::End();
 }

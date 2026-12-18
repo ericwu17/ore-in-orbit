@@ -183,6 +183,8 @@ void Moved(int n) {
 
 constexpr int kPlayerColumns = 10;
 constexpr int kStorageColumns = 6;
+// A slot of the storage inspector's grids, in frame heights.
+constexpr float kStorageSlotSize = 1.7f;
 
 }  // namespace
 
@@ -238,12 +240,19 @@ void DrawInventoryWindow(World& world) {
     ImGui::End();
 }
 
+float StorageTransferWidth() {
+    const float size = ImGui::GetFrameHeight() * kStorageSlotSize;
+    // Both grids, the table's cell padding on each side of each, and its
+    // border between them.
+    return GridWidth(kPlayerColumns, size) + GridWidth(kStorageColumns, size) +
+           ImGui::GetStyle().CellPadding.x * 4.0f + 2.0f;
+}
+
 void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& storage) {
     const Inventory& held = *storage.storage();
     const bool hold = dynamic_cast<const CargoHold*>(&storage) != nullptr;
     const char* name = hold ? "Cargo hold" : "Bridge";
     const float fh = ImGui::GetFrameHeight();
-    const float gap = Gap();
     const int storage_slots = held.slots();
     const auto storage_heading = [&](float width) {
         theme::SubHeading(name);
@@ -252,8 +261,10 @@ void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& stor
     };
 
     Building* reached = world.storage_in_reach(ship, p);
+    // Always at full size: the inspector is made wide and tall enough for
+    // them (StorageTransferWidth), never shrunk to fit.
+    const float size = fh * kStorageSlotSize;
     if (!reached) {
-        const float size = fh * 1.5f;
         storage_heading(GridWidth(kStorageColumns, size));
         SlotGrid("##storage", held, storage_slots, kStorageColumns, size, name, {});
         ImGui::TextColored(theme::kTextDim, "Walk within reach to take items from it, or put yours in");
@@ -261,11 +272,7 @@ void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& stor
     }
 
     Inventory& pack = world.get_fleet().get_pack().get_inventory();
-    // Both grids side by side, as big as the window lets them be.
-    const float avail = ImGui::GetContentRegionAvail().x - fh * 1.5f;
-    const float size = std::clamp((avail - gap * static_cast<float>(kPlayerColumns + kStorageColumns - 2)) /
-                                      static_cast<float>(kPlayerColumns + kStorageColumns),
-                                  fh * 1.1f, fh * 1.7f);
+    // Both grids side by side.
     const float you_w = GridWidth(kPlayerColumns, size);
     const float it_w = GridWidth(kStorageColumns, size);
     if (!ImGui::BeginTable("##transfer", 2, ImGuiTableFlags_BordersInnerV))

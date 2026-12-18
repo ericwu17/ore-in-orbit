@@ -128,7 +128,8 @@ One directory per layer under `src/`; includes name their layer
     and the ghosts and removal marks it plans (drawn over the buildings, and counted in a corner).
   - `ui_panels.cpp` — the left panel (the build palette over the craft
     queue, both the player's), hand-crafting, the war effort's tracker, and
-    the inspector window.
+    the inspector window (a bridge's: its slots, or its Requests or
+    Freight route screen).
   - `ui_inventory.cpp` — slot inventories on screen: the inventory window
     (E: the player's slots beside hand-crafting), a bridge's or cargo
     hold's slots beside the player's in its inspector, to move stacks, and
