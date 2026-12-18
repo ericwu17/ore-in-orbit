@@ -24,11 +24,13 @@ top-bar button, an inspector setting, a sector on the map, a tech in the
 Shop. Nothing on the ship view itself is outlined, and nothing points at
 the outline. Nothing is locked: anything the game allows can be done, in
 any order, and tasks already done tick at once. A step done plays a short
-sound, and its grant, if it has one, lands in the flagship's bridge.
+sound, and its grant, if it has one, lands in the player's inventory.
 
-The 18 steps: finding your way around; the bridge and the starting kit;
-placing and removing (click to place, right-click to remove); a first
-collector and belts; smelting; hand-crafting; assembly (a fabricator set to
+The 18 steps: finding your way around (walking the player); the player's
+inventory and the bridge; placing and removing (click to place,
+right-click to remove, and a ghost beyond reach); a first
+collector and belts; smelting; hand-crafting (taking plates from the
+bridge by hand first); assembly (a fabricator set to
 circuits, fed by two belts); hand-crafting more machines (two collectors, a
 solar furnace and a fabricator); the first delivery; the Shop (the tech
 tree: buying Unloading); unloaders; keeping a factory under control; the
@@ -70,8 +72,21 @@ They reach 10 cells, from their middle to the nearest cell of a building:
 only what's in reach is built or removed by hand. While there's something
 to build or paste, or the right button is down, a ring shows how far they
 reach. Everything else works from anywhere: inspecting, recipes, requests,
-docking, routes and jumps. On another ship's group (picked in the fleet
-panel) nothing is in reach, and W A S D pan the view as before.
+docking, routes and jumps.
+
+### Remote view
+
+The grid always shows the player's group, following them, except in
+remote view: V (again, or Esc, to come back), clicking a ship's row in the
+fleet panel or its marker on the star map, or `[` and `]`. Remote view shows
+any ship's group, the player's own included, wherever it is, with a blue
+frame round the grid and a banner naming the ship and where it is. The
+player stands still, W A S D and a left drag pan, and nothing is in reach:
+building and pasting plan ghosts, and right click marks buildings for
+removal (or takes ghosts away), for the player to carry out once they get
+there. Everything else works as ever: inspecting, recipes, requests,
+docking, routes and jumps. The fleet panel says which ship the player is
+aboard.
 
 ### Ghosts and removal marks
 
@@ -305,8 +320,8 @@ the same way; the player walks across the dock to build it.
 
 Every ship keeps running while another is on screen; the fleet panel on the
 right has a row per ship, with where it is and how its route stands (amber
-when it's stuck). Clicking a row (or `[` and `]`) switches between them,
-and double-clicking one renames that ship. Deliveries are the fleet's: what any ship's providers deliver counts,
+when it's stuck). Clicking a row (or `[` and `]`) shows that ship in
+remote view (see The player), and double-clicking one renames that ship. Deliveries are the fleet's: what any ship's providers deliver counts,
 the currency is shared, and a recipe unlocked is unlocked on every ship.
 
 ### Docking

@@ -297,29 +297,35 @@ TutorialStep make_step(const char* id, const char* title, const char* text, std:
 std::vector<TutorialStep> make_steps() {
     return {
         make_step("look_around", "Find your way around",
-                  "Your flagship is the ship in the middle of the screen. Scroll the mouse wheel to zoom, hold "
-                  "W A S D (or drag with the mouse) to pan, and press , or . to turn the view a "
-                  "quarter. The bar along the bottom always lists the keys that do something right now.",
+                  "Your flagship is the ship in the middle of the screen, and the figure below its bridge is "
+                  "you, its engineer. Hold W A S D to walk the hull: the view follows you. Scroll the mouse "
+                  "wheel to zoom, and press , or . to turn the view a quarter. The bar along the bottom always "
+                  "lists the keys that do something right now.",
                   {
                       by_signal("zoom", "Zoom with the mouse wheel", {Signal::Zoomed}),
-                      by_signal("pan", "Pan with W A S D, or drag with the mouse", {Signal::Panned}),
+                      by_signal("pan", "Walk with W A S D", {Signal::Panned}),
                       by_signal("turn", "Turn the view with , or .", {Signal::TurnedView}),
                   }),
-        make_step("starting_kit", "The bridge and the starting kit",
-                  "The bridge, the big square in the middle of the ship, holds your inventory. Every building "
-                  "you place comes out of it, and what your factory makes should end up back in it. Open the "
-                  "Cargo tab of the panel, or click the bridge, to see the kit you start with.",
+        make_step("starting_kit", "Your inventory and the bridge",
+                  "You carry an inventory of your own, with no limit: every building you place comes out of it, "
+                  "and the starting kit is in it. The bridge, the big square in the middle of the ship, is where "
+                  "your factory's belts deliver, and you take what it holds by hand. Open the Items tab of the "
+                  "panel to see what you carry.",
                   {
-                      by_signal("open_cargo", "Open the Cargo tab, or click the bridge",
+                      by_signal("open_cargo", "Open the Items tab, or click the bridge",
                                 {Signal::OpenedCargo, Signal::InspectedBridge}),
                   }),
         make_step("place_remove", "Placing and removing",
-                  "Click to place, right-click to remove. Pick the transport belt in the Build tab (or press its "
-                  "number key), then click on the hull to place one; hold the button and drag to lay a line, and "
-                  "press R to turn it first. Right-click any building to remove it: it goes back into the bridge, "
-                  "with whatever was inside it, so a mistake costs nothing. Ctrl+Z undoes too.",
+                  "Click to place, right-click to remove, within your reach: the ring round you while you build. "
+                  "Pick the transport belt in the Build tab (or press its number key), then click on the hull to "
+                  "place one; hold the button and drag to lay a line, and press R to turn it first. Click "
+                  "beyond the ring and a ghost goes down instead: you build it as soon as you walk close. "
+                  "Right-click any building to remove it: it goes back into your inventory, with whatever was "
+                  "inside it, so a mistake costs nothing. Ctrl+Z undoes too.",
                   {
                       by_check("place_belt", "Place a transport belt", placed_belt),
+                      by_signal("plan_ghost", "Click beyond your reach to place a ghost, then walk to it",
+                                {Signal::PlannedGhost}),
                       by_signal("remove", "Right-click a building to remove it", {Signal::RemovedBuilding}),
                   }),
         make_step("first_collector", "First collector and belts",
@@ -350,6 +356,8 @@ std::vector<TutorialStep> make_steps() {
                   "iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow. Later, "
                   "we will see how to craft items in fabricators",
                   {
+                      by_signal("take_plates", "Take plates from the bridge (click it, then By hand)",
+                                {Signal::TookItems}),
                       by_check("craft_gear", "Hand-craft a gear", crafted_gear),
                       by_check("craft_circuit", "Hand-craft a circuit", crafted_circuit),
                   }),

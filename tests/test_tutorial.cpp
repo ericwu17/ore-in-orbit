@@ -287,6 +287,8 @@ void test_place_remove() {
     world.check_tutorial();
     assert(done(world, "place_belt") && !done(world, "remove"));
     world.signal_tutorial(TutorialSignal::RemovedBuilding);
+    assert(step_id(world) == "place_remove");
+    world.signal_tutorial(TutorialSignal::PlannedGhost);
     assert(step_id(world) == "first_collector");
 }
 
@@ -321,6 +323,7 @@ void test_hand_crafting() {
     World world = World::tutorial_game();
     skip_to(world, "hand_crafting");
     Pack& bridge = world.get_fleet().get_pack();
+    world.signal_tutorial(TutorialSignal::TookItems);
     assert(bridge.queue_craft(*recipe_for(ItemKind::Gear)));
     run(world, 2 * kTicksPerSecond);
     assert(done(world, "craft_gear") && !done(world, "craft_circuit"));

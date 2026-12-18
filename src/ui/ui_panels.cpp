@@ -891,6 +891,7 @@ void DrawTakePut(World& world, int ship, GridPos p) {
             if (is_placeable(s.kind))
                 world.take_items(ship, p, s.kind, s.count);
         PlayUi(audio::Sound::UiConfirm);
+        TutorialSignalUi(TutorialSignal::TookItems);
     }
     if (ImGui::BeginChild("##take", ImVec2(0.0f, h))) {
         if (held.stacks().empty())
@@ -899,6 +900,7 @@ void DrawTakePut(World& world, int ship, GridPos p) {
             if (const int n = CountButtons(s.kind, s.count, "Take"); n > 0) {
                 world.take_items(ship, p, s.kind, n);
                 PlayUi(audio::Sound::UiConfirm);
+                TutorialSignalUi(TutorialSignal::TookItems);
             }
     }
     ImGui::EndChild();
