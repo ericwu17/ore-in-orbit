@@ -479,7 +479,7 @@ void DrawShipEntry(const World& world, std::size_t l) {
         ItemLink(s.kind, fh * 1.5f, ShortCount(s.count).c_str());
     }
     ImGui::TextColored(theme::kTextDim,
-                       "Built from the active bridge: Fleet, Build a new ship. It comes out empty, docked "
+                       "Built from your inventory: Fleet, Build a new ship. It comes out empty, docked "
                        "to the ship that built it.");
 }
 

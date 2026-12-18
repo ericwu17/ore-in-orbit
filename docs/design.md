@@ -49,8 +49,8 @@ which fixes its hull's shape and size, its 6x6 bridge and its ion thrusters
 (engines), all centered on the grid; a game starts with a Skiff, the
 smallest. Every building (asteroid collectors, transport belts, machines)
 needs hull under it, and the hull never grows. Everything placed comes out of
-the bridge's inventory, and removing it gives it back (with anything stored
-inside it). The bridge can hand-craft the simpler items, to get started.
+the player's inventory (below), and removing it gives it back (with anything
+stored inside it).
 
 ### The player
 
@@ -74,6 +74,16 @@ reach outlines red ("Out of reach: walk closer"). Everything else works
 from anywhere: inspecting, recipes, requests, docking, routes and jumps. On
 another ship's group (picked in the fleet panel) nothing is in reach, and
 W A S D pan the view as before.
+
+The player carries an inventory of their own, with no limit, apart from
+every bridge: the build palette's counts are theirs, and only they
+hand-craft (the Craft tab, or right click a palette icon), from what they
+carry, anywhere. A new game starts it with the starting kit (the fuel
+cells stay in the bridge). Belts still deliver into bridges and cargo
+holds, so items reach the player by hand: inspecting a bridge or cargo
+hold within reach shows "By hand", to take what it holds (1, 10 or all,
+or every building at once) or put in what they carry (a cargo hold takes
+only what it has room for).
 
 ## Belts and machines
 
@@ -251,7 +261,7 @@ each by the time the map runs dry.
 
 The player commands a fleet. "Build a new ship...", at the top of the fleet
 panel (right), opens a window to pick a layout and build a ship in it from
-the active bridge of the ship on screen, for the layout's cost in plates
+the player's inventory, for the layout's cost in plates
 and parts. The layouts, smallest first: Skiff (from the start: 100 iron
 plates, 40 copper plates, 20 gears, 10 circuits, so the second ship is
 built at home), Hauler ("Hauler hull"), Frigate ("Frigate hull") and
@@ -267,7 +277,7 @@ The same window builds a copy of any ship of the fleet ("Or a copy of"):
 a new ship in its layout with every building it has, where it has it, and
 their settings (never what they hold), and, ticked, the same freight route
 (stopped, to start from its bridge's inspector). It costs the layout's cost and one
-of each of its buildings, all from the active bridge, and is placed the same
+of each of its buildings, all from the player's inventory, and is placed the same
 way.
 
 Every ship keeps running while another is on screen; the fleet panel on the
@@ -317,13 +327,11 @@ tile on one ship
 and puts them out of the facing tile on the other. Lane settings belong to
 the dock and are forgotten on undocking.
 
-Each bridge keeps its own contents (inspect one to see them). The active
-bridge is the one hand-crafting and building take from, on any ship of the
-group: that's how a new ship gets its first buildings. Clicking a bridge
-makes it the active one; on the grid it's outlined in yellow.
+Each bridge keeps its own contents (inspect one to see them). Building
+takes from the player, on any ship: that's how a new ship gets its first
+buildings.
 
-Zoomed out, each ship's name shows over its bridge (the active one's in
-yellow). A docking port's tile points the way its lane carries items, and
+Zoomed out, each ship's name shows over its bridge. A docking port's tile points the way its lane carries items, and
 out of the hull while the lane is closed.
 
 The view of a ship or docked group turns a quarter either way with `,` and

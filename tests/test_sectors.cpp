@@ -185,7 +185,7 @@ void test_charging() {
     // Belts can't feed them.
     ship.burn_thrusters();
     ship.inventory().take(ItemKind::FuelCell, 3);
-    ship.inventory().add(ItemKind::TransportBelt, 1);
+    ship.stock().add(ItemKind::TransportBelt, 1);
     const GridPos belt{kThrusterA.x, kThrusterA.y - 1};
     assert(ship.place(ItemKind::TransportBelt, belt, Direction::South) == BuildResult::Ok);
     assert(!ship.insert_item(kThrusterA, belt, ItemKind::FuelCell));
@@ -256,7 +256,7 @@ void test_jump() {
 void test_collector_speed() {
     World world;
     Ship& ship = world.flagship();
-    ship.inventory().add(ItemKind::AsteroidCollector);
+    ship.stock().add(ItemKind::AsteroidCollector);
     assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     assert(ship.set_collector_target(kCollectorA, ItemKind::IronOre));
     const auto* collector = dynamic_cast<const Collector*>(ship.building_at(kCollectorA));
@@ -269,7 +269,7 @@ void test_collector_speed() {
 
     // Where a sector has none left, a tractor array aimed at it stalls.
     world.drain_sector(0, 0);
-    ship.inventory().add(ItemKind::TractorArray);
+    ship.stock().add(ItemKind::TractorArray);
     assert(ship.place(ItemKind::TractorArray, kCollectorB) == BuildResult::Ok);
     assert(ship.set_collector_target(kCollectorB, ItemKind::IridiumOre));
     const auto* tractor = dynamic_cast<const Collector*>(ship.building_at(kCollectorB));
@@ -281,7 +281,7 @@ void test_collector_speed() {
 void test_launch_in_sector() {
     World world;
     Fleet& fleet = world.get_fleet();
-    world.flagship().inventory().add(starter_layout().cost);
+    world.flagship().stock().add(starter_layout().cost);
     int id = 0;
     assert(fleet.launch(fleet.flagship().id, starter_layout(), &id) == FleetResult::Ok);
     assert(fleet.find(id)->sector == fleet.flagship().sector);
@@ -293,7 +293,7 @@ void test_launch_in_sector() {
 void test_run_out() {
     World world;
     Ship& ship = world.flagship();
-    ship.inventory().add(ItemKind::AsteroidCollector, 2);
+    ship.stock().add(ItemKind::AsteroidCollector, 2);
     assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     assert(ship.place(ItemKind::AsteroidCollector, kCollectorB) == BuildResult::Ok);
     assert(ship.set_collector_target(kCollectorA, ItemKind::IronOre));
@@ -328,11 +328,11 @@ void test_run_out() {
 void test_shared_reserves() {
     World world;
     Fleet& fleet = world.get_fleet();
-    world.flagship().inventory().add(starter_layout().cost);
+    world.flagship().stock().add(starter_layout().cost);
     int id = 0;
     assert(fleet.launch(fleet.flagship().id, starter_layout(), &id) == FleetResult::Ok);
     for (Ship* ship : {&world.flagship(), &fleet.find(id)->ship}) {
-        ship->inventory().add(ItemKind::AsteroidCollector);
+        ship->stock().add(ItemKind::AsteroidCollector);
         assert(ship->place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
         assert(ship->set_collector_target(kCollectorA, ItemKind::CopperOre));
     }
@@ -346,7 +346,7 @@ void test_shared_reserves() {
     assert(world.get_map().at(0).left(ItemKind::CopperOre) == 0);
 
     Ship alone = Ship::new_game();
-    alone.inventory().add(ItemKind::AsteroidCollector);
+    alone.stock().add(ItemKind::AsteroidCollector);
     assert(alone.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
     for (Tick t = 0; t < interval * 4; ++t)
         alone.tick();

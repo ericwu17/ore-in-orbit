@@ -61,7 +61,12 @@ void test_new_game() {
     assert(fleet.get_ships().size() == 1);
     assert(fleet.flagship().name == "Flagship" && fleet.flagship().sector == 0);
     assert(&world.flagship().get_bridge().get_progress() == &fleet.get_progress());
-    assert(fleet.get_docks().empty() && fleet.flagship().active);
+    assert(fleet.get_docks().empty());
+    // The starting kit is in the player's pack, but for the bridge's fuel.
+    assert(fleet.get_pack().get_inventory().count(ItemKind::TransportBelt) > 0);
+    assert(world.flagship().inventory().count(ItemKind::TransportBelt) == 0);
+    assert(world.flagship().inventory().count(ItemKind::FuelCell) > 0);
+    assert(fleet.get_pack().get_inventory().count(ItemKind::FuelCell) == 0);
 }
 
 // Every layout has a docking port on each side, kDockLanes lanes on the
@@ -95,7 +100,7 @@ void test_launch() {
     const int flagship = fleet.flagship().id;
     const ShipLayout& skiff = starter_layout();
     assert(!skiff.tech);  // the Skiff is there from the start
-    Inventory& inv = world.flagship().inventory();
+    Inventory& inv = world.flagship().stock();
     inv = Inventory{};
     assert(fleet.can_launch(flagship, skiff) == FleetResult::NotEnoughForLayout);
     assert(fleet.launch(99, skiff) == FleetResult::NoSuchShip);
@@ -121,12 +126,11 @@ void test_launch() {
     assert(ship.placement_order().size() == 1 + skiff.engines.size() + 4 * kDockLanes);
     assert(ship.inventory().total() == 0);
 
-    // Docked to the right of the ship that built it, whose bridge stays the
-    // active one.
+    // Docked to the right of the ship that built it.
     const Dock* dock = fleet.dock_on(flagship, DockSide::Right);
     assert(dock && dock->a == flagship && dock->b == id);
     assert(fleet.group(id) == (std::vector<int>{flagship, id}));
-    assert(fleet.active_of(id) == flagship && !launched->active);
+    (void)launched;
 
     // The next ones go on its left, below it, then above it, each upright;
     // with all four of its ports taken, beside another of the group.
@@ -142,7 +146,6 @@ void test_launch() {
     for (const GroupMember& m : fleet.group_view(flagship))
         assert(m.at.turns == 0);
     assert(fleet.group(flagship).front() == flagship);
-    assert(fleet.active_of(fourth) == flagship);
 }
 
 // Launching at a spot the player picked: every free port of the group, by
@@ -183,7 +186,6 @@ void test_launch_spots() {
     assert(fleet.launch(flagship, skiff, &id, turned) == FleetResult::Ok);
     const Dock* dock = fleet.dock_on(flagship, DockSide::Left);
     assert(dock && dock->on(id, DockSide::Top));
-    assert(fleet.active_of(id) == flagship);
     // That port is taken now: no spot there, and launching there fails
     // without taking the cost.
     spots = fleet.launch_spots(flagship, skiff);
@@ -207,7 +209,7 @@ void test_layout_unlocks() {
     const int flagship = fleet.flagship().id;
     const ShipLayout& hauler = *find_layout("hauler");
     assert(hauler.tech);
-    world.flagship().inventory().add(hauler.cost);
+    world.flagship().stock().add(hauler.cost);
     assert(fleet.launch(flagship, hauler) == FleetResult::LayoutLocked);
     for (std::size_t t = 0; t <= *hauler.tech; ++t)
         fleet.get_progress().grant(t);
@@ -245,8 +247,6 @@ void test_dock_rules() {
     assert(fleet.can_dock(c, b) == FleetResult::SameGroup);
     fleet.undock(a);
     assert(!fleet.docked(a) && !fleet.docked(b) && !fleet.docked(c));
-    // Undocked, each is its own active bridge again.
-    assert(fleet.find(a)->active && fleet.find(b)->active && fleet.find(c)->active);
 }
 
 // The group's view puts each ship's left port just right of the last one's
@@ -257,7 +257,7 @@ void test_group_view() {
     const int a = fleet.flagship().id;
     for (std::size_t t = 0; t < all_techs().size(); ++t)
         fleet.get_progress().grant(t);
-    world.flagship().inventory().add(find_layout("hauler")->cost);
+    world.flagship().stock().add(find_layout("hauler")->cost);
     int b = 0;
     assert(fleet.launch(a, *find_layout("hauler"), &b) == FleetResult::Ok);
     const std::vector<GroupMember> view = fleet.group_view(b);
@@ -442,8 +442,6 @@ void test_undock_from() {
     // The lanes between the parts close; those within stay as they were.
     assert(fleet.find(a)->ship.port(DockSide::Right, 0).get_mode() == PortMode::Off);
     assert(fleet.port_lane(b, DockSide::Right, 0) == PortMode::Out);
-    // Each part has its own active bridge.
-    assert(fleet.find(a)->active && fleet.active_of(c) != a);
     // The other way about, a leaves on its own.
     assert(fleet.dock(a, b) == FleetResult::Ok);
     assert(fleet.undock_from(a, b) && !fleet.docked(a) && fleet.group(b).size() == 2);
@@ -462,32 +460,28 @@ void test_docked_no_jump() {
     assert(world.can_jump(a, next_door) == JumpResult::Ok);
 }
 
-// Building on any ship of a group takes from the active bridge, and
-// removing gives back to it; picking another bridge moves that.
-void test_active_bridge() {
+// Building on any ship, docked or not, takes from the player's pack, and
+// removing gives back to it; the bridges are left alone.
+void test_pack() {
     World world;
     Fleet& fleet = world.get_fleet();
     const int a = fleet.flagship().id;
     const int b = launch_from(world);
     Ship& flag = fleet.find(a)->ship;
     Ship& second = fleet.find(b)->ship;
-    flag.inventory() = Inventory{};
-    flag.inventory().add(ItemKind::TransportBelt, 2);
-    assert(&second.stock() == &flag.inventory());
+    Inventory& pack = fleet.get_pack().get_inventory();
+    pack = Inventory{};
+    pack.add(ItemKind::TransportBelt, 2);
+    flag.inventory().add(ItemKind::TransportBelt, 5);
+    assert(&second.stock() == &pack && &flag.stock() == &pack);
     assert(second.place(ItemKind::TransportBelt, kBesideBridge) == BuildResult::Ok);
-    assert(flag.inventory().count(ItemKind::TransportBelt) == 1 && second.inventory().total() == 0);
-
-    assert(fleet.set_active(b));
-    assert(fleet.active_of(a) == b && !fleet.find(a)->active);
-    assert(&flag.stock() == &second.inventory());
-    assert(second.remove_building(kBesideBridge) == BuildResult::Ok);
-    assert(second.inventory().count(ItemKind::TransportBelt) == 1);
-    // The flagship builds from there too now.
-    assert(flag.place(ItemKind::TransportBelt, kBesideBridge) == BuildResult::Ok);
-    assert(second.inventory().count(ItemKind::TransportBelt) == 0);
-    // Undocked, each builds from its own again.
+    assert(pack.count(ItemKind::TransportBelt) == 1 && second.inventory().total() == 0);
+    assert(flag.inventory().count(ItemKind::TransportBelt) == 5);
     assert(fleet.undock(b));
-    assert(&flag.stock() == &flag.inventory() && &second.stock() == &second.inventory());
+    world.advance_tick();
+    assert(&second.stock() == &pack);
+    assert(second.remove_building(kBesideBridge) == BuildResult::Ok);
+    assert(pack.count(ItemKind::TransportBelt) == 2);
 }
 
 // A lane open to the right carries what the left ship belts into its end
@@ -505,8 +499,8 @@ void test_lane_moves_items() {
     // An unloader out of the flagship's bridge, along its row to the port...
     const int row = out.y;
     const int bridge_right = bridge_pos().x + kBridgeSize;  // first cell east of it
-    flag.inventory().add(ItemKind::Unloader, 1);
-    flag.inventory().add(ItemKind::TransportBelt, 40);
+    flag.stock().add(ItemKind::Unloader, 1);
+    flag.stock().add(ItemKind::TransportBelt, 40);
     assert(flag.place(ItemKind::Unloader, {bridge_right, row}, Direction::East) == BuildResult::Ok);
     assert(flag.set_filter({bridge_right, row}, ItemKind::IronPlate));
     for (int x = bridge_right + 1; x < out.x; ++x)
@@ -582,12 +576,9 @@ void test_every_ship_ticks() {
     World world;
     Fleet& fleet = world.get_fleet();
     const int id = launch_from(world);
-    Bridge& bridge = fleet.find(id)->ship.get_bridge();
-    bridge.get_inventory().add(ItemKind::IronPlate, 2);
-    const Recipe& gear = *recipe_for(ItemKind::Gear);
-    assert(bridge.queue_craft(gear));
-    run(world, gear.ticks);
-    assert(bridge.get_inventory().count(ItemKind::Gear) == 1);
+    const GridPos at = place_somewhere(fleet.find(id)->ship, ItemKind::AsteroidCollector);
+    run(world, 3 * kTicksPerSecond);
+    assert(!fleet.find(id)->ship.building_at(at)->contents().empty());
 }
 
 void test_rename() {
@@ -613,7 +604,7 @@ int main() {
     test_dock_geometry();
     test_undock_from();
     test_docked_no_jump();
-    test_active_bridge();
+    test_pack();
     test_lane_moves_items();
     test_shared_progress();
     test_every_ship_ticks();

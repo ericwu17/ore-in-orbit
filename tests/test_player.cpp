@@ -166,6 +166,54 @@ void test_save_round_trip() {
     assert(off && off->world.get_player() == World().get_player());
 }
 
+// Taking from and putting into a bridge or cargo hold, by hand, in reach.
+void test_take_and_put() {
+    World world;
+    const int ship = world.get_fleet().flagship().id;
+    Inventory& pack = world.get_fleet().get_pack().get_inventory();
+    Inventory& bridge = world.flagship().inventory();
+    const GridPos b = bridge_pos();
+    const int fuel = bridge.count(ItemKind::FuelCell);
+    assert(fuel > 5 && pack.count(ItemKind::FuelCell) == 0);
+    assert(world.take_items(ship, b, ItemKind::FuelCell, 5) == 5);
+    assert(pack.count(ItemKind::FuelCell) == 5 && bridge.count(ItemKind::FuelCell) == fuel - 5);
+    // No more than there is.
+    assert(world.take_items(ship, b, ItemKind::Gear, 5) == 0);
+    assert(world.put_items(ship, b, ItemKind::FuelCell, 100) == 5);
+    assert(pack.count(ItemKind::FuelCell) == 0 && bridge.count(ItemKind::FuelCell) == fuel);
+    // A cargo hold takes no more than it has room for.
+    const GridPos at = cell_of(world.get_player().at);
+    const GridPos hold{at.x + 2, at.y};
+    assert(world.flagship().place(ItemKind::CargoHold, hold) == BuildResult::Ok);
+    pack.add(ItemKind::Steel, kCargoCapacity + 10);
+    assert(world.put_items(ship, hold, ItemKind::Steel, kCargoCapacity + 10) == kCargoCapacity);
+    assert(pack.count(ItemKind::Steel) == 10);
+    assert(world.take_items(ship, {hold.x + 1, hold.y + 1}, ItemKind::Steel, 3) == 3);
+    // Nothing else is storage; and nothing out of reach.
+    assert(!world.storage_in_reach(ship, at));
+    walk_for(world, -1, 0, 3 * kTicksPerSecond);
+    assert(world.take_items(ship, hold, ItemKind::Steel, 3) == 0);
+    assert(world.take_items(ship, b, ItemKind::FuelCell, 3) == 0);
+}
+
+// Saves from before the pack: every building in the bridges goes into it.
+void test_old_save_fills_the_pack() {
+    World world;
+    world.flagship().inventory().add(ItemKind::Router, 4);
+    const std::string text = save_text(world);
+    nlohmann::json j = nlohmann::json::parse(text);
+    j["world"]["fleet"].erase("pack");
+    std::string error;
+    const std::optional<LoadedSave> old = load_text(j.dump(), error);
+    assert(old && error.empty());
+    const Inventory& pack = old->world.get_fleet().get_pack().get_inventory();
+    assert(pack.count(ItemKind::Router) == 4);
+    assert(old->world.flagship().inventory().count(ItemKind::Router) == 0);
+    // Fuel stays in the bridge.
+    assert(old->world.flagship().inventory().count(ItemKind::FuelCell) ==
+           world.flagship().inventory().count(ItemKind::FuelCell));
+}
+
 }  // namespace
 
 int main() {
@@ -175,6 +223,8 @@ int main() {
     test_crosses_a_dock();
     test_reach();
     test_save_round_trip();
+    test_take_and_put();
+    test_old_save_fills_the_pack();
     std::puts("test_player: all passed");
     return 0;
 }

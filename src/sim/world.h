@@ -177,6 +177,17 @@ public:
     // Which way the player walks each tick from now on, in the frame of
     // their ship's docked group (each -1, 0 or 1; both 0 to stand still).
     void set_walk(int dx, int dy);
+    // Moving items by hand between the player's pack and the bridge or
+    // cargo hold covering cell `p` of ship `ship`, within the player's
+    // reach: up to `count` of `kind`, as many as there are (taking) or as
+    // there's room for (putting). How many moved: none with no such
+    // storage there, or out of reach.
+    int take_items(int ship, GridPos p, ItemKind kind, int count);
+    int put_items(int ship, GridPos p, ItemKind kind, int count);
+    // The bridge or cargo hold covering cell `p` of ship `ship`, if the
+    // player can take from and put into it (one in reach); else null.
+    Building* storage_in_reach(int ship, GridPos p);
+
     // Whether the player reaches the cells from `min`, `size` across, on
     // ship `ship` (see player.h): building and removing need it.
     bool player_reaches(int ship, GridPos min, GridSize size) const;

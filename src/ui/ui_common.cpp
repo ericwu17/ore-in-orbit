@@ -165,9 +165,6 @@ void StartPlacingShip(int from, std::size_t layout, std::optional<int> copy, boo
 FleetShip& CurrentShip(Fleet& fleet) {
     if (!fleet.find(g_fleet.current))
         g_fleet.current = fleet.flagship().id;
-    // Of a docked group, the active bridge's ship (which may have changed
-    // since: it docked, or the active bridge was picked on the sim's side).
-    g_fleet.current = fleet.active_of(g_fleet.current);
     return *fleet.find(g_fleet.current);
 }
 

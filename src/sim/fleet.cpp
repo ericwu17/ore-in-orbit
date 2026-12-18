@@ -16,8 +16,8 @@ const char* describe(FleetResult result) {
     case FleetResult::SameShip:       return "A ship can't dock to itself";
     case FleetResult::OtherSector:    return "Ships can only dock within a sector";
     case FleetResult::LayoutLocked:   return "Not unlocked yet";
-    case FleetResult::NotEnoughForLayout: return "Not everything it costs is in the active bridge";
-    case FleetResult::NotEnoughToCopy: return "Not everything the copy costs (hull and buildings) is in the active bridge";
+    case FleetResult::NotEnoughForLayout: return "Not everything it costs is in your inventory";
+    case FleetResult::NotEnoughToCopy: return "Not everything the copy costs (hull and buildings) is in your inventory";
     case FleetResult::InTransit:      return "Not while in transit between sectors";
     case FleetResult::PortTaken:      return "That docking port is taken";
     case FleetResult::SameGroup:      return "Already docked together";
@@ -28,7 +28,15 @@ const char* describe(FleetResult result) {
 
 Fleet Fleet::new_game() {
     Fleet fleet;
-    fleet.add("Flagship", Ship::new_game(), 0);
+    Ship& flagship = fleet.add("Flagship", Ship::new_game(), 0).ship;
+    // The starting kit is the player's, but for the fuel the thrusters draw
+    // from the bridge.
+    for (const ItemStack& s : flagship.inventory().stacks())
+        if (s.kind != ItemKind::FuelCell) {
+            flagship.inventory().take(s.kind, s.count);
+            fleet.pack->get_inventory().add(s.kind, s.count);
+        }
+    fleet.settle_groups();
     return fleet;
 }
 
@@ -40,6 +48,7 @@ FleetShip& Fleet::add(std::string name, Ship ship, int sector) {
     added->ship = std::move(ship);
     added->sector = sector;
     ships.push_back(std::move(added));
+    settle_groups();
     return *ships.back();
 }
 
@@ -237,7 +246,6 @@ FleetResult Fleet::launch(int from, const ShipLayout& layout, int* launched, std
     assert(taken);
     (void)taken;
     const int sector = source.sector;
-    const int builder = active_of(from);
     std::vector<int> beside = group(from);
     beside.erase(std::find(beside.begin(), beside.end(), from));
     beside.insert(beside.begin(), from);
@@ -255,7 +263,6 @@ FleetResult Fleet::launch(int from, const ShipLayout& layout, int* launched, std
         for (const auto& [side, theirs] : kTries)
             if (!done && dock(ship, side, id, theirs) == FleetResult::Ok)
                 done = true;
-    set_active(builder);
     if (launched)
         *launched = id;
     return FleetResult::Ok;
@@ -354,14 +361,9 @@ FleetResult Fleet::dock(int a, DockSide a_side, int b, DockSide b_side, std::arr
     const FleetResult result = can_dock(a, a_side, b, b_side);
     if (result != FleetResult::Ok)
         return result;
-    // The two groups become one: a's group's active bridge stays so.
-    const int keep = active_of(a);
     add_dock({a, a_side, b, b_side, lanes});
     // Every other pair of free ports now face to face across them, closed.
     dock_facing(a);
-    for (const int id : group(a))
-        find(id)->active = id == keep;
-    settle_groups();
     return FleetResult::Ok;
 }
 
@@ -517,22 +519,6 @@ std::vector<GroupMember> Fleet::group_view(int id) const {
     return view;
 }
 
-int Fleet::active_of(int id) const {
-    for (const int member : group(id))
-        if (find(member)->active)
-            return member;
-    return id;
-}
-
-bool Fleet::set_active(int id) {
-    if (!find(id))
-        return false;
-    for (const int member : group(id))
-        find(member)->active = member == id;
-    settle_groups();
-    return true;
-}
-
 void Fleet::apply_lanes(const Dock& dock) {
     Ship& a = find(dock.a)->ship;
     Ship& b = find(dock.b)->ship;
@@ -566,23 +552,9 @@ void Fleet::cross_docks() {
 }
 
 void Fleet::settle_groups() {
-    std::vector<int> seen;
-    for (const std::unique_ptr<FleetShip>& s : ships) {
-        if (std::find(seen.begin(), seen.end(), s->id) != seen.end())
-            continue;
-        const std::vector<int> members = group(s->id);
-        seen.insert(seen.end(), members.begin(), members.end());
-        // The first active one stays so; with none, the first listed.
-        const auto first_active =
-            std::find_if(members.begin(), members.end(), [&](int id) { return find(id)->active; });
-        const int keep = first_active != members.end() ? *first_active : members.front();
-        Inventory& stock = find(keep)->ship.inventory();
-        for (const int id : members) {
-            FleetShip& m = *find(id);
-            m.active = id == keep;
-            m.ship.set_stock(&stock);
-        }
-    }
+    pack->share_progress(progress);
+    for (const std::unique_ptr<FleetShip>& s : ships)
+        s->ship.set_stock(&pack->get_inventory());
 }
 
 bool Fleet::rename(int id, std::string name) {
@@ -659,6 +631,7 @@ void Fleet::tick(Tick now, EventLog& events, StarMap* map) {
     if (map)
         progress->set_supply(map->total_left());
     settle_groups();
+    pack->tick();
     limit_providers(map);
     for (const std::unique_ptr<FleetShip>& s : ships) {
         if (!map) {

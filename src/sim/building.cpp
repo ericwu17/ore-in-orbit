@@ -136,28 +136,6 @@ void Bridge::unload(ItemKind kind) {
     (void)taken;
 }
 
-bool Bridge::can_hand_craft(const Recipe& recipe) const {
-    return recipe.hand_craftable && progress->unlocked(recipe) && inventory.has(recipe.inputs);
-}
-
-bool Bridge::queue_craft(const Recipe& recipe) {
-    if (!can_hand_craft(recipe))
-        return false;
-    const bool taken = inventory.take(recipe.inputs);
-    assert(taken);
-    (void)taken;
-    queue.push_back({&recipe, 0});
-    return true;
-}
-
-bool Bridge::cancel_craft(std::size_t index) {
-    if (index >= queue.size())
-        return false;
-    inventory.add(queue[index].recipe->inputs);
-    queue.erase(queue.begin() + static_cast<std::ptrdiff_t>(index));
-    return true;
-}
-
 std::optional<int> Bridge::request_for(ItemKind kind) const {
     const auto it = std::find_if(requests.begin(), requests.end(), [&](const ItemStack& r) { return r.kind == kind; });
     return it == requests.end() ? std::nullopt : std::optional<int>(it->count);
@@ -179,17 +157,6 @@ void Bridge::remove_request(ItemKind kind) {
 bool Bridge::request_unmet(ItemKind kind) const {
     const std::optional<int> wanted = request_for(kind);
     return wanted && inventory.count(kind) < *wanted;
-}
-
-void Bridge::tick() {
-    if (queue.empty())
-        return;
-    CraftJob& job = queue.front();
-    if (++job.elapsed < job.recipe->ticks)
-        return;
-    inventory.add(job.recipe->outputs);
-    hand_crafted.add(job.recipe->outputs);
-    queue.pop_front();
 }
 
 const CollectorSpec& collector_spec(ItemKind kind) {

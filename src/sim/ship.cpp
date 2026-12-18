@@ -34,7 +34,7 @@ const char* describe(BuildResult result) {
     case BuildResult::OutOfBounds:      return "Outside the build grid";
     case BuildResult::NoHull:           return "Needs hull under every tile";
     case BuildResult::Occupied:         return "Something is already built there";
-    case BuildResult::NoneInInventory:  return "None left in the bridge inventory";
+    case BuildResult::NoneInInventory:  return "None left in your inventory";
     case BuildResult::NothingThere:     return "Nothing to remove there";
     case BuildResult::NotRemovable:     return "Part of the ship's layout: it can't be removed";
     case BuildResult::OutOfReach:       return "Out of reach: walk closer";

@@ -178,10 +178,6 @@ struct SaveAccess {
         }
         if (const auto* bridge = dynamic_cast<const Bridge*>(&b)) {
             j["inventory"] = save_inventory(bridge->inventory);
-            Json jobs = Json::array();
-            for (const CraftJob& job : bridge->queue)
-                jobs.push_back({{"recipe", save_recipe(job.recipe)}, {"elapsed", job.elapsed}});
-            j["queue"] = std::move(jobs);
             // Item requests, in the order they were asked for; only when
             // there are any.
             if (!bridge->requests.empty()) {
@@ -492,21 +488,16 @@ struct SaveAccess {
             port->set_mode(load_port_mode(j.at("mode")));
         if (auto* bridge = dynamic_cast<Bridge*>(&b)) {
             bridge->inventory = load_inventory(j.at("inventory"));
-            const Progress& progress = *bridge->progress;
-            const Json& jobs = load_array(j.at("queue"), "crafts");
-            if (jobs.size() > kMaxSavedQueue)
-                throw LoadError("too many crafts queued");
-            for (const Json& job : jobs) {
-                // A craft of an unknown recipe is dropped, its ingredients
-                // (taken when it was queued) with it.
-                const Recipe* recipe = load_recipe(job.at("recipe"));
-                if (!recipe)
-                    continue;
-                if (!recipe->hand_craftable || !progress.unlocked(*recipe))
-                    throw LoadError("the bridge can't craft " + job.at("recipe").dump());
-                // A job finishes (and leaves the queue) when it reaches the
-                // recipe's ticks.
-                bridge->queue.push_back({recipe, load_progress(job.at("elapsed"), recipe->ticks)});
+            // Saves from before the player hand-crafted: a bridge's crafts
+            // under way are dropped, their ingredients back in its
+            // inventory (those of a recipe the game no longer knows lost).
+            if (const auto jobs = j.find("queue"); jobs != j.end()) {
+                const Json& queued = load_array(*jobs, "crafts");
+                if (queued.size() > kMaxSavedQueue)
+                    throw LoadError("too many crafts queued");
+                for (const Json& job : queued)
+                    if (const Recipe* recipe = load_recipe(job.at("recipe")))
+                        bridge->inventory.add(recipe->inputs);
             }
             // None in saves from before there were requests.
             const auto requests = j.find("requests");
@@ -715,6 +706,36 @@ struct SaveAccess {
     }
 
     // The ships, oldest first, and the cargo in flight between them.
+    // The player's pack: what's in it, and their crafts queued (the front
+    // one under way).
+    static Json save_pack(const Pack& pack) {
+        Json jobs = Json::array();
+        for (const CraftJob& job : pack.queue)
+            jobs.push_back({{"recipe", save_recipe(job.recipe)}, {"elapsed", job.elapsed}});
+        return {{"inventory", save_inventory(pack.inventory)}, {"queue", std::move(jobs)}};
+    }
+
+    // The pack's crafts may only be of unlocked recipes, so `progress` comes
+    // first.
+    static void load_pack(const Json& j, Pack& pack, const Progress& progress) {
+        pack.inventory = load_inventory(j.at("inventory"));
+        const Json& jobs = load_array(j.at("queue"), "crafts");
+        if (jobs.size() > kMaxSavedQueue)
+            throw LoadError("too many crafts queued");
+        for (const Json& job : jobs) {
+            // A craft of an unknown recipe is dropped, its ingredients
+            // (taken when it was queued) with it.
+            const Recipe* recipe = load_recipe(job.at("recipe"));
+            if (!recipe)
+                continue;
+            if (!recipe->hand_craftable || !progress.unlocked(*recipe))
+                throw LoadError("the player can't craft " + job.at("recipe").dump());
+            // A job finishes (and leaves the queue) when it reaches the
+            // recipe's ticks.
+            pack.queue.push_back({recipe, load_progress(job.at("elapsed"), recipe->ticks)});
+        }
+    }
+
     static Json save_fleet(const Fleet& fleet) {
         Json ships = Json::array();
         for (const std::unique_ptr<FleetShip>& s : fleet.ships) {
@@ -722,9 +743,6 @@ struct SaveAccess {
                          {"name", s->name},
                          {"sector", s->sector},
                          {"ship", save_ship(s->ship)}};
-            // Only for a ship whose bridge isn't its group's active one.
-            if (!s->active)
-                ship["active"] = false;
             // Only while in transit.
             if (s->transit)
                 ship["transit"] = {{"from", s->transit->from},
@@ -784,6 +802,7 @@ struct SaveAccess {
             {"progress", save_progress(*fleet.progress)},
             {"ships", std::move(ships)},
             {"docks", std::move(docks)},
+            {"pack", save_pack(*fleet.pack)},
         };
         return j;
     }
@@ -807,8 +826,6 @@ struct SaveAccess {
             loaded->name = std::move(name);
             loaded->ship = load_ship(s.at("ship"), fleet.progress);
             loaded->sector = sector;
-            if (const auto active = s.find("active"); active != s.end())
-                loaded->active = active->get<bool>();
             fleet.ships.push_back(std::move(loaded));
             // Docked, with no route, in saves from before travel took time.
             if (const auto transit = s.find("transit"); transit != s.end()) {
@@ -884,11 +901,7 @@ struct SaveAccess {
         if (fleet.ships.empty())
             throw LoadError("the fleet has no ships");
         // The docks, as docking them again would make them: each lane's
-        // ends already in their saved modes (so nothing is refunded), and
-        // the actives as saved.
-        std::vector<std::pair<int, bool>> active;
-        for (const std::unique_ptr<FleetShip>& s : fleet.ships)
-            active.emplace_back(s->id, s->active);
+        // ends already in their saved modes (so nothing is refunded).
         for (const Json& d : load_array(j.at("docks"), "docks")) {
             Dock dock;
             // Version 15 named the ship on the left and the one on the right.
@@ -928,8 +941,20 @@ struct SaveAccess {
         // could leave them so): docked, closed.
         for (const std::unique_ptr<FleetShip>& s : fleet.ships)
             fleet.dock_facing(s->id);
-        for (const auto& [id, on] : active)
-            fleet.find(id)->active = on;
+        // The player's pack. Saves from before it built from the bridges:
+        // every building in them goes into it, to build with.
+        if (const auto pack = j.find("pack"); pack != j.end()) {
+            load_pack(*pack, *fleet.pack, *fleet.progress);
+        } else {
+            for (const std::unique_ptr<FleetShip>& s : fleet.ships) {
+                Inventory& bridge = s->ship.get_bridge().get_inventory();
+                for (const ItemStack& st : bridge.stacks())
+                    if (is_placeable(st.kind)) {
+                        bridge.take(st.kind, st.count);
+                        fleet.pack->inventory.add(st.kind, st.count);
+                    }
+            }
+        }
         fleet.settle_groups();
         // Every lane as its dock has it, and every port undocked closed.
         for (const std::unique_ptr<FleetShip>& s : fleet.ships)

@@ -4,7 +4,7 @@
 //
 // Every ship ticks every tick, whether or not the player is looking at it.
 // A new ship is built in a layout the player picks (launch), from the
-// active bridge of the ship building it: the layout's cost. It comes out
+// player's pack (see pack.h): the layout's cost. It comes out
 // empty (its bridge, engines and docking ports only), docked to the ship
 // that built it.
 //
@@ -29,10 +29,10 @@
 // Undocking closes every lane, refunding what was on them to their bridges.
 // Docked ships can't jump (see World::jump).
 //
-// Each group has one active bridge, which the player picks: building on any
-// ship of the group takes items from it, and removing buildings puts them
-// back there (see Ship::stock). The other bridges keep their own
-// inventories, fed and emptied by belts and unloaders as ever.
+// Building on any ship takes items from the player's pack, which the fleet
+// keeps, and removing buildings puts them back there (see Ship::stock). The
+// bridges keep their own inventories, fed and emptied by belts and
+// unloaders as ever.
 //
 // Providers (buildings: see building.h) make the deliveries (see
 // deliveries.h): at home, where every delivery is taken, each provider
@@ -62,6 +62,7 @@
 #include "sim/events.h"
 #include "sim/game_types.h"
 #include "sim/deliveries.h"
+#include "sim/pack.h"
 #include "sim/recipes.h"
 #include "sim/sector.h"
 #include "sim/ship.h"
@@ -155,9 +156,6 @@ struct FleetShip {
     // A jump under way: until it arrives, `sector` is still where it left.
     std::optional<Transit> transit = std::nullopt;
     Route route{};
-    // Whether its bridge is its docked group's active one (see the top of
-    // this file). A ship on its own is always its own active bridge.
-    bool active = true;
 
     bool in_transit() const { return transit.has_value(); }
 };
@@ -236,8 +234,8 @@ enum class FleetResult {
     SameShip,       // docking to itself
     OtherSector,    // the ships aren't in the same sector
     LayoutLocked,   // its tech isn't researched yet
-    NotEnoughForLayout,  // the layout's cost isn't all in the active bridge
-    NotEnoughToCopy,     // a copy's (layout and buildings) isn't all in the active bridge
+    NotEnoughForLayout,  // the layout's cost isn't all in the player's pack
+    NotEnoughToCopy,     // a copy's (layout and buildings) isn't all in the player's pack
     InTransit,      // a ship is between sectors
     PortTaken,      // something is docked there already
     SameGroup,      // already docked together, through others
@@ -266,6 +264,9 @@ private:
     std::vector<std::unique_ptr<FleetShip>> ships;  // oldest first
     int next_id = 1;
     std::shared_ptr<Progress> progress = std::make_shared<Progress>();
+    // The player's pack: on the heap, so the ships' stock pointers into it
+    // outlive moving the fleet.
+    std::unique_ptr<Pack> pack = std::make_unique<Pack>();
     std::vector<Dock> docks;
 
     // Adds `ship`, sharing the fleet's progress, under the next id.
@@ -282,8 +283,7 @@ private:
     void apply_lanes(const Dock& dock);
     // Passes the items at the front of each open lane's sending end across.
     void cross_docks();
-    // Keeps exactly one active bridge in every group, and points every
-    // ship's stock at its group's.
+    // Points every ship's stock at the player's pack.
     void settle_groups();
     // Ship `b`'s group laid out in the frame of ship `a`'s group_view so
     // that `b`'s port on `b_side` faces `a`'s on `a_side`, lane to lane.
@@ -325,10 +325,13 @@ public:
 
     Progress& get_progress() { return *progress; }
     const Progress& get_progress() const { return *progress; }
+    // The player's pack (see pack.h): what everything is built from.
+    Pack& get_pack() { return *pack; }
+    const Pack& get_pack() const { return *pack; }
 
     // Whether launch(from, layout) would succeed.
     FleetResult can_launch(int from, const ShipLayout& layout) const;
-    // Takes `layout`'s cost from ship `from`'s stock (its group's active
+    // Takes `layout`'s cost from the player's pack (ship `from`'s stock,
     // bridge) and launches a new ship in that layout (Ship::from_layout) into
     // the same sector, named "Ship <id>". With `at`, docked there (which
     // must be one of launch_spots(from, layout)). Without, docked to ship
@@ -354,7 +357,7 @@ public:
     // Docks ship `a`'s port on `a_side` to ship `b`'s on `b_side`, its lanes
     // set to `lanes` (numbered as `a`'s port numbers them), then every other
     // pair of free ports facing each other across the two groups, closed.
-    // The two groups become one, whose active bridge is `a`'s group's.
+    // The two groups become one.
     FleetResult dock(int a, DockSide a_side, int b, DockSide b_side, std::array<Lane, kDockLanes> lanes = {});
     // The same, `left`'s right port to `right`'s left one.
     FleetResult can_dock(int left, int right) const { return can_dock(left, DockSide::Right, right, DockSide::Left); }
@@ -404,11 +407,6 @@ public:
     // first one's upright at (0, 0), each next one's port to port with a
     // ship before it.
     std::vector<GroupMember> group_view(int id) const;
-    // The ship whose bridge is the active one in ship `id`'s group.
-    int active_of(int id) const;
-    // Makes ship `id`'s bridge its group's active one; false if there's no
-    // such ship.
-    bool set_active(int id);
 
     // Renames ship `id`; false if there's none.
     bool rename(int id, std::string name);

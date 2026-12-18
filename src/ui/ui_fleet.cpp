@@ -140,7 +140,7 @@ void DrawFleetPanel(World& world, float width) {
     if (theme::IconButton(theme::PixelIcon::Plus, "Build a new ship...", ImVec2(-FLT_MIN, 0.0f)))
         f.show_build = true;
     TutorialAnchor({.kind = AnchorId::Kind::FleetBuildShip});
-    ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from the active bridge, and comes out empty,\n"
+    ImGui::SetItemTooltip("Pick a layout; it takes the layout's cost from your inventory, and comes out empty,\n"
                           "docked to this ship. Or build a copy of a ship, buildings, settings and route too");
     ImGui::Spacing();
 
@@ -159,7 +159,7 @@ void DrawFleetPanel(World& world, float width) {
         if (group.front() != s->id)
             continue;
         const bool shown = std::find(group.begin(), group.end(), f.current) != group.end();
-        const int active = fleet.active_of(s->id);
+        const int active = s->id;
         ImGui::PushID(s->id);
         if (f.renaming && std::find(group.begin(), group.end(), *f.renaming) != group.end()) {
             if (f.focus_rename) {
@@ -216,8 +216,8 @@ void DrawFleetPanel(World& world, float width) {
         }
         const ShipLayout* layout = s->ship.get_layout();
         if (group.size() > 1)
-            ImGui::SetItemTooltip("%zu ships docked together\nActive bridge: %s\nDouble-click to rename %s",
-                                  group.size(), fleet.find(active)->name.c_str(), fleet.find(active)->name.c_str());
+            ImGui::SetItemTooltip("%zu ships docked together\nDouble-click to rename %s", group.size(),
+                                  fleet.find(active)->name.c_str());
         else
             ImGui::SetItemTooltip("%s, a %s\nDouble-click to rename", s->name.c_str(), layout ? layout->name : "ship");
         ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -273,7 +273,7 @@ void CycleShip(const Fleet& fleet, int step) {
     const int here = fleet.group(g_fleet.current).front();
     for (int i = 0; i < n; ++i)
         if (tabs[static_cast<std::size_t>(i)] == here) {
-            SwitchToShip(fleet.active_of(tabs[static_cast<std::size_t>((i + step + n) % n)]));
+            SwitchToShip(tabs[static_cast<std::size_t>((i + step + n) % n)]);
             return;
         }
 }
@@ -296,12 +296,6 @@ void DrawDocking(Fleet& fleet, const FleetShip& ship) {
         for (const int id : group)
             names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
         ImGui::TextColored(theme::kTextDim, "Docked: %s", names.c_str());
-        if (fleet.active_of(ship.id) == ship.id)
-            ImGui::TextColored(theme::kWarnText, "The active bridge: building on any docked ship, and hand-crafting, "
-                                                 "take from it");
-        else
-            ImGui::TextColored(theme::kTextDim, "%s's bridge is the active one: click this bridge to make it so",
-                               fleet.find(fleet.active_of(ship.id))->name.c_str());
     } else {
         ImGui::TextColored(theme::kTextDim, "Not docked. Docked ships pass items over belts, through their docking "
                                             "ports, and can't jump.");
@@ -725,7 +719,7 @@ void DrawBuildShipWindow(World& world, FleetShip& current) {
         ImGui::EndCombo();
     }
     ImGui::SetItemTooltip("A new ship in the same layout, with every building it has, where it has it, and their\n"
-                          "settings (never what they hold): all paid for from the active bridge");
+                          "settings (never what they hold): all paid for from your inventory");
     if (original) {
         f.build_layout = static_cast<std::size_t>(original->ship.get_layout() - layouts.data());
         ImGui::BeginDisabled(original->route.stops.empty());
@@ -949,11 +943,11 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     const float fh = ImGui::GetFrameHeight();
     const float r = std::max(fh * 0.35f, 6.0f);
 
-    // Ships: a marker per docked group (drawn at its active bridge's ship;
+    // Ships: a marker per docked group (drawn at its oldest ship;
     // a lone ship is its own), beside its sector, or along the link it's
     // jumping down, as far as it's come.
     struct Marker {
-        int ship;  // the active bridge's
+        int ship;  // the group's oldest
         ImVec2 at;
     };
     const float h = r * 1.5f;
@@ -962,7 +956,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     {
         std::vector<int> drawn(static_cast<std::size_t>(map.size()), 0);
         for (const std::unique_ptr<FleetShip>& ship : fleet.get_ships()) {
-            if (fleet.active_of(ship->id) != ship->id)
+            if (fleet.group(ship->id).front() != ship->id)
                 continue;  // another ship of its group stands for it
             ImVec2 p;
             if (ship->transit) {
@@ -1131,7 +1125,7 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
     // Ship markers: bigger than the sector dots, with a dark halo and a
     // light edge so they stand out from the dots, links and stars behind
     // them; the shown ship's in amber, the one under the mouse ringed.
-    const int shown_group = fleet.active_of(current.id);
+    const int shown_group = fleet.group(current.id).front();
     for (const Marker& mk : markers) {
         const ImVec2 p = mk.at;
         const ImVec2 tip(p.x, p.y - h * 0.6f), right(p.x + h * 0.5f, p.y + h * 0.5f),

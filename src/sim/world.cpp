@@ -180,6 +180,43 @@ bool World::player_reaches_building(int ship, GridPos p) const {
     return reaches(player, fleet, ship, *anchor, b->footprint());
 }
 
+Building* World::storage_in_reach(int ship, GridPos p) {
+    FleetShip* s = fleet.find(ship);
+    if (!s || !player_reaches_building(ship, p))
+        return nullptr;
+    const std::optional<GridPos> anchor = s->ship.anchor_of(p);
+    Building* b = s->ship.building_anchored_at(*anchor);
+    return dynamic_cast<Bridge*>(b) || dynamic_cast<CargoHold*>(b) ? b : nullptr;
+}
+
+int World::take_items(int ship, GridPos p, ItemKind kind, int count) {
+    Building* b = storage_in_reach(ship, p);
+    if (!b || count <= 0)
+        return 0;
+    const int n = std::min(count, b->storage()->count(kind));
+    for (int i = 0; i < n; ++i)
+        b->unload(kind);
+    fleet.get_pack().get_inventory().add(kind, n);
+    return n;
+}
+
+int World::put_items(int ship, GridPos p, ItemKind kind, int count) {
+    Building* b = storage_in_reach(ship, p);
+    Inventory& pack = fleet.get_pack().get_inventory();
+    if (!b || count <= 0)
+        return 0;
+    int n = 0;
+    if (auto* bridge = dynamic_cast<Bridge*>(b)) {
+        n = std::min(count, pack.count(kind));
+        bridge->get_inventory().add(kind, n);
+    } else {
+        for (; n < count && pack.count(kind) > n && b->accepts(kind); ++n)
+            b->receive(kind);
+    }
+    pack.take(kind, n);
+    return n;
+}
+
 void World::drain_sector(int sector, int left) {
     if (sector < 0 || sector >= map.size())
         return;
@@ -330,12 +367,7 @@ bool World::dock_for_route(const FleetShip& s, const RouteStop& stop) {
         const PortMode m = stop.lanes[i];
         lanes[i] = m == PortMode::Off ? Lane::Off : m == PortMode::Out ? Lane::AToB : Lane::BToA;
     }
-    // The other ship's group keeps its active bridge.
-    const int active = fleet.active_of(other);
-    if (fleet.dock(s.id, stop.port, other, stop.their_port, lanes) != FleetResult::Ok)
-        return false;
-    fleet.set_active(active);
-    return true;
+    return fleet.dock(s.id, stop.port, other, stop.their_port, lanes) == FleetResult::Ok;
 }
 
 void World::run_routes() {
