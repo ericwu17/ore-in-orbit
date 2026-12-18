@@ -361,6 +361,11 @@ struct FleetUiState {
     // The ship last scrolled into view in the fleet list (a group's first
     // ship): the one shown scrolls into view when it changes.
     std::optional<int> list_in_view;
+    // Whether the player was on the group shown last frame, and which ship
+    // was shown: when the player's ship leaves that group (undocking, or on
+    // its route), the view goes with them (see FollowPlayer).
+    bool player_was_shown = false;
+    int last_shown = 0;
 };
 extern FleetUiState g_fleet;
 

@@ -1083,10 +1083,38 @@ struct SaveAccess {
         return t;
     }
 
+    // The player: the ship they stand on, where on its grid (in
+    // kPlayerUnits per cell) and which way they face.
+    static Json save_player(const Player& p) {
+        return {{"ship", p.ship}, {"x", p.at.x}, {"y", p.at.y}, {"facing", direction_id(p.facing)}};
+    }
+
+    // Saves from before the player have none: they start beside the
+    // flagship's bridge. So does one standing on a ship not in the fleet,
+    // or off its hull.
+    static Player load_player(const Json* j, const Fleet& fleet) {
+        const Player spawned = spawn_player(fleet, fleet.flagship().id);
+        if (!j)
+            return spawned;
+        constexpr std::int64_t kMax = static_cast<std::int64_t>(kShipGridSize) * kPlayerUnits;
+        Player p;
+        p.ship = static_cast<int>(load_int(j->at("ship"), 0, std::numeric_limits<int>::max()));
+        p.at.x = static_cast<int>(load_int(j->at("x"), 0, kMax));
+        p.at.y = static_cast<int>(load_int(j->at("y"), 0, kMax));
+        p.facing = load_direction(j->at("facing"));
+        if (!fleet.find(p.ship))
+            return spawned;
+        const std::optional<UnitPos> in_group = player_on(p, fleet, fleet.group(p.ship).front());
+        if (!in_group || !can_stand(fleet, fleet.group_view(p.ship), *in_group))
+            return spawned;
+        return p;
+    }
+
     static Json save_world(const World& world) {
         Json j = {{"tick", world.current_tick},
                   {"star_map", save_map(world.map)},
-                  {"fleet", save_fleet(world.fleet)}};
+                  {"fleet", save_fleet(world.fleet)},
+                  {"player", save_player(world.player)}};
         // Only in a tutorial world.
         if (world.tutorial)
             j["tutorial"] = save_tutorial(*world.tutorial);
@@ -1099,6 +1127,8 @@ struct SaveAccess {
         world.current_tick = load_tick(j.at("tick"), std::numeric_limits<Tick>::max() / 2);
         world.map = load_map(j.at("star_map"));
         world.fleet = load_fleet(j.at("fleet"), world.current_tick, world.map);
+        const auto player = j.find("player");
+        world.player = load_player(player != j.end() ? &*player : nullptr, world.fleet);
         // None in a normal game, nor in saves from before the tutorial.
         if (const auto tutorial = j.find("tutorial"); tutorial != j.end())
             world.tutorial = load_tutorial(*tutorial, world.map);

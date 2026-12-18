@@ -33,6 +33,11 @@ Every building and item is drawn from a PNG in `assets/sprites/`:
   shows the same art, and a non-square one needs these drawings (lit from
   the top left like every sprite, not turned or mirrored copies).
 
+The player's figure is the exception: 12 pixels square, drawn in code from
+the character maps in `src/ui/ui_grid.cpp` (front, back and side, the side
+mirrored for West, a foot lifted in turn while walking), in the palette's
+`kPlayer*` colors.
+
 `<ItemId>` is the item's enumerator in `src/sim/game_types.h`, as saves
 write it (`IronPlate`, `AsteroidCollector`). Any resolution works as long
 as the shape is right; the placeholders are 64 px per cell.

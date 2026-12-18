@@ -30,6 +30,7 @@
 #include "sim/events.h"
 #include "sim/fleet.h"
 #include "sim/game_types.h"
+#include "sim/player.h"
 #include "sim/sector.h"
 #include "sim/ship.h"
 #include "sim/tutorial.h"
@@ -118,6 +119,12 @@ private:
     Tick current_tick = 0;
     StarMap map;
     Fleet fleet = Fleet::new_game();
+    // The player (see player.h), and which way they're walking, in the
+    // frame of their ship's docked group (not saved: the UI sets it each
+    // frame).
+    Player player = spawn_player(fleet, fleet.flagship().id);
+    int walk_x = 0;
+    int walk_y = 0;
     // What happened since the UI last looked (not saved).
     EventLog events;
     // Whether each ship's engines were ready to jump at the end of the last
@@ -161,6 +168,21 @@ public:
     const Ship& flagship() const { return fleet.flagship().ship; }
 
     const StarMap& get_map() const { return map; }
+
+    // --- The player (player.h). ---
+    const Player& get_player() const { return player; }
+    // Puts the player at `p` (the debug menu, the tests); one on a ship
+    // that isn't in the fleet is put back beside the flagship's bridge.
+    void set_player(const Player& p);
+    // Which way the player walks each tick from now on, in the frame of
+    // their ship's docked group (each -1, 0 or 1; both 0 to stand still).
+    void set_walk(int dx, int dy);
+    // Whether the player reaches the cells from `min`, `size` across, on
+    // ship `ship` (see player.h): building and removing need it.
+    bool player_reaches(int ship, GridPos min, GridSize size) const;
+    // The same, for the building covering cell `p` of ship `ship` (false
+    // with none there).
+    bool player_reaches_building(int ship, GridPos p) const;
     // Leaves `left` of each raw resource in sector `sector`, of those it
     // has, at most (the debug menu); one already run out stays so.
     void drain_sector(int sector, int left);

@@ -66,6 +66,14 @@ constexpr ImVec4 kTileStorage        = Rgb(112, 98, 72);   // cargo holds
 constexpr ImVec4 kTileMachine        = Rgb(70, 92, 116);   // blue-grey
 constexpr ImVec4 kTileSystem         = Rgb(150, 62, 48);   // oxide red
 constexpr ImVec4 kTileGlyph          = Rgb(236, 238, 241); // letters and arrows on tiles
+// The player: a white spacesuit, its visor and the amber pack on its back,
+// and the ring of how far they reach.
+constexpr ImVec4 kPlayerSuit         = Rgb(226, 230, 236);
+constexpr ImVec4 kPlayerSuitShade    = Rgb(150, 158, 170);
+constexpr ImVec4 kPlayerVisor        = kTeal;
+constexpr ImVec4 kPlayerVisorGlint   = Rgb(196, 240, 244);
+constexpr ImVec4 kPlayerPack         = kAccent;
+constexpr ImVec4 kPlayerReach        = kSteelHover;
 
 // Items on belts, by material family.
 constexpr ImVec4 kItemIron      = Rgb(150, 160, 174);

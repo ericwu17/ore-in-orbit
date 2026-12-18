@@ -24,6 +24,10 @@ One directory per layer under `src/`; includes name their layer
     the starting ship, linking belt tunnels, and moving items between
     neighboring buildings each tick; its collectors take what they catch
     out of the reserves of the sector it's in.
+  - `player.h/.cpp` — `Player`: the ship they stand on and where, in
+    `kPlayerUnits` per cell; walking (across docked ports, never off the
+    hull) and how far they reach (`reaches`). `World` owns one, and walks
+    it each tick the way the UI last asked (`set_walk`).
   - `ship_layout.h/.cpp` — the `ShipLayout`s a ship is built in: each one's
     hull, bridge and engines, its cost, and the tech that unlocks it.
   - `sector.h/.cpp` — the `StarMap` of `Sector`s (links, what's left to
@@ -104,7 +108,8 @@ One directory per layer under `src/`; includes name their layer
     laid out, the hint bar, banners and message toasts, the Keys window and the pause
     menu.
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
-    ship): building, removing, copying and pasting with the mouse.
+    ship, following the player on their group), the player's figure (pixel
+    art drawn in code) and their reach: building, removing, copying and pasting with the mouse.
   - `ui_panels.cpp` — the bridge panel (left: Build, Craft and Cargo tabs
     over the craft queue), the war effort's tracker, and the inspector window.
   - `ui_shop.cpp` — the Shop: the full-screen tech tree, the research

@@ -49,10 +49,10 @@ constexpr std::array<ActionInfo, kActionCount> kActions = {{
     {"keys_list", "List of keys", ImGuiKey_Slash},
     {"turn_view_left", "Turn the ship view left", ImGuiKey_Comma},
     {"turn_view_right", "Turn the ship view right", ImGuiKey_Period},
-    {"pan_up", "Pan up (hold)", ImGuiKey_W},
-    {"pan_left", "Pan left (hold)", ImGuiKey_A},
-    {"pan_down", "Pan down (hold)", ImGuiKey_S},
-    {"pan_right", "Pan right (hold)", ImGuiKey_D},
+    {"pan_up", "Walk / pan up (hold)", ImGuiKey_W},
+    {"pan_left", "Walk / pan left (hold)", ImGuiKey_A},
+    {"pan_down", "Walk / pan down (hold)", ImGuiKey_S},
+    {"pan_right", "Walk / pan right (hold)", ImGuiKey_D},
 }};
 
 // The modifiers a key can have: Shift is taken (turning back, x5, the

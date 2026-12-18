@@ -90,10 +90,11 @@ float MinCell(GridSize extent, ImVec2 canvas_size) {
 
 // Pans and zooms the camera from this frame's input on the canvas (the
 // InvisibleButton just submitted, `canvas_size` at `canvas_min`), keeping it
-// within bounds. Returns whether the canvas is being panned; `panned` is set
+// within bounds (the pan keys pan only with `keys_pan`). Returns whether the canvas is being panned; `panned` is set
 // to how far the player's panning moved the view on screen this frame
 // (pixels), leaving out what zooming moved it.
-bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canvas_size, ImVec2& panned) {
+bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canvas_size, bool keys_pan,
+                  ImVec2& panned) {
     const ImGuiIO& io = ImGui::GetIO();
     Camera& cam = g_camera;
     // Zoomed out, the whole view fits; zoomed in, a few dozen cells do.
@@ -123,10 +124,11 @@ bool UpdateCamera(GridSize extent, GridPos focus, ImVec2 canvas_min, ImVec2 canv
     }
     const ImVec2 zoomed = cam.offset;  // where zooming left it
 
-    // Pan: the pan keys (W A S D unless rebound), or a left drag with
-    // nothing to build (a left click still inspects; with an item selected,
-    // a left drag builds, as ever).
-    const ImVec2 keys = KeyPanDelta();
+    // Pan: the pan keys (W A S D unless rebound: they walk the player
+    // instead, on the player's own group, unless `keys_pan`), or a left
+    // drag with nothing to build (a left click still inspects; with an item
+    // selected, a left drag builds, as ever).
+    const ImVec2 keys = keys_pan ? KeyPanDelta() : ImVec2(0.0f, 0.0f);
     cam.offset.x += keys.x;
     cam.offset.y += keys.y;
     if (ImGui::IsItemActivated())
@@ -312,8 +314,10 @@ void InspectAt(Fleet& fleet, const Ship& ship, int id, GridPos p) {
 // here: the click inspects on release, in DrawShipGrid, unless it panned.)
 // `cell` is a local cell of the ship, placed at `pl` in the view; the
 // selected item's footprint goes with its top-left corner on screen there,
-// facing as build.facing is seen on screen.
-void BuildDrag(Fleet& fleet, Ship& ship, BuildHistory& history, const Placement& pl, GridPos cell) {
+// facing as build.facing is seen on screen. Only within the player's reach
+// (a cell out of it is skipped, as one that doesn't work).
+void BuildDrag(World& world, Ship& ship, BuildHistory& history, const Placement& pl, GridPos cell) {
+    Fleet& fleet = world.get_fleet();
     BuildUiState& build = g_build;
     const bool pressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (pressed || !build.drag_last) {
@@ -346,6 +350,11 @@ void BuildDrag(Fleet& fleet, Ship& ship, BuildHistory& history, const Placement&
         }
         const Direction facing = pl.local_direction(build.facing);
         const GridPos anchor = AnchorAt(pl, pl.cell(p), footprint_of(kind, facing));
+        if (!world.player_reaches(build.drag_ship, anchor, footprint_of(kind, facing))) {
+            result = BuildResult::OutOfReach;
+            prev = p;
+            continue;
+        }
         history.touch(ship, anchor);
         result = ship.place(kind, anchor, facing);
         if (result == BuildResult::Ok) {
@@ -1015,6 +1024,119 @@ void KeepViewSteady(Camera& cam, Fleet& fleet, int shown, std::vector<Shown>& vi
         cam.settle_until = now + kSettleSeconds;
 }
 
+
+// Whether the player reaches every building of `blueprint` pasted with its
+// top-left cell at `at` on ship `ship`.
+bool PasteInReach(const World& world, int ship, const Blueprint& blueprint, GridPos at) {
+    for (const BlueprintBuilding& b : blueprint.buildings)
+        if (!world.player_reaches(ship, {at.x + b.offset.x, at.y + b.offset.y}, footprint_of(b.kind, b.facing)))
+            return false;
+    return true;
+}
+
+// The player's figure, 12 pixels square, as they face on screen: one row a
+// line, top first. o: outline; s, d: the suit and its shade; v, h: the visor
+// and its glint; p: the pack. Walking, the feet (the last two rows) take
+// turns (kPlayerStep*).
+constexpr int kPlayerPixels = 12;
+constexpr const char* kPlayerFront[kPlayerPixels] = {
+    "....oooo....",
+    "...osssso...",
+    "..osvvvvso..",
+    "..ovhvvvvo..",
+    "..osvvvvso..",
+    "...osssso...",
+    "..oddssddo..",
+    ".osdssssdso.",
+    ".osdssssdso.",
+    "..oddssddo..",
+    "..oso..oso..",
+    "..ooo..ooo..",
+};
+constexpr const char* kPlayerBack[kPlayerPixels] = {
+    "....oooo....",
+    "...osssso...",
+    "..osssssso..",
+    "..osssssso..",
+    "..osssssso..",
+    "...osssso...",
+    "..odppppdo..",
+    ".osdppppdso.",
+    ".osdppppdso.",
+    "..oddppddo..",
+    "..oso..oso..",
+    "..ooo..ooo..",
+};
+// Facing East; West is its mirror image.
+constexpr const char* kPlayerSide[kPlayerPixels] = {
+    "....oooo....",
+    "...osssso...",
+    "..ossssvvo..",
+    "..osssvhvo..",
+    "..ossssvvo..",
+    "...osssso...",
+    ".oppossso...",
+    ".oppsssso...",
+    ".opposssdo..",
+    ".oppodddo...",
+    "...oso.oso..",
+    "...ooo.ooo..",
+};
+// How long each step of the walk shows, in seconds.
+constexpr double kPlayerStepSeconds = 0.14;
+
+// Draws the player with their middle at `center`, a cell `cell` pixels
+// across, facing `facing` on screen; `step` (0 standing, else 1 or 2) lifts
+// one foot or the other.
+void DrawPlayer(ImDrawList* draw, ImVec2 center, float cell, Direction facing, int step) {
+    const char* const* rows = facing == Direction::North ? kPlayerBack
+                              : facing == Direction::South ? kPlayerFront
+                                                           : kPlayerSide;
+    const bool mirror = facing == Direction::West;
+    const float px = cell * 0.9f / static_cast<float>(kPlayerPixels);
+    const float side = px * static_cast<float>(kPlayerPixels);
+    const ImVec2 min(std::floor(center.x - side * 0.5f), std::floor(center.y - side * 0.55f));
+    // A shadow on the deck under their feet.
+    draw->AddEllipseFilled(ImVec2(center.x, min.y + side - px * 0.5f), ImVec2(side * 0.32f, px * 1.2f),
+                           theme::U32(theme::kShadow, 0.45f));
+    for (int y = 0; y < kPlayerPixels; ++y) {
+        for (int x = 0; x < kPlayerPixels; ++x) {
+            const int sx = mirror ? kPlayerPixels - 1 - x : x;
+            char c = rows[y][sx];
+            // Walking: one foot lifted (its last row gone), then the other.
+            if (step != 0 && y == kPlayerPixels - 1 && c != '.') {
+                const bool left_foot = x < kPlayerPixels / 2;
+                if ((step == 1) == left_foot)
+                    c = '.';
+            }
+            ImVec4 color;
+            switch (c) {
+            case 'o': color = theme::kBevelDark; break;
+            case 's': color = theme::kPlayerSuit; break;
+            case 'd': color = theme::kPlayerSuitShade; break;
+            case 'v': color = theme::kPlayerVisor; break;
+            case 'h': color = theme::kPlayerVisorGlint; break;
+            case 'p': color = theme::kPlayerPack; break;
+            default: continue;
+            }
+            const ImVec2 a(min.x + static_cast<float>(x) * px, min.y + static_cast<float>(y) * px);
+            draw->AddRectFilled(a, ImVec2(a.x + px, a.y + px), theme::U32(color));
+        }
+    }
+}
+
+// Where the player's middle is on screen, given where their ship is in the
+// view (`at`) and the view's (0, 0) on screen.
+ImVec2 PlayerOnScreen(const Player& player, const Placement& at, ImVec2 origin, float cell) {
+    const UnitPos v = place_point(at, player.at);
+    const float k = cell / static_cast<float>(kPlayerUnits);
+    return ImVec2(origin.x + static_cast<float>(v.x) * k, origin.y + static_cast<float>(v.y) * k);
+}
+
+// The share of the canvas, each side, the player may walk into before the
+// view follows them.
+constexpr float kFollowMargin = 0.3f;
+
 }  // namespace
 
 void DrawShipGrid(World& world, int shown, ImVec2 avail) {
@@ -1087,11 +1209,39 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         return p;
     };
 
+    // The player, if they're on a ship of this group: the pan keys walk
+    // them, the way they point on screen (turned back into the group's
+    // frame), and the view follows them.
+    const Player& player = world.get_player();
+    const Shown* player_shown = nullptr;
+    for (const Shown& s : view)
+        if (s.fleet_ship->id == player.ship)
+            player_shown = &s;
+    {
+        const ImVec2 keys = KeyPanDelta();  // which way the view would pan: the other way from walking
+        const GridPos screen{keys.x < 0.0f ? 1 : keys.x > 0.0f ? -1 : 0, keys.y < 0.0f ? 1 : keys.y > 0.0f ? -1 : 0};
+        const GridPos way = player_shown ? turn_step(screen, 4 - g_camera.turns) : GridPos{0, 0};
+        world.set_walk(way.x, way.y);
+        if (way.x != 0 || way.y != 0)
+            TutorialSignalUi(TutorialSignal::Panned);
+    }
+
     ImGui::InvisibleButton("##ship_grid", canvas_size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     ImVec2 panned;
     const bool panning = UpdateCamera(extent, focus.at.cell({kShipGridSize / 2, kShipGridSize / 2}), canvas_min,
-                                      canvas_size, panned);
+                                      canvas_size, !player_shown, panned);
+    // Following the player: they stay inside the middle of the canvas, the
+    // view moving only once they walk past kFollowMargin of it.
+    if (player_shown) {
+        const ImVec2 at = PlayerOnScreen(player, player_shown->at, ImVec2(canvas_min.x + g_camera.offset.x,
+                                                                          canvas_min.y + g_camera.offset.y),
+                                         g_camera.cell);
+        const ImVec2 lo(canvas_min.x + canvas_size.x * kFollowMargin, canvas_min.y + canvas_size.y * kFollowMargin);
+        const ImVec2 hi(canvas_max.x - canvas_size.x * kFollowMargin, canvas_max.y - canvas_size.y * kFollowMargin);
+        g_camera.offset.x += at.x < lo.x ? lo.x - at.x : at.x > hi.x ? hi.x - at.x : 0.0f;
+        g_camera.offset.y += at.y < lo.y ? lo.y - at.y : at.y > hi.y ? hi.y - at.y : 0.0f;
+    }
     // The stars pan as the player pans the view (not as it zooms, is first
     // placed, or is re-framed by docking): what it moved on screen, in the
     // sky's own frame.
@@ -1260,6 +1410,9 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                     SetMessage("Nothing there to copy");
                 }
             }
+        } else if (paste_at && ImGui::IsItemActive() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                   !PasteInReach(world, ship_id, *paste_bp, *paste_at)) {
+            SetBuildMessage(BuildResult::OutOfReach);
         } else if (paste_at && ImGui::IsItemActive() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             // A paste is one action of its own, done at once.
             BuildHistory& history = History(ship_id);
@@ -1282,11 +1435,14 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         SettingsDrag(ship, History(ship_id), *hover_cell);
     } else if (hover_cell && ImGui::IsItemActive()) {
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            BuildDrag(fleet, ship, History(ship_id), pl, *hover_cell);
+            BuildDrag(world, ship, History(ship_id), pl, *hover_cell);
         } else if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
             const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-            History(ship_id).touch(ship, *hover_cell);
-            const BuildResult r = ship.remove_building(*hover_cell);
+            // Only what the player reaches.
+            const bool reached = !ship.building_at(*hover_cell) || world.player_reaches_building(ship_id, *hover_cell);
+            if (reached)
+                History(ship_id).touch(ship, *hover_cell);
+            const BuildResult r = reached ? ship.remove_building(*hover_cell) : BuildResult::OutOfReach;
             if (r == BuildResult::Ok) {
                 PlayUi(audio::Sound::BuildRemove);
                 TutorialSignalUi(TutorialSignal::RemovedBuilding);
@@ -1412,6 +1568,26 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
                         s.fleet_ship->id == ship_id && g_build.selected == ItemKind::BeltTunnel, s.at, view_origin,
                         cell);
     }
+    // The player, over the buildings, and how far they reach while there's
+    // something to build, paste or remove.
+    if (player_shown) {
+        static UnitPos last_at;
+        static double moved_at = -1.0e9;
+        if (!(player.at == last_at)) {
+            last_at = player.at;
+            moved_at = ImGui::GetTime();
+        }
+        const ImVec2 at = PlayerOnScreen(player, player_shown->at, view_origin, cell);
+        const bool building = g_build.selected || bp.tool == Tool::Paste || ImGui::IsMouseDown(ImGuiMouseButton_Right);
+        if (building && !dock.ship && !new_layout) {
+            const float r = static_cast<float>(kPlayerReach) * cell;
+            draw->AddCircleFilled(at, r, theme::U32(theme::kPlayerReach, 0.06f), 64);
+            draw->AddCircle(at, r, theme::U32(theme::kPlayerReach, 0.45f), 64, std::max(1.0f, cell * 0.06f));
+        }
+        const bool walking = ImGui::GetTime() - moved_at < 0.1;
+        const int step = walking ? 1 + static_cast<int>(std::fmod(ImGui::GetTime() / kPlayerStepSeconds, 2.0)) : 0;
+        DrawPlayer(draw, at, cell, turn_direction(player.facing, player_shown->at.turns), step);
+    }
     // The ships that would leave, while the mouse is on a lane pop-over's
     // Undock button.
     if (!g_lane.would_leave.empty()) {
@@ -1472,6 +1648,8 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         const PastePlan plan = DrawPasteGhost(draw, ship, *paste_bp, *paste_at, pl, view_origin, cell);
         if (!plan.ok())
             bp.paste_status = describe(plan);
+        else if (!PasteInReach(world, ship_id, *paste_bp, *paste_at))
+            bp.paste_status = describe(BuildResult::OutOfReach);
     }
 
     // Hover preview: a ghost of what would be built (its footprint's
@@ -1484,7 +1662,9 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             const GridSize size = OnScreen(pl, local_size);
             const ImVec2 min = CellMin(view_origin, cell, mouse_view);
             const ImVec2 max = FootprintMax(min, cell, size);
-            const BuildResult r = ship.can_place(*selected, anchor, facing);
+            BuildResult r = ship.can_place(*selected, anchor, facing);
+            if (r == BuildResult::Ok && !world.player_reaches(ship_id, anchor, local_size))
+                r = BuildResult::OutOfReach;
             // A tunnel: its other end, or how far off that can go.
             TunnelPreview tunnel;
             if (*selected == ItemKind::BeltTunnel && r == BuildResult::Ok) {

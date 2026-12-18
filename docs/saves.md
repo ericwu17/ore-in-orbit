@@ -27,6 +27,12 @@ make a save or blueprint unreadable, though: they're simply left out, with
 the buildings, crafts, filters and requests that name them (a craft of one
 under way is dropped, its ingredients with it).
 
+The player is saved in the `"world"`'s `"player"` key: the ship they stand
+on (its id), where on its grid (`"x"`, `"y"`, in 240ths of a cell from its
+top-left corner) and which way they face. A save without it, from before
+the player, or with them off the hull or on a ship not in the fleet, starts
+them just below the flagship's bridge, so it came without a format change.
+
 A tutorial's game carries a `"tutorial"` key in its `"world"`: the step under
 way and its tasks done (by id, so reordering the steps doesn't break a
 save), the counts its checks compare with, the target sector, whether it's
