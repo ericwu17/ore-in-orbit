@@ -1024,9 +1024,11 @@ void DrawStarMap(World& world, const FleetShip& current, ImVec2 avail) {
         m.sky_pan.y += io.MouseDelta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     } else if (ImGui::IsItemDeactivated() && !m.dragged) {
-        if (hovered_ship)
-            ViewRemotely(*hovered_ship);  // a click on a ship: show it, remotely
-        else
+        if (hovered_ship) {
+            // A click on a ship: show it, remotely, off the star map.
+            ViewRemotely(*hovered_ship);
+            ShowStarMap(false);
+        } else
             m.selected = hovered;  // a click: pick a sector, or nothing
     }
     if (hovered)
