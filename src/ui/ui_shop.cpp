@@ -594,8 +594,7 @@ void DrawTechDetails(Progress& progress, std::size_t t) {
         if (progress.can_buy(t)) {
             theme::KeyCap("Enter");
             ImGui::SameLine();
-            ImGui::TextColored(theme::kTextDim, "buys it too: %d %s left after", progress.points() - tech.cost,
-                               kPointsShort);
+            ImGui::TextColored(theme::kTextDim, "to buy it");
         } else {
             ImGui::TextColored(theme::kWarnText, "%d more %s needed (you have %d)", tech.cost - progress.points(),
                                kPointsName, progress.points());
@@ -747,8 +746,7 @@ void DrawResearchDetails(Progress& progress, Research r, int picked_level) {
         if (progress.can_research(r)) {
             theme::KeyCap("Enter");
             ImGui::SameLine();
-            ImGui::TextColored(theme::kTextDim, "buys it too: %d %s left after", progress.points() - cost,
-                               kPointsShort);
+            ImGui::TextColored(theme::kTextDim, "to buy it");
         } else {
             ImGui::TextColored(theme::kWarnText, "%d more %s needed (you have %d)", cost - progress.points(),
                                kPointsName, progress.points());

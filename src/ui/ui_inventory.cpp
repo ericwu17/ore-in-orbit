@@ -82,7 +82,7 @@ bool DrawSlot(const char* id, const SlotStack* s, float size, bool selected) {
     return hovered;
 }
 
-// A meter, `width` across: "Slots 20 / 40 (20 free)" over one pip per
+// A meter, `width` across: "Slots 20 / 40" over one pip per
 // slot, the used ones lit (amber when nearly full, red when over).
 void SlotMeter(const Inventory& inv, float width) {
     const int used = inv.slots_used();
@@ -94,11 +94,10 @@ void SlotMeter(const Inventory& inv, float width) {
     theme::PushMono(theme::kFontSmall);
     ImGui::TextColored(over ? theme::kBad : nearly ? theme::kWarn : theme::kText, "%d / %d", used, total);
     theme::PopMono();
-    ImGui::SameLine();
-    if (over)
+    if (over) {
+        ImGui::SameLine();
         ImGui::TextColored(theme::kBad, "(over full: it takes nothing more)");
-    else
-        ImGui::TextColored(theme::kTextDim, "(%d free)", total - used);
+    }
     const float px = theme::PixelScale();
     const float h = std::floor(ImGui::GetFrameHeight() * 0.45f);
     const ImVec2 min = ImGui::GetCursorScreenPos();

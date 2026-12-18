@@ -108,7 +108,7 @@ void DrawBuildTab(Ship& ship, Pack& bridge) {
                 AmountLine(setting, name, theme::kText, false);
             }
     } else {
-        ImGui::TextColored(theme::kTextDim, "Nothing selected: clicks inspect");
+        ImGui::TextColored(theme::kTextDim, "Nothing selected");
     }
 }
 
