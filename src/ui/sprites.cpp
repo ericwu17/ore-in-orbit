@@ -42,6 +42,8 @@ struct Atlas {
     std::optional<Sprite> bridge;
     std::optional<Sprite> hull;
     std::optional<Sprite> tunnel_entrance;
+    // The player's drone, by tilt: [ty + 1][tx + 1].
+    std::array<std::array<std::optional<Sprite>, 3>, 3> drone;
     // The transport belt's shapes, then the express belt's (Straight unused).
     std::array<std::array<std::optional<Sprite>, kBeltShapeCount>, 2> belts;
 };
@@ -65,6 +67,16 @@ const char* BeltShapeName(BeltShape shape) {
     case BeltShape::Merge:      return "Merge";
     }
     return "";
+}
+
+// The file name suffix of the drone tilted toward (tx, ty) on screen.
+const char* DroneTiltName(int tx, int ty) {
+    static constexpr const char* kNames[3][3] = {
+        {"NorthWest", "North", "NorthEast"},
+        {"West", "Level", "East"},
+        {"SouthWest", "South", "SouthEast"},
+    };
+    return kNames[ty + 1][tx + 1];
 }
 
 // A decoded PNG on its way into the atlas.
@@ -181,6 +193,10 @@ void Load() {
             Decode(decoded, g_atlas.belts[static_cast<std::size_t>(BeltIndex(belt))][static_cast<std::size_t>(i)],
                    std::string("buildings/") + item_id(belt) + BeltShapeName(shape) + ".png", {1, 1});
         }
+    for (int ty = -1; ty <= 1; ++ty)
+        for (int tx = -1; tx <= 1; ++tx)
+            Decode(decoded, g_atlas.drone[static_cast<std::size_t>(ty + 1)][static_cast<std::size_t>(tx + 1)],
+                   std::string("player/Drone") + DroneTiltName(tx, ty) + ".png", {1, 1});
     if (decoded.empty())
         return;
 
@@ -243,6 +259,13 @@ const Sprite* Hull() {
 
 const Sprite* TunnelEntrance() {
     return g_atlas.tunnel_entrance ? &*g_atlas.tunnel_entrance : nullptr;
+}
+
+const Sprite* Drone(int tx, int ty) {
+    tx = std::clamp(tx, -1, 1);
+    ty = std::clamp(ty, -1, 1);
+    const std::optional<Sprite>& s = g_atlas.drone[static_cast<std::size_t>(ty + 1)][static_cast<std::size_t>(tx + 1)];
+    return s ? &*s : nullptr;
 }
 
 bool HasShapes(ItemKind kind) {

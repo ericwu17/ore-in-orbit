@@ -32,6 +32,12 @@ struct Event {
     int ship = 0;        // the player's ship it concerns (an id), 0 for none
     int sector = -1;     // where it happened, -1 for nowhere in particular
     int delivery = -1;   // DeliveryComplete: which (an index into the fleet's Progress::deliveries())
+    // GhostBuilt, MarkRemoved: the building's top-left cell on ship `ship`
+    // (x, y), and its footprint as it faces (w, h).
+    int x = 0;
+    int y = 0;
+    int w = 0;
+    int h = 0;
 };
 
 class EventLog {

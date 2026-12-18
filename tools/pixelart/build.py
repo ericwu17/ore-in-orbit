@@ -7,8 +7,9 @@
 
 Needs Pillow and numpy. Each sprite is a function in tools/pixelart/sprites/
 (see registry.py) that draws at art resolution: 32 px per building cell,
-16 px per item. This scales buildings 2x and items 4x with nearest neighbor,
-so a building cell is 64 px and an item 64 px, like the placeholders. Each
+16 px per item, 32 px for the player's drone. This scales buildings 2x and items 4x with nearest neighbor,
+so a building cell is 64 px and an item 64 px, like the placeholders; the
+drone 2x, into player/ (64 px). Each
 building's item icon (items/<ItemId>.png) is its built sprite shrunk to fit
 64x64, unless sprites/ draws one of its own with @item.
 
@@ -43,6 +44,8 @@ CELL_ART = 32   # art pixels per building cell
 CELL_SCALE = 2  # file pixels per art pixel, buildings
 ITEM_ART = 16   # art pixels per item side
 ITEM_SCALE = 4  # file pixels per art pixel, items
+PLAYER_ART = 32   # art pixels per side of the player's drone
+PLAYER_SCALE = 2  # file pixels per art pixel, the drone
 
 
 def load_modules():
@@ -55,6 +58,12 @@ def render_building(name):
     c = Canvas(w * CELL_ART, h * CELL_ART)
     fn(c)
     return c.scaled(CELL_SCALE)
+
+
+def render_player(name):
+    c = Canvas(PLAYER_ART, PLAYER_ART)
+    registry.PLAYER[name](c)
+    return c.scaled(PLAYER_SCALE)
 
 
 def render_item(name):
@@ -225,19 +234,28 @@ def main():
         img = render_item(name)
         img.save(os.path.join(OUT, "items", name + ".png"))
         built_i[name] = img
+    built_p = {}
+    os.makedirs(os.path.join(OUT, "player"), exist_ok=True)
+    for name in registry.PLAYER:
+        if only and name not in only:
+            continue
+        img = render_player(name)
+        img.save(os.path.join(OUT, "player", name + ".png"))
+        built_p[name] = img
     icons = 0
     for name, img in built_b.items():
         if is_item_building(name) and name not in registry.ITEMS:
             icon_from_building(img).save(os.path.join(OUT, "items", name + ".png"))
             icons += 1
-    print(f"wrote {len(built_b)} building, {len(built_i)} item and {icons} building icon sprites")
+    print(f"wrote {len(built_b)} building, {len(built_i)} item, {len(built_p)} player and {icons} building icon sprites")
 
     if args.preview:
         os.makedirs(args.preview, exist_ok=True)
         # Previews show everything drawn so far, not just --only.
         all_b = {n: render_building(n) for n in registry.BUILDINGS}
         all_i = {n: render_item(n) for n in registry.ITEMS}
-        sheet(all_b, all_i).save(os.path.join(args.preview, "sheet.png"))
+        all_p = {n: render_player(n) for n in registry.PLAYER}
+        sheet({**all_b, **all_p}, all_i).save(os.path.join(args.preview, "sheet.png"))
         zoom(all_b, all_i).save(os.path.join(args.preview, "zoom.png"))
         if all_i:
             item_sizes(all_i).save(os.path.join(args.preview, "items.png"))

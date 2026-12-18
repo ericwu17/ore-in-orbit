@@ -576,6 +576,9 @@ static void DrawGamePage(World& world, bool& paused) {
 void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesystem::path& blueprints_dir) {
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
+    for (const Event& e : events)
+        if (e.kind == EventKind::GhostBuilt || e.kind == EventKind::MarkRemoved)
+            AddBuildBeam(e.ship, {e.x, e.y}, {e.w, e.h}, e.kind == EventKind::MarkRemoved);
     BeginTutorialFrame(world);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
     // it again (or, there, the keyboard controls, then the settings); in the Shop, it closes the

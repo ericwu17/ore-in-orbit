@@ -453,6 +453,7 @@ void BuildDrag(World& world, Ship& ship, BuildHistory& history, const Placement&
         if (result == BuildResult::Ok) {
             build.drag_placed.push_back(anchor);
             ApplyLastSettings(ship, anchor, kind);
+            AddBuildBeam(build.drag_ship, anchor, size, false);
             PlayUi(DragTurns(kind) ? audio::Sound::BuildPlaceBelt : audio::Sound::BuildPlace);
         }
         prev = p;
@@ -489,8 +490,10 @@ void RemoveDrag(World& world, Ship& ship, int ship_id, GridPos cell) {
     const GridPos anchor = *ship.anchor_of(cell);
     if (InReach(world, ship_id, anchor, ship.building_anchored_at(anchor)->footprint())) {
         history.touch(ship, cell);
+        const GridSize size = ship.building_anchored_at(anchor)->footprint();
         const BuildResult r = ship.remove_building(cell);
         if (r == BuildResult::Ok) {
+            AddBuildBeam(ship_id, anchor, size, true);
             PlayUi(audio::Sound::BuildRemove);
             TutorialSignalUi(TutorialSignal::RemovedBuilding);
         } else if (clicked)
@@ -1213,96 +1216,186 @@ void KeepViewSteady(Camera& cam, Fleet& fleet, int shown, std::vector<Shown>& vi
 }
 
 
-// The player's figure, 12 pixels square, as they face on screen: one row a
-// line, top first. o: outline; s, d: the suit and its shade; v, h: the visor
-// and its glint; p: the pack. Walking, the feet (the last two rows) take
-// turns (kPlayerStep*).
-constexpr int kPlayerPixels = 12;
-constexpr const char* kPlayerFront[kPlayerPixels] = {
-    "....oooo....",
-    "...osssso...",
-    "..osvvvvso..",
-    "..ovhvvvvo..",
-    "..osvvvvso..",
-    "...osssso...",
-    "..oddssddo..",
-    ".osdssssdso.",
-    ".osdssssdso.",
-    "..oddssddo..",
-    "..oso..oso..",
-    "..ooo..ooo..",
-};
-constexpr const char* kPlayerBack[kPlayerPixels] = {
-    "....oooo....",
-    "...osssso...",
-    "..osssssso..",
-    "..osssssso..",
-    "..osssssso..",
-    "...osssso...",
-    "..odppppdo..",
-    ".osdppppdso.",
-    ".osdppppdso.",
-    "..oddppddo..",
-    "..oso..oso..",
-    "..ooo..ooo..",
-};
-// Facing East; West is its mirror image.
-constexpr const char* kPlayerSide[kPlayerPixels] = {
-    "....oooo....",
-    "...osssso...",
-    "..ossssvvo..",
-    "..osssvhvo..",
-    "..ossssvvo..",
-    "...osssso...",
-    ".oppossso...",
-    ".oppsssso...",
-    ".opposssdo..",
-    ".oppodddo...",
-    "...oso.oso..",
-    "...ooo.ooo..",
-};
-// How long each step of the walk shows, in seconds.
-constexpr double kPlayerStepSeconds = 0.14;
+// --- The player's drone ------------------------------------------------------
+//
+// The player is a little quadcopter drone. The simulation walks them at a
+// steady speed; the drone is drawn gliding after where they are (a spring,
+// a little under-damped: it eases off, and overshoots a touch as it
+// stops), tilted the way it's flying, bobbing as it hovers. The camera eases
+// after the drone (it can't keep it exactly in the middle any more). All of
+// it is drawing only: reach and building go by where the simulation has
+// them.
 
-// Draws the player with their middle at `center`, a cell `cell` pixels
-// across, facing `facing` on screen; `step` (0 standing, else 1 or 2) lifts
-// one foot or the other.
-void DrawPlayer(ImDrawList* draw, ImVec2 center, float cell, Direction facing, int step) {
-    const char* const* rows = facing == Direction::North ? kPlayerBack
-                              : facing == Direction::South ? kPlayerFront
-                                                           : kPlayerSide;
-    const bool mirror = facing == Direction::West;
-    const float px = cell * 0.9f / static_cast<float>(kPlayerPixels);
-    const float side = px * static_cast<float>(kPlayerPixels);
-    const ImVec2 min(std::floor(center.x - side * 0.5f), std::floor(center.y - side * 0.55f));
-    // A shadow on the deck under their feet.
-    draw->AddEllipseFilled(ImVec2(center.x, min.y + side - px * 0.5f), ImVec2(side * 0.32f, px * 1.2f),
-                           theme::U32(theme::kShadow, 0.45f));
-    for (int y = 0; y < kPlayerPixels; ++y) {
-        for (int x = 0; x < kPlayerPixels; ++x) {
-            const int sx = mirror ? kPlayerPixels - 1 - x : x;
-            char c = rows[y][sx];
-            // Walking: one foot lifted (its last row gone), then the other.
-            if (step != 0 && y == kPlayerPixels - 1 && c != '.') {
-                const bool left_foot = x < kPlayerPixels / 2;
-                if ((step == 1) == left_foot)
-                    c = '.';
-            }
-            ImVec4 color;
-            switch (c) {
-            case 'o': color = theme::kBevelDark; break;
-            case 's': color = theme::kPlayerSuit; break;
-            case 'd': color = theme::kPlayerSuitShade; break;
-            case 'v': color = theme::kPlayerVisor; break;
-            case 'h': color = theme::kPlayerVisorGlint; break;
-            case 'p': color = theme::kPlayerPack; break;
-            default: continue;
-            }
-            const ImVec2 a(min.x + static_cast<float>(x) * px, min.y + static_cast<float>(y) * px);
-            draw->AddRectFilled(a, ImVec2(a.x + px, a.y + px), theme::U32(color));
-        }
+// The drone's glide: how stiff its spring is (per second) and how damped.
+constexpr float kGlideStiffness = 22.0f;
+constexpr float kGlideDamping = 0.62f;
+// The camera's: softer, and critically damped (it never overshoots)...
+constexpr float kCameraStiffness = 6.5f;
+// ...looking this many seconds ahead of the drone's flight.
+constexpr float kCameraLead = 0.16f;
+// A jump of more than this many cells in a frame (a dock, a turn of the
+// view, another ship) snaps the drone and camera there: it isn't flight.
+constexpr float kGlideSnap = 3.0f;
+// How fast the drone must fly, in cells a second, to tilt.
+constexpr float kTiltSpeed = 1.2f;
+// The hover's bob: how far (cells) and how often (per second).
+constexpr float kBobCells = 0.035f;
+constexpr float kBobHz = 0.9f;
+
+struct Hover {
+    bool placed = false;
+    int ship = 0;     // the player's ship last frame
+    int turns = 0;    // the view's quarter turns last frame
+    ImVec2 pos;       // where the drone is drawn: view cells
+    ImVec2 vel;       // and how fast it's going, cells a second
+    ImVec2 cam;       // where the camera looks: view cells
+    ImVec2 cam_vel;
+};
+Hover g_hover;
+
+// One frame of a damped spring pulling `pos` (moving at `vel`) toward
+// `target`, over `dt` seconds, in small steps so a slow frame stays stable.
+void SpringStep(ImVec2& pos, ImVec2& vel, ImVec2 target, float stiffness, float damping, float dt) {
+    const int steps = std::max(1, static_cast<int>(std::ceil(dt / (1.0f / 240.0f))));
+    const float h = dt / static_cast<float>(steps);
+    for (int i = 0; i < steps; ++i) {
+        const ImVec2 acc((target.x - pos.x) * stiffness * stiffness - vel.x * 2.0f * damping * stiffness,
+                         (target.y - pos.y) * stiffness * stiffness - vel.y * 2.0f * damping * stiffness);
+        vel = ImVec2(vel.x + acc.x * h, vel.y + acc.y * h);
+        pos = ImVec2(pos.x + vel.x * h, pos.y + vel.y * h);
     }
 }
+
+// Moves the drone and the camera on by this frame, toward the player at
+// `target` (view cells) on ship `ship`.
+void UpdateHover(ImVec2 target, int ship, int turns) {
+    Hover& h = g_hover;
+    const float dt = std::clamp(ImGui::GetIO().DeltaTime, 0.0f, 0.05f);
+    const float jump = std::hypot(target.x - h.pos.x, target.y - h.pos.y);
+    if (!h.placed || h.turns != turns || jump > kGlideSnap) {
+        h = Hover{true, ship, turns, target, ImVec2(0.0f, 0.0f), target, ImVec2(0.0f, 0.0f)};
+        return;
+    }
+    h.ship = ship;
+    SpringStep(h.pos, h.vel, target, kGlideStiffness, kGlideDamping, dt);
+    const ImVec2 look(h.pos.x + h.vel.x * kCameraLead, h.pos.y + h.vel.y * kCameraLead);
+    SpringStep(h.cam, h.cam_vel, look, kCameraStiffness, 1.0f, dt);
+}
+
+// Where the camera looks this frame (view cells).
+ImVec2 HoverCamera() {
+    return g_hover.cam;
+}
+
+// Which way the drone tilts on screen (each -1, 0 or 1): toward the way it's
+// flying, to the nearest eighth of a turn, or level when it's (nearly) still.
+std::pair<int, int> DroneTilt(ImVec2 vel) {
+    if (std::hypot(vel.x, vel.y) < kTiltSpeed)
+        return {0, 0};
+    const float angle = std::atan2(vel.y, vel.x);
+    const int octant = (static_cast<int>(std::lround(angle / 0.78539816f)) + 8) % 8;
+    static constexpr int kX[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+    static constexpr int kY[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+    return {kX[octant], kY[octant]};
+}
+
+// Draws the drone hovering over `center`, a cell `cell` pixels across,
+// tilted toward (tx, ty) on screen: its shadow on the deck below, then the
+// drone, lifted a little and bobbing.
+void DrawDrone(ImDrawList* draw, ImVec2 center, float cell, int tx, int ty) {
+    const float t = static_cast<float>(ImGui::GetTime());
+    const float bob = std::sin(t * kBobHz * 6.2831853f) * kBobCells * cell;
+    const float lift = cell * 0.16f + bob;
+    // The shadow: down and to the right of it (light from the top left),
+    // smaller and fainter the higher it is.
+    const float shadow = cell * (0.36f - bob / cell * 0.6f);
+    draw->AddEllipseFilled(ImVec2(center.x + cell * 0.1f, center.y + cell * 0.14f), ImVec2(shadow, shadow * 0.8f),
+                           theme::U32(theme::kShadow, 0.4f), 24);
+    const float side = std::floor(cell * 1.15f);
+    const ImVec2 min(std::floor(center.x - side * 0.5f), std::floor(center.y - lift - side * 0.5f));
+    const ImVec2 max(min.x + side, min.y + side);
+    if (const sprites::Sprite* s = sprites::Drone(tx, ty)) {
+        draw->AddImage(s->tex, min, max, s->uv0, s->uv1);
+        return;
+    }
+    // No sprite: a stand-in, a yellow disc on four rotors.
+    const ImVec2 mid((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
+    for (const ImVec2 k : {ImVec2(-1, -1), ImVec2(1, -1), ImVec2(-1, 1), ImVec2(1, 1)})
+        draw->AddCircleFilled(ImVec2(mid.x + k.x * side * 0.28f, mid.y + k.y * side * 0.28f), side * 0.14f,
+                              theme::U32(theme::kPlayerDrone, 0.8f));
+    draw->AddCircleFilled(mid, side * 0.2f, theme::U32(theme::kPlayerDrone));
+}
+
+// --- Building and removing: the drone's beams ----------------------------------
+
+// How long a beam plays, in seconds.
+constexpr double kBeamSeconds = 0.42;
+
+struct Beam {
+    int ship = 0;
+    GridPos at;       // the building's top-left cell, on its ship
+    GridSize size;    // its footprint
+    bool removal = false;
+    double since = 0.0;
+};
+std::vector<Beam> g_beams;
+
+// Draws every beam playing on a ship of `view` (and forgets the ones done):
+// over the building's footprint, a glow that fades and a line sweeping across
+// it (down as it's built, up as it's taken apart), and beams from the drone
+// at `drone` (if it's in view) to the sweep, flickering. Blue building, red
+// removing.
+void DrawBeams(ImDrawList* draw, const std::vector<Shown>& view, const ImVec2* drone, ImVec2 origin, float cell) {
+    const double now = ImGui::GetTime();
+    std::erase_if(g_beams, [&](const Beam& b) { return now - b.since >= kBeamSeconds || now < b.since; });
+    for (const Beam& b : g_beams) {
+        const auto shown = std::find_if(view.begin(), view.end(), [&](const Shown& s) { return s.fleet_ship->id == b.ship; });
+        if (shown == view.end())
+            continue;
+        const auto [v, vsize] = ViewRect(shown->at, b.at, b.size);
+        const ImVec2 min = CellMin(origin, cell, v);
+        const ImVec2 max = FootprintMax(min, cell, vsize);
+        const float u = static_cast<float>((now - b.since) / kBeamSeconds);
+        const float fade = 1.0f - u;
+        const ImVec4 color = b.removal ? theme::kBeamRemove : theme::kBeamBuild;
+        const ImVec4 core(color.x + (1.0f - color.x) * 0.6f, color.y + (1.0f - color.y) * 0.6f,
+                          color.z + (1.0f - color.z) * 0.6f, 1.0f);
+        draw->AddRectFilled(min, max, theme::U32(color, 0.28f * fade));
+        draw->AddRect(min, max, theme::U32(color, 0.85f * fade), 0.0f, 0, std::max(1.0f, cell * 0.06f));
+        // The sweep: eased, so it lingers at the far end.
+        const float s = 1.0f - (1.0f - u) * (1.0f - u);
+        const float y = b.removal ? max.y - (max.y - min.y) * s : min.y + (max.y - min.y) * s;
+        draw->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), theme::U32(core, fade), std::max(1.0f, cell * 0.08f));
+        // Sparks along the sweep.
+        const float t = static_cast<float>(now);
+        for (int i = 0; i < 4; ++i) {
+            const float f = 0.5f + 0.5f * std::sin(t * (11.0f + 3.0f * static_cast<float>(i)) + static_cast<float>(i) * 2.1f);
+            const ImVec2 p(min.x + (max.x - min.x) * f, y + (b.removal ? 1.0f : -1.0f) * cell * 0.12f * static_cast<float>(i % 2));
+            const float r = std::max(1.0f, cell * 0.05f);
+            draw->AddRectFilled(ImVec2(p.x - r, p.y - r), ImVec2(p.x + r, p.y + r), theme::U32(core, fade));
+        }
+        if (!drone || u > 0.8f)
+            continue;
+        // The beams: from under the drone to both ends of the sweep and
+        // its middle, each a wide glow round a bright flickering core.
+        const float flicker = 0.75f + 0.25f * std::sin(t * 70.0f + static_cast<float>(b.at.x * 7 + b.at.y * 13));
+        const float w = std::max(1.0f, cell * 0.07f) * flicker;
+        for (const float f : {0.08f, 0.5f, 0.92f}) {
+            const ImVec2 to(min.x + (max.x - min.x) * f, y);
+            draw->AddLine(*drone, to, theme::U32(color, 0.3f * fade), w * 3.5f);
+            draw->AddLine(*drone, to, theme::U32(core, 0.95f * fade), w);
+        }
+        draw->AddCircleFilled(*drone, w * 2.2f, theme::U32(core, 0.9f * fade), 12);
+    }
+}
+
+}  // namespace
+
+void AddBuildBeam(int ship, GridPos at, GridSize size, bool removal) {
+    g_beams.push_back({ship, at, size, removal, ImGui::GetTime()});
+}
+
+namespace {
 
 // Where the player's middle is on screen, given where their ship is in the
 // view (`at`) and the view's (0, 0) on screen.
@@ -1408,14 +1501,17 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     ImVec2 panned;
     const bool panning = UpdateCamera(extent, focus.at.cell({kShipGridSize / 2, kShipGridSize / 2}), canvas_min,
                                       canvas_size, !walker, panned);
-    // Following the player: the view keeps them exactly in the middle of
-    // the canvas (zooming too goes about them).
+    // The drone glides after the player, and the camera after the drone
+    // (see Hover), in view cells.
+    if (player_shown)
+        UpdateHover(PlayerOnScreen(player, player_shown->at, ImVec2(0.0f, 0.0f), 1.0f), player.ship,
+                    g_camera.turns);
+    // Following the player: the view keeps the camera's point in the middle
+    // of the canvas (zooming too goes about it).
     if (walker) {
-        const ImVec2 at = PlayerOnScreen(player, player_shown->at, ImVec2(canvas_min.x + g_camera.offset.x,
-                                                                          canvas_min.y + g_camera.offset.y),
-                                         g_camera.cell);
-        g_camera.offset.x += (canvas_min.x + canvas_max.x) * 0.5f - at.x;
-        g_camera.offset.y += (canvas_min.y + canvas_max.y) * 0.5f - at.y;
+        const ImVec2 look = HoverCamera();
+        g_camera.offset.x = (canvas_max.x - canvas_min.x) * 0.5f - look.x * g_camera.cell;
+        g_camera.offset.y = (canvas_max.y - canvas_min.y) * 0.5f - look.y * g_camera.cell;
     }
     // The stars pan as the player pans the view (not as it zooms, is first
     // placed, or is re-framed by docking): what it moved on screen, in the
@@ -1729,15 +1825,10 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
     }
     for (const Shown& s : view)
         DrawPlans(draw, *s.fleet_ship, fleet.get_pack().get_inventory(), s.at, view_origin, cell);
-    // The player, over the buildings, and how far they reach while there's
-    // something to build, paste or remove.
+    // The player's drone, over the buildings, and how far they reach while
+    // there's something to build, paste or remove; under the drone, the
+    // beams of what was just built or removed.
     if (player_shown) {
-        static UnitPos last_at;
-        static double moved_at = -1.0e9;
-        if (!(player.at == last_at)) {
-            last_at = player.at;
-            moved_at = ImGui::GetTime();
-        }
         const ImVec2 at = PlayerOnScreen(player, player_shown->at, view_origin, cell);
         const bool building = g_build.selected || bp.tool == Tool::Paste || ImGui::IsMouseDown(ImGuiMouseButton_Right);
         if (building && !dock.ship && !new_layout && walker) {
@@ -1745,9 +1836,12 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             draw->AddCircleFilled(at, r, theme::U32(theme::kPlayerReach, 0.06f), 64);
             draw->AddCircle(at, r, theme::U32(theme::kPlayerReach, 0.45f), 64, std::max(1.0f, cell * 0.06f));
         }
-        const bool walking = ImGui::GetTime() - moved_at < 0.1;
-        const int step = walking ? 1 + static_cast<int>(std::fmod(ImGui::GetTime() / kPlayerStepSeconds, 2.0)) : 0;
-        DrawPlayer(draw, at, cell, turn_direction(player.facing, player_shown->at.turns), step);
+        const ImVec2 drone(view_origin.x + g_hover.pos.x * cell, view_origin.y + g_hover.pos.y * cell);
+        DrawBeams(draw, view, &drone, view_origin, cell);
+        const auto [tx, ty] = DroneTilt(g_hover.vel);
+        DrawDrone(draw, drone, cell, tx, ty);
+    } else {
+        DrawBeams(draw, view, nullptr, view_origin, cell);
     }
     // The ships that would leave, while the mouse is on a lane pop-over's
     // Undock button.

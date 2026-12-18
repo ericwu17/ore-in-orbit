@@ -227,10 +227,11 @@ bool World::carry_out_plans() {
     for (const Job& job : jobs) {
         FleetShip& s = *fleet.find(job.ship);
         if (job.removal) {
+            const GridSize size = s.ship.building_anchored_at(job.at)->footprint();
             if (s.ship.remove_building(job.at) != BuildResult::Ok)
                 continue;
             s.plans.unmark(s.ship, job.at);
-            events.push({EventKind::MarkRemoved, s.id, s.sector, -1});
+            events.push({EventKind::MarkRemoved, s.id, s.sector, -1, job.at.x, job.at.y, size.w, size.h});
             return true;
         }
         const BlueprintBuilding ghost = *s.plans.ghost_at(job.at);
@@ -241,7 +242,8 @@ bool World::carry_out_plans() {
             continue;
         s.plans.unplan(ghost.offset);
         apply_settings(s.ship, ghost.offset, ghost);
-        events.push({EventKind::GhostBuilt, s.id, s.sector, -1});
+        const GridSize size = footprint_of(ghost.kind, ghost.facing);
+        events.push({EventKind::GhostBuilt, s.id, s.sector, -1, ghost.offset.x, ghost.offset.y, size.w, size.h});
         return true;
     }
     return false;

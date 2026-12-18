@@ -56,12 +56,15 @@ stored inside it), as long as it all fits there.
 
 ### The player
 
-The player is an engineer in a spacesuit who walks the fleet's hulls, and
-every building placed or removed is placed or removed by them. A new game
-starts them just below the flagship's bridge. W A S D walk them, 8 cells a
-second, the way the keys point on screen (whichever way the view is
-turned), and the view keeps them exactly in its middle, zooming about
-them too. They walk anywhere on a ship's hull, its docking ports included, and
+The player is a little light-yellow quadcopter drone that hovers over the
+fleet's hulls, and every building placed or removed is placed or removed
+by it. A new game starts it just below the flagship's bridge. W A S D fly
+it, 8 cells a second, the way the keys point on screen (whichever way the
+view is turned). It's drawn gliding: it eases into a flight and drifts a
+touch past where it stops, tilts the way it's flying, and bobs as it
+hovers; the view eases after it, a little behind and looking ahead (it
+zooms about the point it looks at). The glide is only drawn: where it builds from, and its reach,
+go by where it really is. They walk anywhere on a ship's hull, its docking ports included, and
 over every building; never off the hull into space. A docked port is a
 gangway: they walk across it onto the other ship. They're always aboard
 one ship and go where it goes: on its jumps, off with it when it undocks
@@ -69,7 +72,9 @@ one ship and go where it goes: on its jumps, off with it when it undocks
 the view goes with them when their ship leaves the group on screen.
 
 They reach 10 cells, from their middle to the nearest cell of a building:
-only what's in reach is built or removed by hand. While there's something
+only what's in reach is built or removed by hand. Building and removing
+are instant, and the drone shows it: blue beams sweep over what it just
+built, red beams over what it just took apart. While there's something
 to build or paste, or the right button is down, a ring shows how far they
 reach. Everything else works from anywhere: inspecting, recipes, requests,
 docking, routes and jumps.

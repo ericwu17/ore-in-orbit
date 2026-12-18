@@ -66,13 +66,11 @@ constexpr ImVec4 kTileStorage        = Rgb(112, 98, 72);   // cargo holds
 constexpr ImVec4 kTileMachine        = Rgb(70, 92, 116);   // blue-grey
 constexpr ImVec4 kTileSystem         = Rgb(150, 62, 48);   // oxide red
 constexpr ImVec4 kTileGlyph          = Rgb(236, 238, 241); // letters and arrows on tiles
-// The player: a white spacesuit, its visor and the amber pack on its back,
-// and the ring of how far they reach.
-constexpr ImVec4 kPlayerSuit         = Rgb(226, 230, 236);
-constexpr ImVec4 kPlayerSuitShade    = Rgb(150, 158, 170);
-constexpr ImVec4 kPlayerVisor        = kTeal;
-constexpr ImVec4 kPlayerVisorGlint   = Rgb(196, 240, 244);
-constexpr ImVec4 kPlayerPack         = kAccent;
+// The player's drone (its sprites are in assets/sprites/player/), its beams
+// building and removing, and the ring of how far it reaches.
+constexpr ImVec4 kPlayerDrone        = Rgb(255, 234, 150);  // the drone's stand-in, if its sprite is missing
+constexpr ImVec4 kBeamBuild          = Rgb(70, 160, 255);   // the drone's beams building
+constexpr ImVec4 kBeamRemove         = Rgb(255, 70, 56);    // and taking apart
 constexpr ImVec4 kPlayerReach        = kSteelHover;
 // Ghosts (planned buildings) and removal marks.
 constexpr ImVec4 kGhost              = Rgb(96, 168, 255);
