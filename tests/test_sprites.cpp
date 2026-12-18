@@ -1,8 +1,9 @@
 // test_sprites.cpp — headless checks of assets/sprites/ (see src/ui/sprites.h):
 // every item has a square icon, and every building (the layout's ion
 // thruster included), the bridge and the hull a built sprite with its
-// footprint's shape. Catches an ItemKind added without art, and a footprint
-// changed without its sprite. Runs from the repo root, like every test.
+// footprint's shape, and the player's drone all nine ways. Catches an
+// ItemKind added without art, and a footprint changed without its sprite.
+// Runs from the repo root, like every test.
 #include "sim/building.h"
 
 #include <cassert>
@@ -76,11 +77,19 @@ void test_building_sprites() {
             check_sprite(std::string("buildings/") + belt + shape + ".png", {1, 1});
 }
 
+// The player's drone, level and tilted toward each of the eight ways.
+void test_drone_sprites() {
+    for (const char* tilt : {"Level", "North", "NorthEast", "East", "SouthEast", "South", "SouthWest", "West",
+                             "NorthWest"})
+        check_sprite(std::string("player/Drone") + tilt + ".png", {1, 1});
+}
+
 }  // namespace
 
 int main() {
     test_item_icons();
     test_building_sprites();
+    test_drone_sprites();
     if (g_failures > 0)
         std::printf("test_sprites: %d sprites missing or misshapen "
                     "(python3 tools/make_placeholder_sprites.py makes stand-ins)\n",

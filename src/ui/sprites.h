@@ -26,6 +26,10 @@
 //                            a transport or express belt fed from the side
 //                            (see BeltShape), facing North:
 //                            TransportBeltCurveLeft.png, ExpressBeltMerge.png
+//   player/Drone<Tilt>.png   the player's drone, square: level
+//                            (DroneLevel.png) or tilted toward one of the
+//                            eight ways on screen (DroneNorth.png,
+//                            DroneSouthWest.png...)
 //
 // (<ItemId>: item_id, e.g. "IronPlate".) A sprite that is missing, can't be
 // decoded or has the wrong shape is reported once at startup and looked up
@@ -82,6 +86,9 @@ const Sprite* BuildingUpsideDown(ItemKind kind);
 const Sprite* Bridge();                  // the bridge, built
 const Sprite* Hull();                    // one cell of hull
 const Sprite* TunnelEntrance();          // a belt tunnel's entrance (facing North)
+// The player's drone, tilted toward (tx, ty) on screen (each -1, 0 or 1,
+// y down; (0, 0) is level).
+const Sprite* Drone(int tx, int ty);
 // Whether `kind` is drawn in a BeltShape: transport and express belts.
 bool HasShapes(ItemKind kind);
 // A belt HasShapes() is for, in `shape` (facing North); for Straight, its

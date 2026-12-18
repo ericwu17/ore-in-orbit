@@ -914,6 +914,10 @@ void ResetTutorialUi();
 // removing, copying and pasting with the mouse, on whichever ship is under
 // it.
 void DrawShipGrid(World& world, int shown, ImVec2 avail);
+// Plays the drone's beams over a building just built (blue) or removed
+// (red, with a shake of the camera): the footprint `size` at cell `at` of
+// ship `ship`. Building and removing are instant; the beams only show it.
+void AddBuildBeam(int ship, GridPos at, GridSize size, bool removal);
 
 // ui_blueprints.cpp
 

@@ -48,7 +48,8 @@
   output to take it (Shift, right click and Take all as above); nothing
   can be put in.
 - **Mouse wheel**: zoom the grid (about the cursor; on the player's
-  group, about the player, who stays in the middle of the view).
+  group, about the point the view follows, which eases after the
+  player's drone).
 - **Left drag with nothing selected to build**: pan the grid, in remote
   view and on the star map (the player's own view stays on them). With
   an item selected, a left drag builds.

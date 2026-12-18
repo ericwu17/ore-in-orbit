@@ -1,4 +1,4 @@
-// player.h — Player: the engineer who walks the fleet's hulls and makes
+// player.h — Player: the drone that flies over the fleet's hulls and makes
 // every construction change.
 // Pure simulation layer: no imgui/SDL/OpenGL headers (see game_types.h).
 //

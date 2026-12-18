@@ -32,11 +32,11 @@ Every building and item is drawn from a PNG in `assets/sprites/`:
   (only belts, tunnels, unloaders and docking lanes turn), so a turned view
   shows the same art, and a non-square one needs these drawings (lit from
   the top left like every sprite, not turned or mirrored copies).
-
-The player's figure is the exception: 12 pixels square, drawn in code from
-the character maps in `src/ui/ui_grid.cpp` (front, back and side, the side
-mirrored for West, a foot lifted in turn while walking), in the palette's
-`kPlayer*` colors.
+- `player/Drone<Tilt>.png` — the player's drone, square: level
+  (`DroneLevel.png`) or tilted toward one of the eight ways it can fly on
+  screen (`DroneNorth`, `DroneNorthEast`, `DroneEast`, ... `DroneNorthWest`).
+  The game picks the one nearest the way the drone is gliding, and draws
+  its shadow and hover in code.
 
 `<ItemId>` is the item's enumerator in `src/sim/game_types.h`, as saves
 write it (`IronPlate`, `AsteroidCollector`). Any resolution works as long
@@ -50,8 +50,8 @@ names it.
 
 The pixel art is drawn by code in `tools/pixelart/` (Python 3, Pillow and
 numpy): `python3 tools/pixelart/build.py` renders every sprite into
-`assets/sprites/`, buildings at 32 art px per cell and items at 16x16, scaled
-up with nearest neighbor to 64 px per cell and 64x64. A building's item icon
+`assets/sprites/`, buildings at 32 art px per cell, items at 16x16 and the
+drone at 32x32, scaled up with nearest neighbor to 64 px per cell and 64x64. A building's item icon
 is its built sprite shrunk to fit. `tools/pixelart/STYLE.md` describes the
 style and how to add a sprite. For a new item or building with no art yet,
 `tools/make_placeholder_sprites.py` (Python 3 and Pillow) writes a lettered

@@ -7,6 +7,7 @@
 #include "sim/blueprint.h"
 #include "sim/build_history.h"
 #include "sim/building.h"
+#include "sim/events.h"
 #include "sim/fleet.h"
 #include "sim/ghosts.h"
 #include "sim/player.h"
@@ -84,13 +85,20 @@ void test_building_in_reach() {
     const int belts = pack.count(ItemKind::TransportBelt);
     assert(belts > 0);
 
-    // In reach: built within a tenth of a second, from the pack.
+    // In reach: built within a tenth of a second, from the pack, saying
+    // where (the drone's beams play there).
+    world.take_events();
     const GridPos near = bare(world, 3, 1);
     assert(flag.plans.plan(flag.ship, piece(ItemKind::TransportBelt, near, Direction::West)) == BuildResult::Ok);
     run(world, kPlanTicks);
     const Building* built = flag.ship.building_anchored_at(near);
     assert(built && built->facing() == Direction::West && !flag.plans.ghost_at(near));
     assert(pack.count(ItemKind::TransportBelt) == belts - 1);
+    {
+        const std::vector<Event> events = world.take_events();
+        assert(events.size() == 1 && events[0].kind == EventKind::GhostBuilt && events[0].ship == flag.id);
+        assert(events[0].x == near.x && events[0].y == near.y && events[0].w == 1 && events[0].h == 1);
+    }
 
     // Out of reach: it waits for the player to walk over.
     const GridPos far = bare(world, kPlayerReach + 4, 1);
@@ -117,8 +125,14 @@ void test_building_in_reach() {
 
     // A marked building in reach is removed into the pack, with what it held.
     assert(flag.plans.mark(flag.ship, far) && flag.plans.marked(far));
+    world.take_events();
     run(world, kPlanTicks);
     assert(!flag.ship.building_at(far) && !flag.plans.marked(far));
+    {
+        const std::vector<Event> events = world.take_events();
+        assert(events.size() == 1 && events[0].kind == EventKind::MarkRemoved);
+        assert(events[0].x == far.x && events[0].y == far.y && events[0].w == 1 && events[0].h == 1);
+    }
     assert(pack.count(ItemKind::TransportBelt) == 1);
     // ...and the ghost left waiting takes that belt next.
     run(world, kPlanTicks);
