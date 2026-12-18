@@ -355,7 +355,8 @@ void DrawHintBar(ImVec2 min, float width) {
         Hint(BuildKeys().c_str(), "build");
         Hint(PanKeys().c_str(), g_fleet.remote ? "pan" : "walk");
         Hint(KeyName(Action::RemoteView), g_fleet.remote ? "back to you" : "remote view");
-        Hint("Drag", "pan");
+        if (g_fleet.remote)
+            Hint("Drag", "pan");
         Hint("Shift", "settings");
     }
     ImGui::PopClipRect();
@@ -480,7 +481,7 @@ void DrawKeysWindow() {
         {"Wheel", "Zoom"},
         {pan.c_str(), "Walk the player (on the star map, or in remote view: pan)"},
         {KeyName(Action::RemoteView), "Remote view: look around freely, building plans ghosts (again: back to you)"},
-        {"LMB drag", "Pan, with nothing selected to build (on the star map: always)"},
+        {"LMB drag", "Pan in remote view, with nothing selected to build (on the star map: always)"},
         {build.c_str(), "Pick the item to build (again: build nothing)"},
         {"RMB a palette icon", "Hand-craft one (Shift: 5)"},
         {turn.c_str(), "Turn what you're building, or the blueprint"},
