@@ -1222,9 +1222,9 @@ void KeepViewSteady(Camera& cam, Fleet& fleet, int shown, std::vector<Shown>& vi
 // steady speed; the drone is drawn gliding after where they are (a spring,
 // a little under-damped: it eases off, and overshoots a touch as it
 // stops), tilted the way it's flying, bobbing as it hovers. The camera eases
-// after the drone (it can't keep it exactly in the middle any more), and
-// shakes a little when something is taken apart. All of it is drawing only:
-// reach and building go by where the simulation has them.
+// after the drone (it can't keep it exactly in the middle any more). All of
+// it is drawing only: reach and building go by where the simulation has
+// them.
 
 // The drone's glide: how stiff its spring is (per second) and how damped.
 constexpr float kGlideStiffness = 22.0f;
@@ -1241,9 +1241,6 @@ constexpr float kTiltSpeed = 1.2f;
 // The hover's bob: how far (cells) and how often (per second).
 constexpr float kBobCells = 0.035f;
 constexpr float kBobHz = 0.9f;
-// The camera's shake when something is removed: how far (cells), how long.
-constexpr float kShakeCells = 0.09f;
-constexpr double kShakeSeconds = 0.22;
 
 struct Hover {
     bool placed = false;
@@ -1253,7 +1250,6 @@ struct Hover {
     ImVec2 vel;       // and how fast it's going, cells a second
     ImVec2 cam;       // where the camera looks: view cells
     ImVec2 cam_vel;
-    double shake_at = -1.0e9;
 };
 Hover g_hover;
 
@@ -1277,7 +1273,7 @@ void UpdateHover(ImVec2 target, int ship, int turns) {
     const float dt = std::clamp(ImGui::GetIO().DeltaTime, 0.0f, 0.05f);
     const float jump = std::hypot(target.x - h.pos.x, target.y - h.pos.y);
     if (!h.placed || h.turns != turns || jump > kGlideSnap) {
-        h = Hover{true, ship, turns, target, ImVec2(0.0f, 0.0f), target, ImVec2(0.0f, 0.0f), h.shake_at};
+        h = Hover{true, ship, turns, target, ImVec2(0.0f, 0.0f), target, ImVec2(0.0f, 0.0f)};
         return;
     }
     h.ship = ship;
@@ -1286,16 +1282,9 @@ void UpdateHover(ImVec2 target, int ship, int turns) {
     SpringStep(h.cam, h.cam_vel, look, kCameraStiffness, 1.0f, dt);
 }
 
-// Where the camera looks this frame (view cells), shake included.
+// Where the camera looks this frame (view cells).
 ImVec2 HoverCamera() {
-    const Hover& h = g_hover;
-    const double age = ImGui::GetTime() - h.shake_at;
-    if (age < 0.0 || age >= kShakeSeconds)
-        return h.cam;
-    const float left = 1.0f - static_cast<float>(age / kShakeSeconds);
-    const float a = kShakeCells * left * left;
-    const float t = static_cast<float>(ImGui::GetTime());
-    return ImVec2(h.cam.x + a * std::sin(t * 97.0f), h.cam.y + a * std::cos(t * 83.0f));
+    return g_hover.cam;
 }
 
 // Which way the drone tilts on screen (each -1, 0 or 1): toward the way it's
@@ -1404,8 +1393,6 @@ void DrawBeams(ImDrawList* draw, const std::vector<Shown>& view, const ImVec2* d
 
 void AddBuildBeam(int ship, GridPos at, GridSize size, bool removal) {
     g_beams.push_back({ship, at, size, removal, ImGui::GetTime()});
-    if (removal)
-        g_hover.shake_at = ImGui::GetTime();
 }
 
 namespace {
