@@ -36,13 +36,14 @@
 - **Shift + right click a building**: copy its settings (recipe, target or
   filter, and running only on request). **Shift + left click / drag**: paste them onto each building
   that can take them.
-- **Right click an item in the build palette**, or click it in the left
-  panel's Craft tab: hand-craft one (Shift: 5), from the player's
-  inventory. The craft queue is at the bottom of the left panel, whichever
-  tab is open.
-- **Inspecting a bridge or cargo hold within reach**: "By hand" takes what
-  it holds into the player's inventory (1, 10, all, or every building) or
-  puts what they carry in.
+- **Right click an item in the build palette**, or click it under
+  Hand-craft in the inventory window (E): hand-craft one (Shift: 5), from
+  the player's inventory. The craft queue is always at the bottom of the
+  left panel.
+- **Inspecting a bridge or cargo hold within reach**: its slots beside the
+  player's. Click a stack to move it across (Shift: every one of that
+  item; right click: half the stack); Take every building, Take all and
+  Put all in move everything that fits.
 - **Mouse wheel**: zoom the grid (about the cursor; on the player's
   group, about the player, who stays in the middle of the view).
 - **Left drag with nothing selected to build**: pan the grid, in remote
@@ -73,7 +74,9 @@
   Undo).
 - **B**, or Blueprints in the top bar: the Blueprints window (saved
   blueprints, the clipboard, import and export).
-- **E**: the encyclopedia; over a building on the grid, its entry.
+- **E**, or Inventory in the top bar: the inventory window, the player's
+  slots and hand-crafting; clicking a building in it picks it to build.
+- **L**: the encyclopedia; over a building on the grid, its entry.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
   simulation, give the bridge items, charge the thrusters,
   nearly run the sector out (20 of each left), complete any open delivery, give currency, grant any

@@ -1,5 +1,5 @@
-// ui_panels.cpp — the game screen's bridge panel (left: build, craft and
-// cargo, over the craft queue), the war effort's deliveries dropdown, and the inspector window (see ui_internal.h).
+// ui_panels.cpp — the game screen's left panel (the build palette, over the
+// craft queue), hand-crafting, the war effort's deliveries dropdown, and the inspector window (see ui_internal.h).
 #include "ui/ui_internal.h"
 
 #include <algorithm>
@@ -15,7 +15,7 @@ namespace {
 
 void RecipeDetails(const Recipe& recipe, const Inventory* inv);
 
-// While pasting, in the Build tab: what's held, and what it costs on bare
+// While pasting, in the build palette: what's held, and what it costs on bare
 // space, marked where the bridge is short.
 void DrawHeldBlueprint(const Ship& ship) {
     const BlueprintUiState& bp = g_blueprints;
@@ -39,7 +39,7 @@ void DrawHeldBlueprint(const Ship& ship) {
     }
 }
 
-// The Build tab: the build list, then what's selected (or held to paste).
+// The build palette: the build list, then what's selected (or held to paste).
 void DrawBuildTab(Ship& ship, Pack& bridge) {
     const float icon = ImGui::GetFrameHeight() * 1.9f;
     const std::vector<ItemKind> list = BuildList(ship);
@@ -112,41 +112,9 @@ void DrawBuildTab(Ship& ship, Pack& bridge) {
     }
 }
 
-// The Pack tab: everything the player carries that isn't built.
-void DrawCargoTab(const Pack& pack) {
-    const float cargo_icon = ImGui::GetFrameHeight() * 1.6f;
-    IconFlow cargo;
-    cargo.Start(cargo_icon);
-    bool any = false;
-    for (int i = 0; i < kItemKindCount; ++i) {
-        const ItemKind kind = static_cast<ItemKind>(i);
-        const int count = pack.get_inventory().count(kind);
-        if (is_placeable(kind) || count == 0)
-            continue;
-        any = true;
-        const std::string amount = ShortCount(count);
-        cargo.Next();
-        IconTile(ItemIcon(kind), cargo_icon, {nullptr, amount.c_str()});
-        ImGui::SetItemTooltip("%s: %d", item_name(kind), count);
-    }
-    if (!any)
-        ImGui::TextColored(theme::kTextDim, "Empty");
-}
-
 void DrawHandCraftButtons(Pack& bridge, ItemCategory category);
 
-// The Craft tab: hand-crafting, by what it makes.
-void DrawCraftTab(Pack& bridge) {
-    ImGui::TextColored(theme::kTextDim, "Click: 1   Shift-click: 5");
-    theme::SubHeading("Materials");
-    DrawHandCraftButtons(bridge, ItemCategory::Material);
-    theme::SubHeading("Components");
-    DrawHandCraftButtons(bridge, ItemCategory::Component);
-    theme::SubHeading("Buildings");
-    DrawHandCraftButtons(bridge, ItemCategory::Placeable);
-}
-
-// How tall the craft queue is under the tabs: a heading and two rows of
+// How tall the craft queue is under the palette: a heading and two rows of
 // jobs, `icon` across.
 float CraftQueueHeight(float icon) {
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -162,7 +130,8 @@ void DrawCraftQueue(Pack& bridge, float icon) {
     theme::SectionHeading((heading + "###craft_queue").c_str());
     if (queue.empty()) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(theme::kTextDim, "Idle: right-click a build icon, or use the Craft tab");
+        ImGui::TextColored(theme::kTextDim, "Idle: right-click a build icon, or hand-craft in your inventory (%s)",
+                           KeyName(Action::Inventory));
         ImGui::PopTextWrapPos();
         return;
     }
@@ -180,18 +149,21 @@ void DrawCraftQueue(Pack& bridge, float icon) {
         ImGui::PushID(static_cast<int>(i));
         const ImVec2 job_min = ImGui::GetCursorScreenPos();
         const bool clicked = IconButton("##job", RecipeIcon(*job.recipe), icon, i == 0);
+        const bool waiting = i == 0 && bridge.craft_waits_for_room();
         if (i == 0) {
             const float progress = static_cast<float>(job.elapsed) / static_cast<float>(job.recipe->ticks);
             const float h = std::max(3.0f, icon * 0.1f);
             ImGui::GetWindowDrawList()->AddRectFilled(
                 ImVec2(job_min.x + 2.0f, job_min.y + icon - h - 2.0f),
                 ImVec2(job_min.x + 2.0f + (icon - 4.0f) * progress, job_min.y + icon - 2.0f),
-                theme::U32(theme::kAccent));
+                theme::U32(waiting ? theme::kWarn : theme::kAccent));
         }
         if ((clicked && i > 0) || ImGui::IsItemClicked(ImGuiMouseButton_Right))
             cancel = i;
         ImGui::SetItemTooltip("%s\n%s", recipe_name(*job.recipe),
-                              i == 0 ? "Crafting: right click to cancel and refund" : "Click to cancel and refund");
+                              waiting  ? "Done, waiting for room in your inventory: right click to cancel and refund"
+                              : i == 0 ? "Crafting: right click to cancel and refund"
+                                       : "Click to cancel and refund");
         ImGui::PopID();
     }
     if (shown < queue.size()) {
@@ -214,42 +186,12 @@ void DrawBridgePanel(Fleet& fleet, Ship& ship, float width) {
     ImGui::BeginChild("##bridge_panel", size, ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     Pack& bridge = fleet.get_pack();
-    using Tab = BuildUiState::PanelTab;
-    const struct {
-        Tab tab;
-        const char* label;
-        const char* tip;
-    } tabs[] = {
-        {Tab::Build, "Build", "What to build, from your inventory"},
-        {Tab::Craft, "Craft", "Hand-crafting, from your inventory"},
-        {Tab::Cargo, "Items", "Everything else you carry"},
-    };
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const float tab_w = (ImGui::GetContentRegionAvail().x - style.ItemInnerSpacing.x * 2.0f) / 3.0f;
-    for (const auto& t : tabs) {
-        if (t.tab != Tab::Build)
-            ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
-        if (theme::SegmentedButton(t.label, g_build.tab == t.tab, ImVec2(tab_w, 0.0f)) && g_build.tab != t.tab) {
-            g_build.tab = t.tab;
-            PlayUi(audio::Sound::UiPanelOpen);
-        }
-        TutorialAnchor({.kind = t.tab == Tab::Build   ? AnchorId::Kind::BuildTab
-                                : t.tab == Tab::Craft ? AnchorId::Kind::CraftTab
-                                                      : AnchorId::Kind::CargoTab});
-        ImGui::SetItemTooltip("%s", t.tip);
-    }
-    ImGui::Spacing();
-
-    // The tab, scrolling over the craft queue, which stays at the bottom.
+    // The palette, scrolling over the craft queue, which stays at the bottom.
     const float icon = ImGui::GetFrameHeight() * 1.6f;
     const float queue_h = CraftQueueHeight(icon);
     const float tab_h = std::max(ImGui::GetFrameHeight(), ImGui::GetContentRegionAvail().y - queue_h);
     ImGui::BeginChild("##panel_tab", ImVec2(0.0f, tab_h));
-    switch (g_build.tab) {
-    case Tab::Build: DrawBuildTab(ship, bridge); break;
-    case Tab::Craft: DrawCraftTab(bridge); break;
-    case Tab::Cargo: DrawCargoTab(bridge); break;
-    }
+    DrawBuildTab(ship, bridge);
     ImGui::EndChild();
     DrawCraftQueue(bridge, icon);
     ImGui::EndChild();
@@ -332,7 +274,7 @@ void DrawHandCraftButtons(Pack& bridge, ItemCategory category) {
             if (queued > 0)
                 PlayUi(audio::Sound::GameCraftQueued);
         }
-        TutorialAnchor({.kind = AnchorId::Kind::CraftTabItem, .item = r.outputs.front().kind});
+        TutorialAnchor({.kind = AnchorId::Kind::CraftItem, .item = r.outputs.front().kind});
         ImGui::EndDisabled();
         const std::string hint = LockedHint(bridge.get_progress(), r);
         RecipeTooltip(r, &bridge.get_inventory(), hint.empty() ? nullptr : hint.c_str());
@@ -341,6 +283,16 @@ void DrawHandCraftButtons(Pack& bridge, ItemCategory category) {
 }
 
 }  // namespace
+
+void DrawHandCrafting(Pack& pack) {
+    ImGui::TextColored(theme::kTextDim, "Click: 1   Shift-click: 5");
+    theme::SubHeading("Materials");
+    DrawHandCraftButtons(pack, ItemCategory::Material);
+    theme::SubHeading("Components");
+    DrawHandCraftButtons(pack, ItemCategory::Component);
+    theme::SubHeading("Buildings");
+    DrawHandCraftButtons(pack, ItemCategory::Placeable);
+}
 
 void BuildingDetails(const Building& b, bool in_tooltip) {
     const std::optional<ItemKind> kind = b.item_kind();
@@ -478,8 +430,9 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
     }
     if (const auto* hold = dynamic_cast<const CargoHold*>(&b)) {
         ImGui::Text("Stored: %d / %d", hold->get_stored().total(), kCargoCapacity);
-        for (const ItemStack& s : hold->get_stored().stacks())
-            AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kText, in_tooltip);
+        if (in_tooltip)  // the inspector shows its slots instead
+            for (const ItemStack& s : hold->get_stored().stacks())
+                AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kText, in_tooltip);
     }
     if (dynamic_cast<const Provider*>(&b)) {
         ImGui::TextColored(theme::kTextDim,
@@ -840,88 +793,6 @@ void DrawInspectorHeader(const Building& b) {
     ImGui::Dummy(ImVec2(width, max.y - min.y));
 }
 
-// The buttons that move `kind` by hand, 1, 10 or all of `have` at a time:
-// how many were picked, 0 for none.
-int CountButtons(ItemKind kind, int have, const char* verb) {
-    int picked = 0;
-    ImGui::PushID(static_cast<int>(kind));
-    ImGui::AlignTextToFramePadding();
-    IconImage(ItemIcon(kind), ImGui::GetFrameHeight());
-    ImGui::SetItemTooltip("%s", item_name(kind));
-    ImGui::SameLine();
-    ImGui::Text("%s", ShortCount(have).c_str());
-    ImGui::SameLine(ImGui::GetFontSize() * 4.5f);
-    if (theme::Button("1"))
-        picked = 1;
-    ImGui::SetItemTooltip("%s one %s", verb, item_name(kind));
-    ImGui::SameLine();
-    if (theme::Button("10"))
-        picked = 10;
-    ImGui::SetItemTooltip("%s ten", verb);
-    ImGui::SameLine();
-    if (theme::Button("All"))
-        picked = have;
-    ImGui::SetItemTooltip("%s every one", verb);
-    ImGui::PopID();
-    return picked;
-}
-
-// Moving items by hand between the player's inventory and the bridge or
-// cargo hold at cell `p` of ship `ship`: what it holds to take, and what
-// the player carries to put, while the player reaches it.
-void DrawTakePut(World& world, int ship, GridPos p) {
-    theme::SubHeading("By hand");
-    Building* storage = world.storage_in_reach(ship, p);
-    if (!storage) {
-        ImGui::TextColored(theme::kTextDim, "Walk within reach to take items from it, or put yours in");
-        return;
-    }
-    const Inventory& pack = world.get_fleet().get_pack().get_inventory();
-    const float h = ImGui::GetFrameHeightWithSpacing() * 6.5f;
-    if (!ImGui::BeginTable("##takeput", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame))
-        return;
-    ImGui::TableNextColumn();
-    ImGui::TextColored(theme::kTextDim, "Take from it");
-    const Inventory held = *storage->storage();  // a copy: taking changes it
-    bool any_building = false;
-    for (const ItemStack& s : held.stacks())
-        any_building = any_building || is_placeable(s.kind);
-    if (any_building && theme::Button("Take every building")) {
-        for (const ItemStack& s : held.stacks())
-            if (is_placeable(s.kind))
-                world.take_items(ship, p, s.kind, s.count);
-        PlayUi(audio::Sound::UiConfirm);
-        TutorialSignalUi(TutorialSignal::TookItems);
-    }
-    if (ImGui::BeginChild("##take", ImVec2(0.0f, h))) {
-        if (held.stacks().empty())
-            ImGui::TextColored(theme::kTextDim, "Empty");
-        for (const ItemStack& s : held.stacks())
-            if (const int n = CountButtons(s.kind, s.count, "Take"); n > 0) {
-                world.take_items(ship, p, s.kind, n);
-                PlayUi(audio::Sound::UiConfirm);
-                TutorialSignalUi(TutorialSignal::TookItems);
-            }
-    }
-    ImGui::EndChild();
-    ImGui::TableNextColumn();
-    ImGui::TextColored(theme::kTextDim, "Put in from your inventory");
-    const Inventory carried = pack;
-    if (ImGui::BeginChild("##put", ImVec2(0.0f, h))) {
-        if (carried.stacks().empty())
-            ImGui::TextColored(theme::kTextDim, "You carry nothing");
-        for (const ItemStack& s : carried.stacks())
-            if (const int n = CountButtons(s.kind, s.count, "Put in"); n > 0) {
-                if (world.put_items(ship, p, s.kind, n) > 0)
-                    PlayUi(audio::Sound::UiConfirm);
-                else
-                    PlayUi(audio::Sound::UiError);
-            }
-    }
-    ImGui::EndChild();
-    ImGui::EndTable();
-}
-
 }  // namespace
 
 void DrawInspectorWindow(World& world, FleetShip& shown_group) {
@@ -963,6 +834,10 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
     theme::DecorateWindow();
     ImGui::PushTextWrapPos(0.0f);
     DrawInspectorHeader(*b);
+    // A bridge or cargo hold: what it holds, and moving items by hand while
+    // the player reaches it, first.
+    if (dynamic_cast<const Bridge*>(b) || dynamic_cast<const CargoHold*>(b))
+        DrawStorageTransfer(world, shown_ship.id, *g_build.inspected, *b);
     // What it's doing on the left and what can be set on the right, or just
     // what it's doing, across the window, when nothing can be.
     if (HasSettings(*b) &&
@@ -977,11 +852,7 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
         theme::SubHeading("Status");
         BuildingDetails(*b, false);
     }
-        // A bridge or cargo hold: moving items by hand, while the player
-    // reaches it.
-    if (dynamic_cast<const Bridge*>(b) || dynamic_cast<const CargoHold*>(b))
-        DrawTakePut(world, shown_ship.id, *g_build.inspected);
-// A bridge: its ship's freight route, across the window.
+    // A bridge: its ship's freight route, across the window.
     if (dynamic_cast<const Bridge*>(b))
         DrawRouteEditor(world, shown_ship);
     ImGui::PopTextWrapPos();

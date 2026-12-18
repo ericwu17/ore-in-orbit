@@ -575,7 +575,7 @@ struct Shown {
 // In the grid's top-left corner, at `at`: how many ghosts and removal marks
 // wait on the ships of `view`, and what buildings the ghosts lack, beyond
 // what `pack` and each ship's bridge hold ("38 ghosts: need 12 Transport
-// belt, 2 Solar furnace").
+// belt, 2 Solar furnace"), and whether removals wait for room in `pack`.
 void DrawPlansCount(ImDrawList* draw, const std::vector<Shown>& view, const Inventory& pack, ImVec2 at) {
     std::size_t ghosts = 0, marks = 0;
     Inventory lacking;
@@ -594,6 +594,8 @@ void DrawPlansCount(ImDrawList* draw, const std::vector<Shown>& view, const Inve
     std::string need;
     for (const ItemStack& st : lacking.stacks())
         need += (need.empty() ? "need " : ", ") + std::to_string(st.count) + " " + item_name(st.kind);
+    if (marks > 0 && pack.slots_used() >= pack.slots())
+        need += std::string(need.empty() ? "" : "; ") + "your inventory is full: removals wait";
     const ImVec2 pad = ImGui::GetStyle().FramePadding;
     const float line = ImGui::GetTextLineHeight();
     const ImVec2 size1 = ImGui::CalcTextSize(text.c_str());

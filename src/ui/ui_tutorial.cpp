@@ -90,10 +90,10 @@ std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std:
     if (step == "look_around")
         return {At(Kind::HintBar)};
     if (step == "starting_kit")
-        return {At(Kind::CargoTab)};
+        return {At(Kind::TopBarInventory)};
     if (step == "place_remove") {
         if (task == "place_belt")
-            return {ItemAt(Kind::PaletteSlot, ItemKind::TransportBelt), At(Kind::BuildTab)};
+            return {ItemAt(Kind::PaletteSlot, ItemKind::TransportBelt)};
         return {};
     }
     if (step == "smelting") {
@@ -105,7 +105,7 @@ std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std:
     }
     if (step == "hand_crafting") {
         const ItemKind item = task == "craft_gear" ? ItemKind::Gear : ItemKind::Circuit;
-        return {ItemAt(Kind::CraftTabItem, item), At(Kind::CraftTab)};
+        return {ItemAt(Kind::CraftItem, item), At(Kind::TopBarInventory)};
     }
     if (step == "first_delivery") {
         if (task == "open_deliveries")
@@ -286,17 +286,16 @@ void BeginTutorialFrame(World& world) {
         t.asking_skip = false;
     // What's open counts as opened, though it was opened before the step
     // asked for it.
-    using Tab = BuildUiState::PanelTab;
     if (g_fleet.show_shop)
         TutorialSignalUi(TutorialSignal::OpenedShop);
     if (g_map.shown)
         TutorialSignalUi(TutorialSignal::OpenedMap);
     if (g_fleet.show_build)
         TutorialSignalUi(TutorialSignal::OpenedBuildShip);
-    if (g_build.tab == Tab::Cargo)
+    if (g_build.show_inventory) {
         TutorialSignalUi(TutorialSignal::OpenedCargo);
-    if (g_build.tab == Tab::Craft)
         TutorialSignalUi(TutorialSignal::OpenedCraftTab);
+    }
     // What the task under way (the first not done yet) introduces.
     if (const TutorialStep* step = tutorial->current_step())
         for (std::size_t i = 0; i < step->tasks.size(); ++i)

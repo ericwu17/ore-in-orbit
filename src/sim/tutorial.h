@@ -61,9 +61,9 @@ enum class TutorialSignal {
     Zoomed,                // zoomed the ship view in or out
     Panned,                // walked the player, or panned the ship view
     TurnedView,            // turned the ship view a quarter
-    OpenedCargo,           // the left panel's Items tab (the player's inventory)
+    OpenedCargo,           // the player's inventory window (E)
     InspectedBridge,       // clicked a bridge, opening its inspector
-    OpenedCraftTab,        // the bridge panel's Craft tab
+    OpenedCraftTab,        // hand-crafting, in the inventory window
     OpenedDeliveries,      // dropped the deliveries list down
     OpenedShop,
     OpenedMap,

@@ -307,17 +307,17 @@ std::vector<TutorialStep> make_steps() {
                       by_signal("turn", "Turn the view with , or .", {Signal::TurnedView}),
                   }),
         make_step("starting_kit", "Your inventory and the bridge",
-                  "You carry an inventory of your own, with no limit: every building you place comes out of it, "
-                  "and the starting kit is in it. The bridge, the big square in the middle of the ship, is where "
-                  "your factory's belts deliver, and you take what it holds by hand. Open the Items tab of the "
-                  "panel to see what you carry.",
+                  "You carry an inventory of your own, of 40 slots, each holding a stack of one item: every "
+                  "building you place comes out of it, and the starting kit is in it. The bridge, the big square "
+                  "in the middle of the ship, has 36 slots of its own: it's where your factory's belts deliver, "
+                  "and you take what it holds by hand. Press E to open your inventory and see what you carry.",
                   {
-                      by_signal("open_cargo", "Open the Items tab, or click the bridge",
+                      by_signal("open_cargo", "Open your inventory (E), or click the bridge",
                                 {Signal::OpenedCargo, Signal::InspectedBridge}),
                   }),
         make_step("place_remove", "Placing and removing",
                   "Click to place, right-click to remove, within your reach: the ring round you while you build. "
-                  "Pick the transport belt in the Build tab (or press its number key), then click on the hull to "
+                  "Pick the transport belt in the build palette on the left (or press its number key), then click on the hull to "
                   "place one; hold the button and drag to lay a line, and press R to turn it first. Click "
                   "beyond the ring and a ghost goes down instead: you build it as soon as you walk close. "
                   "Right-click any building to remove it: it goes back into your inventory, with whatever was "
@@ -352,11 +352,11 @@ std::vector<TutorialStep> make_steps() {
                   {IronPlate, CopperPlate}),
         make_step("hand_crafting", "Hand-crafting",
                   "You craft items by hand from what's in your own inventory. Walk up to the bridge, click it, "
-                  "and under By hand take its iron and copper plates. Then open the Craft tab and click Gear (2 "
+                  "and click its iron and copper plates to take them. Then open your inventory (E) and click Gear (2 "
                   "iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow. Later, "
                   "we will see how to craft items in fabricators",
                   {
-                      by_signal("take_plates", "Take plates from the bridge (click it, then By hand)",
+                      by_signal("take_plates", "Take plates from the bridge (click it, then click them)",
                                 {Signal::TookItems}),
                       by_check("craft_gear", "Hand-craft a gear", crafted_gear),
                       by_check("craft_circuit", "Hand-craft a circuit", crafted_circuit),
@@ -373,8 +373,8 @@ std::vector<TutorialStep> make_steps() {
                                fabricator_made),
                   }),
         make_step("craft_machines", "More machines",
-                  "The first delivery needs a bigger factory. In the Craft tab, hand-craft two asteroid "
-                  "collectors, a solar furnace and a fabricator (right-clicking a building in the Build tab "
+                  "The first delivery needs a bigger factory. In your inventory (E), hand-craft two asteroid "
+                  "collectors, a solar furnace and a fabricator (right-clicking a building in the build palette "
                   "crafts one too). Collectors and fabricators take plates, gears and circuits. A solar furnace "
                   "takes silica and iron ore: aim a collector at silica and belt it into the bridge, with some "
                   "iron ore, then take them from the bridge by hand. Later on, set a fabricator to the machine you need and let it build them for you: "
@@ -780,8 +780,8 @@ void Tutorial::build_failed(BuildResult result) {
         offer_hint({kBuildNoHull, "Buildings go only on the ship's hull, whose shape its layout fixes.", 0, {}});
     else if (result == BuildResult::NoneInInventory)
         offer_hint({kBuildNoneLeft,
-                    "None of those left in your inventory. Hand-craft more in the Craft tab, right-click the "
-                    "palette icon, or take some from the bridge (click it, then By hand).",
+                    "None of those left in your inventory. Hand-craft more in your inventory (E), right-click "
+                    "the palette icon, or take some from the bridge (click it, then click them).",
                     0,
                     {}});
 }
