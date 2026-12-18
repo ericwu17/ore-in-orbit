@@ -62,6 +62,20 @@ bool Inventory::fits(const std::vector<ItemStack>& stacks) const {
     return after.slots_used() <= slot_limit;
 }
 
+bool Inventory::full() const {
+    if (slot_limit <= 0)
+        return false;
+    const int used = slots_used();
+    if (used > slot_limit)
+        return true;
+    if (used < slot_limit)
+        return false;
+    for (std::size_t i = 0; i < counts.size(); ++i)
+        if (counts[i] % stack_size(static_cast<ItemKind>(i)) != 0)
+            return false;
+    return true;
+}
+
 int Inventory::total() const {
     int sum = 0;
     for (const int n : counts)

@@ -332,14 +332,16 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
                 AmountLine(ItemIcon(s.kind), Fraction(have, s.count), have >= s.count ? theme::kText : theme::kTextDim,
                            in_tooltip);
             }
-            ImGui::TextColored(theme::kTextDim, "Waiting to go out");
-            bool any = false;
-            for (const ItemStack& s : machine->get_output().stacks()) {
-                AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kGood, in_tooltip);
-                any = true;
+            if (in_tooltip) {  // the inspector shows its output's slots instead
+                ImGui::TextColored(theme::kTextDim, "Waiting to go out");
+                bool any = false;
+                for (const ItemStack& s : machine->get_output().stacks()) {
+                    AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kGood, in_tooltip);
+                    any = true;
+                }
+                if (!any)
+                    ImGui::TextColored(theme::kTextDim, "  -");
             }
-            if (!any)
-                ImGui::TextColored(theme::kTextDim, "  -");
         }
     }
     if (const auto* collector = dynamic_cast<const Collector*>(&b)) {
@@ -356,8 +358,9 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
         const bool full = collector->full();
         theme::ProgressBar(full ? 1.0f : collector->catch_progress(), ImVec2(bar_w, 0.0f), full ? "Buffer full" : "");
         ImGui::Text("Buffer: %d / %d", collector->stored(), collector->capacity());
-        for (const ItemStack& s : collector->items().stacks())
-            AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kText, in_tooltip);
+        if (in_tooltip)  // the inspector shows its output's slots instead
+            for (const ItemStack& s : collector->items().stacks())
+                AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kText, in_tooltip);
     }
     if (const auto* belt = dynamic_cast<const Conveyor*>(&b)) {
         ImGui::TextColored(theme::kTextDim, "%.0f cells / s",
@@ -429,7 +432,7 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
         ImGui::TextColored(theme::kTextDim, "Part of the ship's layout: it can't be removed");
     }
     if (const auto* hold = dynamic_cast<const CargoHold*>(&b)) {
-        ImGui::Text("Stored: %d / %d", hold->get_stored().total(), kCargoCapacity);
+        ImGui::Text("Slots: %d / %d", hold->get_stored().slots_used(), hold->get_stored().slots());
         if (in_tooltip)  // the inspector shows its slots instead
             for (const ItemStack& s : hold->get_stored().stacks())
                 AmountLine(ItemIcon(s.kind), std::to_string(s.count), theme::kText, in_tooltip);
@@ -838,6 +841,8 @@ void DrawInspectorWindow(World& world, FleetShip& shown_group) {
     // the player reaches it, first.
     if (dynamic_cast<const Bridge*>(b) || dynamic_cast<const CargoHold*>(b))
         DrawStorageTransfer(world, shown_ship.id, *g_build.inspected, *b);
+    // A machine or collector: what it has made, to take by hand.
+    DrawOutputTransfer(world, shown_ship.id, *g_build.inspected, *b);
     // What it's doing on the left and what can be set on the right, or just
     // what it's doing, across the window, when nothing can be.
     if (HasSettings(*b) &&

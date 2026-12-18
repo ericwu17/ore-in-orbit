@@ -124,8 +124,9 @@ cells stay in the bridge).
 The player's inventory and every bridge's are made of slots, each holding
 a stack of one item, up to its stack size; what's held of an item fills as
 many slots as its stacks take, the last one partly. The player has 40
-slots; a bridge 36, one for each cell of its 6x6. (Cargo holds still take
-up to 100 items of any kind, in no slots.) The sizes are fixed for now.
+slots; a bridge 36, one for each cell of its 6x6; a cargo hold 6, however
+many items they hold (600 steel, but 300 ore). The sizes are fixed for
+now.
 
 | Items | Stack |
 |---|---|
@@ -144,8 +145,9 @@ up to 100 items of any kind, in no slots.) The sizes are fixed for now.
 
 When an inventory is full:
 
-- A full bridge takes nothing more from belts (or unloaders, or a docked
-  lane): they back up, as into a full cargo hold.
+- A full bridge or cargo hold takes nothing more from belts (or
+  unloaders, or a docked lane): they back up. One with every slot used
+  still takes what tops up a partial stack.
 - Taking and putting by hand move only what fits.
 - A building is removed only if it and what it held all fit in the
   player's inventory ("Your inventory is full"); a marked one waits.
@@ -167,6 +169,11 @@ player by hand: inspecting a bridge or cargo hold shows its slots, and
 within reach the player's beside them. Clicking a stack moves it across
 (Shift: every one of that item; right click: half the stack), and Take
 every building, Take all and Put all in move everything they can.
+
+Inspecting a machine or collector shows its output: what it has made (or
+gathered) waiting to go out. Within reach, clicking a stack takes it into
+the player's inventory the same way, and Take all takes everything that
+fits; nothing goes back in by hand, and its ingredients stay put.
 
 ## Belts and machines
 
@@ -436,8 +443,9 @@ stops in sectors on the map, each with a condition for leaving it:
 - **Wait**: so many seconds.
 - **Until it holds**: at least so many of an item.
 - **Until it holds at most**: so many of an item (0: until it has none).
-- **Until cargo full**: every cargo hold aboard is full. A ship with no
-  cargo holds never leaves such a stop, and its route says it's stuck.
+- **Until cargo full**: every cargo hold aboard is full, a full stack in
+  every slot. A ship with no cargo holds never leaves such a stop, and its
+  route says it's stuck.
 - **Until cargo empty**: every cargo hold aboard is empty.
 - **Until idle for**: nothing has come aboard or gone off for so many
   seconds, so loading or unloading has stopped, however much it got.

@@ -1,7 +1,8 @@
 // test_inventory.cpp — headless tests for slot inventories (building.h,
 // pack.h): stacks and slots, a full bridge refusing belts, taking and
-// putting by hand only what fits, a removal refused while the player's
-// inventory is full, a craft waiting for room, and an over-full save.
+// putting by hand only what fits, taking from a machine's output, a removal
+// refused while the player's inventory is full, a craft waiting for room,
+// and over-full saves.
 #include "persistence/save_file.h"
 #include "sim/building.h"
 #include "sim/fleet.h"
@@ -108,6 +109,35 @@ void test_take_and_put_what_fits() {
     assert(pack.count(ItemKind::IronPlate) > 0 && world.put_items(ship, b, ItemKind::IronPlate, 1) == 0);
 }
 
+// What a machine or collector has made is taken out of its output buffer
+// by hand, as much as fits; nothing goes in that way, nor into its inputs.
+void test_take_from_output() {
+    World world;
+    const int ship = world.get_fleet().flagship().id;
+    Inventory& pack = world.get_fleet().get_pack().get_inventory();
+    const GridPos at = cell_of(world.get_player().at);
+    const GridPos furnace{at.x + 2, at.y};
+    assert(world.flagship().place(ItemKind::SolarFurnace, furnace) == BuildResult::Ok);
+    assert(!world.storage_in_reach(ship, furnace));
+    Inventory* out = world.output_in_reach(ship, furnace);
+    assert(out);
+    out->add(ItemKind::IronPlate, 30);
+    const int plates = pack.count(ItemKind::IronPlate);
+    assert(world.take_items(ship, furnace, ItemKind::IronPlate, 10) == 10);
+    assert(pack.count(ItemKind::IronPlate) == plates + 10 && out->count(ItemKind::IronPlate) == 20);
+    assert(world.put_items(ship, furnace, ItemKind::IronPlate, 5) == 0);
+    assert(out->count(ItemKind::IronPlate) == 20);
+    // Only what fits in the player's slots.
+    const int room = pack.room_for(ItemKind::IronPlate);
+    out->add(ItemKind::IronPlate, room);
+    assert(world.take_items(ship, furnace, ItemKind::IronPlate, room + 20) == room);
+    assert(out->count(ItemKind::IronPlate) == 20);
+    // Not a belt, which has no output buffer.
+    const GridPos belt{at.x + 2, at.y + 3};
+    assert(world.flagship().place(ItemKind::TransportBelt, belt, Direction::East) == BuildResult::Ok);
+    assert(!world.output_in_reach(ship, belt));
+}
+
 // A removal needs room for the building and what it held.
 void test_removal_needs_room() {
     World world;
@@ -168,6 +198,28 @@ void test_over_full_save_loads() {
     assert(loaded->world.get_fleet().get_pack().get_inventory().slots() == kPlayerSlots);
 }
 
+// A cargo hold saved holding more than its slots take (from before it had
+// any) loads over full, and takes nothing more.
+void test_over_full_hold_loads() {
+    World world;
+    const GridPos at = cell_of(world.get_player().at);
+    const GridPos hold{at.x + 2, at.y};
+    assert(world.flagship().place(ItemKind::CargoHold, hold) == BuildResult::Ok);
+    std::string text = save_text(world);
+    // Its empty "stored" object, as a save from before the slots might have it.
+    const std::string empty = "\"stored\": {}";
+    const std::size_t i = text.find(empty);
+    assert(i != std::string::npos);
+    text.replace(i, empty.size(), "\"stored\": {\"Gear\": 650}");
+    std::string error;
+    const std::optional<LoadedSave> loaded = load_text(text, error);
+    assert(loaded && error.empty());
+    const auto& loaded_hold = dynamic_cast<const CargoHold&>(*loaded->world.flagship().building_at(hold));
+    assert(loaded_hold.get_stored().slots() == kCargoSlots);
+    assert(loaded_hold.get_stored().count(ItemKind::Gear) == 650 && loaded_hold.get_stored().full());
+    assert(!loaded_hold.accepts(ItemKind::Gear) && !loaded_hold.accepts(ItemKind::Steel));
+}
+
 }  // namespace
 
 int main() {
@@ -175,9 +227,11 @@ int main() {
     test_new_game_fits();
     test_full_bridge_refuses();
     test_take_and_put_what_fits();
+    test_take_from_output();
     test_removal_needs_room();
     test_craft_waits_for_room();
     test_over_full_save_loads();
+    test_over_full_hold_loads();
     std::puts("test_inventory: all passed");
     return 0;
 }

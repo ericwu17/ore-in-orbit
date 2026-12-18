@@ -1,6 +1,7 @@
 // ui_inventory.cpp — slot inventories on screen: the inventory window (the
-// player's slots beside hand-crafting) and, in a bridge's or cargo hold's
-// inspector, its slots beside the player's, to move stacks across (see
+// player's slots beside hand-crafting); in a bridge's or cargo hold's
+// inspector, its slots beside the player's, to move stacks across; and in a
+// machine's or collector's, its output buffer, to take from (see
 // ui_internal.h).
 #include "ui/ui_internal.h"
 
@@ -244,20 +245,10 @@ void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& stor
     const char* name = hold ? "Cargo hold" : "Bridge";
     const float fh = ImGui::GetFrameHeight();
     const float gap = Gap();
-    // Cargo holds count items, not slots: as many slots as it fills, and a
-    // row more.
-    const int storage_slots =
-        hold ? (static_cast<int>(SlotStacks(held).size()) / kStorageColumns + 1) * kStorageColumns : held.slots();
+    const int storage_slots = held.slots();
     const auto storage_heading = [&](float width) {
         theme::SubHeading(name);
-        if (hold) {
-            ImGui::TextColored(theme::kTextDim, "Stored");
-            ImGui::SameLine();
-            ImGui::Text("%d / %d", held.total(), kCargoCapacity);
-            ImGui::Dummy(ImVec2(width, std::floor(fh * 0.45f)));
-        } else {
-            SlotMeter(held, width);
-        }
+        SlotMeter(held, width);
         ImGui::Spacing();
     };
 
@@ -346,6 +337,50 @@ void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& stor
         if (took && moved > 0)
             TutorialSignalUi(TutorialSignal::TookItems);
     }
+}
+
+void DrawOutputTransfer(World& world, int ship, GridPos p, const Building& b) {
+    const Inventory* buffer = nullptr;
+    if (const auto* machine = dynamic_cast<const Machine*>(&b))
+        buffer = &machine->get_output();
+    else if (const auto* collector = dynamic_cast<const Collector*>(&b))
+        buffer = &collector->items();
+    if (!buffer)
+        return;
+    const float fh = ImGui::GetFrameHeight();
+    const float size = fh * 1.5f;
+    const int cols = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + Gap()) / (size + Gap())));
+    const bool reached = world.output_in_reach(ship, p) != nullptr;
+    theme::SubHeading("Output");
+    const Inventory before = *buffer;  // a copy: taking changes it
+    // One row at least, so an empty buffer still shows where its items go.
+    const int shown = std::max(1, static_cast<int>(SlotStacks(before).size()));
+    std::vector<const char*> hints;
+    if (reached)
+        hints = {"Click: take this stack", "Shift-click: every one of it", "Right-click: half the stack"};
+    if (const std::optional<SlotClick> c = SlotGrid("##output", before, shown, std::min(cols, shown), size,
+                                                    "Its output", hints);
+        c && reached)
+        Moved(world.take_items(ship, p, c->stack.kind, ClickedCount(*c, before)));
+    if (!reached) {
+        ImGui::TextColored(theme::kTextDim, "Walk within reach to take what it has made");
+        ImGui::Spacing();
+        return;
+    }
+    ImGui::BeginDisabled(before.total() == 0);
+    if (theme::Button("Take all##output")) {
+        int moved = 0;
+        for (const ItemStack& s : before.stacks())
+            moved += world.take_items(ship, p, s.kind, s.count);
+        Moved(moved);
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Everything waiting to go out, as much as you have room for");
+    ImGui::SameLine();
+    const Inventory& pack = world.get_fleet().get_pack().get_inventory();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(theme::kTextDim, "You carry %d / %d slots", pack.slots_used(), pack.slots());
+    ImGui::Spacing();
 }
 
 }  // namespace ui

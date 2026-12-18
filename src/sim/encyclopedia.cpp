@@ -39,7 +39,7 @@ const char* item_description(ItemKind kind) {
                "whatever is in front of it, as fast as a transport belt: only the item picked for it, or every "
                "item in turn.";
     case ItemKind::CargoHold:
-        return "Extra storage on the hull. Belts fill it, and unloaders empty it.";
+        return "Extra storage on the hull, in 6 slots. Belts fill it, and unloaders empty it.";
     case ItemKind::Provider:
         return "Hands goods over to the war effort. At home, where every delivery is taken, it passes what the "
                "deliveries still want straight to them, and takes nothing else; away from home it takes "

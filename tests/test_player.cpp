@@ -185,8 +185,9 @@ void test_take_and_put() {
     const GridPos at = cell_of(world.get_player().at);
     const GridPos hold{at.x + 2, at.y};
     assert(world.flagship().place(ItemKind::CargoHold, hold) == BuildResult::Ok);
-    pack.add(ItemKind::Steel, kCargoCapacity + 10);
-    assert(world.put_items(ship, hold, ItemKind::Steel, kCargoCapacity + 10) == kCargoCapacity);
+    const int room = kCargoSlots * stack_size(ItemKind::Steel);
+    pack.add(ItemKind::Steel, room + 10);
+    assert(world.put_items(ship, hold, ItemKind::Steel, room + 10) == room);
     assert(pack.count(ItemKind::Steel) == 10);
     assert(world.take_items(ship, {hold.x + 1, hold.y + 1}, ItemKind::Steel, 3) == 3);
     // Nothing else is storage; and nothing out of reach.

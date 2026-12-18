@@ -53,11 +53,16 @@ Inventory aboard(const Ship& ship) {
 
 CargoFill cargo_fill(const Ship& ship) {
     CargoFill fill;
+    bool all_full = true;
     for (const GridPos p : ship.placement_order())
         if (const auto* hold = dynamic_cast<const CargoHold*>(ship.building_anchored_at(p))) {
-            fill.held += hold->get_stored().total();
-            fill.capacity += kCargoCapacity;
+            const Inventory& stored = hold->get_stored();
+            fill.held += stored.total();
+            fill.slots_used += stored.slots_used();
+            fill.slots += stored.slots();
+            all_full = all_full && stored.full();
         }
+    fill.full = fill.slots > 0 && all_full;
     return fill;
 }
 
@@ -242,14 +247,30 @@ bool World::carry_out_plans() {
     return false;
 }
 
+Inventory* World::output_in_reach(int ship, GridPos p) {
+    FleetShip* s = fleet.find(ship);
+    if (!s || !player_reaches_building(ship, p))
+        return nullptr;
+    Building* b = s->ship.building_anchored_at(*s->ship.anchor_of(p));
+    return dynamic_cast<Machine*>(b) || dynamic_cast<Collector*>(b) ? b->output_buffer() : nullptr;
+}
+
 int World::take_items(int ship, GridPos p, ItemKind kind, int count) {
-    Building* b = storage_in_reach(ship, p);
-    if (!b || count <= 0)
+    if (count <= 0)
         return 0;
     Inventory& pack = fleet.get_pack().get_inventory();
-    const int n = std::min({count, b->storage()->count(kind), pack.room_for(kind)});
-    for (int i = 0; i < n; ++i)
-        b->unload(kind);
+    if (Building* b = storage_in_reach(ship, p)) {
+        const int n = std::min({count, b->storage()->count(kind), pack.room_for(kind)});
+        for (int i = 0; i < n; ++i)
+            b->unload(kind);
+        pack.add(kind, n);
+        return n;
+    }
+    Inventory* out = output_in_reach(ship, p);
+    if (!out)
+        return 0;
+    const int n = std::min({count, out->count(kind), pack.room_for(kind)});
+    out->take(kind, n);
     pack.add(kind, n);
     return n;
 }
@@ -387,10 +408,8 @@ bool may_leave(const FleetShip& s, const RouteStop& stop, const Route& route, Ti
         return stop.item && count_aboard(s.ship, *stop.item) >= stop.count;
     case Depart::Emptied:
         return stop.item && count_aboard(s.ship, *stop.item) <= stop.count;
-    case Depart::Full: {
-        const CargoFill fill = cargo_fill(s.ship);
-        return fill.capacity > 0 && fill.held >= fill.capacity;
-    }
+    case Depart::Full:
+        return cargo_fill(s.ship).full;
     case Depart::Empty:
         return cargo_fill(s.ship).held == 0;
     case Depart::Idle:
@@ -601,7 +620,7 @@ std::optional<RouteStall> World::route_stall(int ship) const {
     if (stop.depart == Depart::Wait || stop.depart == Depart::Idle || stop.limit || s->sector != stop.sector ||
         !s->route.arrived)
         return std::nullopt;
-    if (stop.depart == Depart::Full && cargo_fill(s->ship).capacity == 0)
+    if (stop.depart == Depart::Full && cargo_fill(s->ship).slots == 0)
         return RouteStall::NoHolds;
     if (s->route.last_count < 0)
         return std::nullopt;

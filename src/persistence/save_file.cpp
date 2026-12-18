@@ -574,7 +574,10 @@ struct SaveAccess {
             router->elapsed = load_tick(j.at("elapsed"), kRouterTicks);
             router->next_out = load_direction(j.at("next_out"));
         } else if (auto* hold = dynamic_cast<CargoHold*>(&b)) {
-            hold->stored = load_inventory(j.at("stored"));
+            // Over its slots, if the save is from before it had any (see
+            // Inventory).
+            hold->stored = Inventory(kCargoSlots);
+            hold->stored.add(load_inventory(j.at("stored")).stacks());
         } else if (auto* provider = dynamic_cast<Provider*>(&b)) {
             // What it held, in saves from before it passed items straight
             // on, goes to its ship's bridge (see load_building).

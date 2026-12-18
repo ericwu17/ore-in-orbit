@@ -51,10 +51,10 @@
 #include <utility>
 #include <vector>
 
-// Counts of each item: the player's and the bridges' inventories, and the
-// buffers inside buildings.
+// Counts of each item: the player's, the bridges' and the cargo holds'
+// inventories, and the buffers inside buildings.
 //
-// The player's and the bridges' have a number of slots, each holding up to
+// The player's, the bridges' and the cargo holds' have a number of slots, each holding up to
 // stack_size() of one item: what it holds of an item takes as many slots as
 // its stacks fill, the last one partly. The buffers have none (no limit).
 // add() never checks: what must respect the slots asks room_for() or fits()
@@ -79,6 +79,9 @@ public:
     int room_for(ItemKind kind) const;
     // Whether all of `stacks` would fit in it at once.
     bool fits(const std::vector<ItemStack>& stacks) const;
+    // Whether it takes nothing more: every slot holds a full stack (or it's
+    // over full). Never with no limit.
+    bool full() const;
     // All items, of every kind.
     int total() const;
     // One stack per kind held, in ItemKind order.
@@ -573,8 +576,9 @@ public:
     std::size_t next_kind = 0;
 };
 
-// Storage: takes any item until it holds kCargoCapacity.
-constexpr int kCargoCapacity = 100;
+// Storage: takes any item while one of its kCargoSlots slots has room for
+// it (see Inventory).
+constexpr int kCargoSlots = 6;
 
 class CargoHold : public Building {
 private:
@@ -582,14 +586,14 @@ private:
     // the private state.
     friend struct SaveAccess;
 
-    Inventory stored;
+    Inventory stored{kCargoSlots};
 
 public:
     CargoHold() : Building(ItemKind::CargoHold, Direction::North, footprint_of(ItemKind::CargoHold)) {}
 
     const Inventory& get_stored() const { return stored; }
     std::vector<ItemStack> contents() const override { return stored.stacks(); }
-    bool accepts(ItemKind) const override { return stored.total() < kCargoCapacity; }
+    bool accepts(ItemKind kind) const override { return stored.room_for(kind) > 0; }
     void receive(ItemKind kind) override { stored.add(kind); }
     const Inventory* storage() const override { return &stored; }
     void unload(ItemKind kind) override { stored.take(kind); }

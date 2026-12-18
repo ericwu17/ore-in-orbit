@@ -722,8 +722,17 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         }
         if (ActionPressed(Action::Blueprints))
             bp.show_library = !bp.show_library;
-        if (ActionPressed(Action::Inventory))
-            ToggleInventory();
+        // While something is inspected, the inventory key closes the
+        // inspector instead.
+        if (ActionPressed(Action::Inventory)) {
+            if (g_build.inspected) {
+                g_build.inspected.reset();
+                g_build.inspected_building = nullptr;
+                PlayUi(audio::Sound::UiPanelClose);
+            } else {
+                ToggleInventory();
+            }
+        }
         if (ActionPressed(Action::Encyclopedia))
             LookUpOrToggleEncyclopedia(hovered);
         if (ActionPressed(Action::Undo) && !g_map.shown)

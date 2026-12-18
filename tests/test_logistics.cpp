@@ -325,10 +325,30 @@ void test_cargo_hold() {
     int stored = 0;
     while (ship.insert_item({b1 + 2, b1 + 1}, {b1 + 3, b1 + 1}, ItemKind::Steel))
         ++stored;
-    assert(stored == kCargoCapacity);
+    // A full stack in each of its slots, however many items that is.
+    const int capacity = kCargoSlots * stack_size(ItemKind::Steel);
+    assert(stored == capacity);
     const int steel = ship.stock().count(ItemKind::Steel);
     assert(ship.remove_building(p) == BuildResult::Ok);
-    assert(ship.stock().count(ItemKind::Steel) == steel + kCargoCapacity);
+    assert(ship.stock().count(ItemKind::Steel) == steel + capacity);
+
+    // Mixed items: the slots fill, and then only what tops up a partial
+    // stack goes in.
+    assert(ship.place(ItemKind::CargoHold, p) == BuildResult::Ok);
+    const GridPos in{b1 + 2, b1 + 1};
+    const GridPos from{b1 + 3, b1 + 1};
+    for (int i = 0; i < kCargoSlots - 1; ++i)
+        for (int n = 0; n < stack_size(ItemKind::Gear); ++n)
+            assert(ship.insert_item(in, from, ItemKind::Gear));
+    assert(ship.insert_item(in, from, ItemKind::IronOre));
+    assert(!ship.insert_item(in, from, ItemKind::Steel));
+    assert(!ship.insert_item(in, from, ItemKind::Gear));
+    const auto& hold = dynamic_cast<const CargoHold&>(*ship.building_at(p));
+    assert(!hold.get_stored().full());
+    for (int n = 1; n < stack_size(ItemKind::IronOre); ++n)
+        assert(ship.insert_item(in, from, ItemKind::IronOre));
+    assert(hold.get_stored().full());
+    assert(!ship.insert_item(in, from, ItemKind::IronOre));
 }
 
 // A sorter (or another 1x1 building, `kind`) one cell diagonally off the
@@ -971,7 +991,11 @@ void test_unloader_filter() {
     assert(left.count(ItemKind::Steel) == 4 && left.count(ItemKind::Gear) == 0);
 
     assert(ship.set_filter(unloader, std::nullopt));
-    stock_hold(ship, to, ItemKind::Glass, kCargoCapacity - moved.total());
+    // Full: a full stack in every slot.
+    stock_hold(ship, to, ItemKind::Steel, stack_size(ItemKind::Steel) - moved.count(ItemKind::Steel));
+    stock_hold(ship, to, ItemKind::Gear, stack_size(ItemKind::Gear) - moved.count(ItemKind::Gear));
+    stock_hold(ship, to, ItemKind::Glass, (kCargoSlots - 2) * stack_size(ItemKind::Glass));
+    assert(moved.full());
     run(world, 10 * kUnloaderTicks);
     assert(left.count(ItemKind::Steel) == 4);
 }

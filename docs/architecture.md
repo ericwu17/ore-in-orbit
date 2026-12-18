@@ -14,8 +14,9 @@ One directory per layer under `src/`; includes name their layer
     (`footprint_of`, e.g. 2x2 collectors), the collectors' rates and buffers
     (`CollectorSpec`), belts (`Conveyor`, `Tunnel`), unloaders and the
     storage they take from, providers, docking ports, machines and which recipes they run, the
-    `make_building` factory and `Inventory` (the bridges' and the player's,
-    in slots of `stack_size` each, and building buffers, with no limit).
+    `make_building` factory and `Inventory` (the bridges', the cargo
+    holds' and the player's, in slots of `stack_size` each, and building
+    buffers, with no limit).
   - `recipes.h/.cpp` — every `Recipe` (inputs, outputs, time, the
     `CraftCategory` of machine that makes it, and whether the player can
     hand-craft it); a building's cost is the recipe that makes its item.
@@ -29,7 +30,8 @@ One directory per layer under `src/`; includes name their layer
     hull) and how far they reach (`reaches`). `World` owns one, and walks
     it each tick the way the UI last asked (`set_walk`), and moves items by
     hand between their pack and a bridge or cargo hold in reach
-    (`take_items`, `put_items`).
+    (`take_items`, `put_items`), or out of a machine's or collector's
+    output buffer (`take_items`).
   - `ghosts.h/.cpp` — `Plans`: a ship's ghosts (planned buildings, as
     blueprint pieces) and removal marks, where they can go, pasting a
     blueprint as ghosts (`paste_ghosts`), and what they lack. Each
@@ -127,8 +129,9 @@ One directory per layer under `src/`; includes name their layer
     queue, both the player's), hand-crafting, the war effort's tracker, and
     the inspector window.
   - `ui_inventory.cpp` — slot inventories on screen: the inventory window
-    (E: the player's slots beside hand-crafting), and a bridge's or cargo
-    hold's slots beside the player's in its inspector, to move stacks.
+    (E: the player's slots beside hand-crafting), a bridge's or cargo
+    hold's slots beside the player's in its inspector, to move stacks, and
+    a machine's or collector's output there, to take from.
   - `ui_shop.cpp` — the Shop: the full-screen tech tree, the research
     chains under it, and the details of what's picked.
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and

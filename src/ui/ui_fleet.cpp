@@ -107,8 +107,8 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
                " s if nothing more comes aboard or goes off" + limit;
     if (in_holds) {
         const CargoFill fill = cargo_fill(s.ship);
-        return "Route: at " + name + ", " + std::to_string(fill.held) + " / " + std::to_string(fill.capacity) +
-               " in its cargo holds, " + DepartLabel(stop) + limit;
+        return "Route: at " + name + ", " + std::to_string(fill.slots_used) + " / " + std::to_string(fill.slots) +
+               " cargo slots used, " + DepartLabel(stop) + limit;
     }
     return "Route: at " + name + ", " + std::to_string(at.value_or(0)) + " " +
            (stop.item ? item_name(*stop.item) : "?") + " aboard, " + DepartLabel(stop) + limit;

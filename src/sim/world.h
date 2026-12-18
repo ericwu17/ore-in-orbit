@@ -95,11 +95,15 @@ int count_aboard(const Ship& ship, ItemKind kind);
 // Everything it carries so.
 Inventory aboard(const Ship& ship);
 
-// What ship `ship`'s cargo holds hold between them, and how many items they
-// have room for in all (0 with none aboard).
+// What ship `ship`'s cargo holds hold between them: how many items, how
+// many of their slots those fill, out of how many in all (0 with none
+// aboard), and whether every one of them is full (takes nothing more, see
+// Inventory::full; never with none aboard).
 struct CargoFill {
     int held = 0;
-    int capacity = 0;
+    int slots_used = 0;
+    int slots = 0;
+    bool full = false;
 };
 CargoFill cargo_fill(const Ship& ship);
 
@@ -185,12 +189,17 @@ public:
     // cargo hold covering cell `p` of ship `ship`, within the player's
     // reach: up to `count` of `kind`, as many as there are and the other
     // side has room for (slots, see Inventory). How many moved: none with no such
-    // storage there, or out of reach.
+    // storage there, or out of reach. take_items also takes out of the
+    // output buffer of a machine or collector there (what it has made or
+    // gathered); nothing is ever put into one.
     int take_items(int ship, GridPos p, ItemKind kind, int count);
     int put_items(int ship, GridPos p, ItemKind kind, int count);
     // The bridge or cargo hold covering cell `p` of ship `ship`, if the
     // player can take from and put into it (one in reach); else null.
     Building* storage_in_reach(int ship, GridPos p);
+    // The output buffer of the machine or collector covering cell `p` of
+    // ship `ship`, if the player can take from it (one in reach); else null.
+    Inventory* output_in_reach(int ship, GridPos p);
     // Carries out the nearest ghost or removal mark the player reaches, on
     // any ship of their group (advance_tick does, every kPlanTicks): a
     // marked building is removed into the pack, a ghost built from the pack

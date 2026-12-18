@@ -14,7 +14,8 @@
 //                      hand-crafting, the war effort's deliveries dropdown;
 //                      and the inspector window
 //   ui_inventory.cpp   slot inventories: the inventory window (E), and moving
-//                      stacks to and from a bridge or cargo hold
+//                      stacks to and from a bridge or cargo hold, and out of a
+//                      machine's or collector's output
 //   ui_fleet.cpp       the fleet panel (right) and windows, and the star map
 //   ui_blueprints.cpp  the Blueprints window (the library)
 //   ui_war.cpp         the story screen when an act is done, and the
@@ -703,7 +704,7 @@ void DrawHandCrafting(Pack& pack);
 // stays open while the mouse is over it or the button.
 void DrawWarButton(World& world, const FleetShip& current);
 // The inspector window, while a building is inspected (clicked on the grid;
-// Esc or its cross closes it), where it was last moved to and at the size it
+// Esc, the inventory key or its cross closes it), where it was last moved to and at the size it
 // was last resized to (at first, in the middle of the screen): a heading with its picture and name,
 // then what it's doing and, in a second column, what can be set: for a
 // machine, the recipe picker; for a collector, what it gathers (for both,
@@ -725,6 +726,12 @@ void DrawInventoryWindow(World& world);
 // stacks across by clicking (Shift: every stack of the item; right click:
 // half a stack).
 void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& storage);
+// In the inspector of a machine or collector, at cell `p` of ship `ship`
+// (nothing for any other building): its output buffer's stacks and, while
+// the player reaches it, taking them into their inventory by clicking
+// (Shift: every one of the item; right click: half a stack) or Take all.
+// Nothing goes the other way.
+void DrawOutputTransfer(World& world, int ship, GridPos p, const Building& b);
 // The lane of a docked port whose pop-over is open (clicking the lane on
 // the grid opens it): which way that one lane carries items, and undocking
 // its ship. While the mouse is on the Undock button, the ships that would

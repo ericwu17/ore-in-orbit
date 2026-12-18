@@ -44,6 +44,9 @@
   player's. Click a stack to move it across (Shift: every one of that
   item; right click: half the stack); Take every building, Take all and
   Put all in move everything that fits.
+- **Inspecting a machine or collector within reach**: click a stack of its
+  output to take it (Shift, right click and Take all as above); nothing
+  can be put in.
 - **Mouse wheel**: zoom the grid (about the cursor; on the player's
   group, about the player, who stays in the middle of the view).
 - **Left drag with nothing selected to build**: pan the grid, in remote
@@ -76,6 +79,7 @@
   blueprints, the clipboard, import and export).
 - **E**, or Inventory in the top bar: the inventory window, the player's
   slots and hand-crafting; clicking a building in it picks it to build.
+  While a building is inspected, E closes the inspector instead.
 - **L**: the encyclopedia; over a building on the grid, its entry.
 - **Accent Grave**: the debug menu, while playing: pause and single-step the
   simulation, give the bridge items, charge the thrusters,

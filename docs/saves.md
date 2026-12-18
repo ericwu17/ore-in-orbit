@@ -51,7 +51,8 @@ that bridge, and the old "active" key is ignored, so this too came without
 a format change.
 
 Inventories are saved as counts of each item, as before their slots, so
-slots came without a format change either. A save holding more than an
+slots came without a format change either (cargo holds' too, which used to
+take 100 items of any kind). A save holding more than an
 inventory's slots (from before them) loads over full: it then takes
 nothing more until it's emptied below its slots.
 

@@ -433,11 +433,13 @@ void test_more_conditions() {
         run(world, 2);
         assert(!world.route_stall(id) && !world.get_fleet().flagship().in_transit());
         assert(world.route_progress(id) == 0);
-        for (int i = 0; i < kCargoCapacity - 1; ++i)
+        // A full stack in every slot: one short isn't full.
+        const int capacity = kCargoSlots * stack_size(ItemKind::IronOre);
+        for (int i = 0; i < capacity - 1; ++i)
             hold.receive(ItemKind::IronOre);
         run(world, 2);
         assert(!world.get_fleet().flagship().in_transit());
-        assert(world.route_progress(id) == kCargoCapacity - 1);
+        assert(world.route_progress(id) == capacity - 1);
         hold.receive(ItemKind::IronOre);
         run(world, 2);
         assert(world.get_fleet().flagship().in_transit());
