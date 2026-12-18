@@ -150,6 +150,8 @@ constexpr bool is_placeable(ItemKind kind) {
 
 // The player-facing name of an item ("Transport belt", "Iron plate", ...).
 const char* item_name(ItemKind kind);
+// How many of an item one inventory slot holds (see Inventory, building.h).
+int stack_size(ItemKind kind);
 // An item's stable id: its enumerator's name ("TransportBelt", "IronPlate", ...).
 // Saves write items by it, and sprite files are named after it.
 const char* item_id(ItemKind kind);

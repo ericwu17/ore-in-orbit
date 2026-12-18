@@ -246,10 +246,11 @@ int World::take_items(int ship, GridPos p, ItemKind kind, int count) {
     Building* b = storage_in_reach(ship, p);
     if (!b || count <= 0)
         return 0;
-    const int n = std::min(count, b->storage()->count(kind));
+    Inventory& pack = fleet.get_pack().get_inventory();
+    const int n = std::min({count, b->storage()->count(kind), pack.room_for(kind)});
     for (int i = 0; i < n; ++i)
         b->unload(kind);
-    fleet.get_pack().get_inventory().add(kind, n);
+    pack.add(kind, n);
     return n;
 }
 
@@ -260,7 +261,7 @@ int World::put_items(int ship, GridPos p, ItemKind kind, int count) {
         return 0;
     int n = 0;
     if (auto* bridge = dynamic_cast<Bridge*>(b)) {
-        n = std::min(count, pack.count(kind));
+        n = std::min({count, pack.count(kind), bridge->get_inventory().room_for(kind)});
         bridge->get_inventory().add(kind, n);
     } else {
         for (; n < count && pack.count(kind) > n && b->accepts(kind); ++n)

@@ -264,7 +264,7 @@ UndoOutcome BuildHistory::undo(Ship& ship) {
     // settings.
     for (auto c = action.changes.rbegin(); c != action.changes.rend(); ++c) {
         if (structural(*c) && c->after) {
-            const BuildResult removed = ship.remove_building(c->at);
+            const BuildResult removed = ship.remove_building(c->at, true);
             assert(removed == BuildResult::Ok);
             (void)removed;
         }
@@ -352,7 +352,7 @@ UndoOutcome BuildHistory::undo(Ship& ship, Plans& plans, const ReachTest& reach)
     const auto take_away = [&](GridPos at) {
         const Building* b = ship.building_anchored_at(at);
         if (reach(at, b->footprint())) {
-            const BuildResult removed = ship.remove_building(at);
+            const BuildResult removed = ship.remove_building(at, true);
             assert(removed == BuildResult::Ok);
             (void)removed;
         } else if (plans.mark(ship, at)) {

@@ -38,6 +38,7 @@ const char* describe(BuildResult result) {
     case BuildResult::NothingThere:     return "Nothing to remove there";
     case BuildResult::NotRemovable:     return "Part of the ship's layout: it can't be removed";
     case BuildResult::OutOfReach:       return "Out of reach: walk closer";
+    case BuildResult::InventoryFull:    return "Your inventory is full";
     }
     return "?";
 }
@@ -317,14 +318,22 @@ std::unique_ptr<Building> Ship::take_building(GridPos a) {
     return building;
 }
 
-BuildResult Ship::remove_building(GridPos p) {
+BuildResult Ship::remove_building(GridPos p, bool even_if_full) {
     if (!in_bounds(p))
         return BuildResult::OutOfBounds;
     const std::optional<GridPos> a = at(anchor, p);
     if (!a)
         return BuildResult::NothingThere;
-    if (!at(buildings, *a)->removable())
+    const Building& there = *at(buildings, *a);
+    if (!there.removable())
         return BuildResult::NotRemovable;
+    if (!even_if_full) {
+        std::vector<ItemStack> refund = there.contents();
+        if (const auto kind = there.item_kind())
+            refund.push_back({*kind, 1});
+        if (!stock().fits(refund))
+            return BuildResult::InventoryFull;
+    }
     const std::unique_ptr<Building> building = take_building(*a);
     if (const auto kind = building->item_kind())
         stock().add(*kind);
