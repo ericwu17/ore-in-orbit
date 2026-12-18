@@ -67,13 +67,36 @@ one ship and go where it goes: on its jumps, off with it when it undocks
 the view goes with them when their ship leaves the group on screen.
 
 They reach 10 cells, from their middle to the nearest cell of a building:
-only what's in reach can be built, removed or pasted (a paste needs every
-piece of it in reach). While there's something to build or paste, or the
-right button is down, a ring shows how far they reach, and a cell out of
-reach outlines red ("Out of reach: walk closer"). Everything else works
-from anywhere: inspecting, recipes, requests, docking, routes and jumps. On
-another ship's group (picked in the fleet panel) nothing is in reach, and
-W A S D pan the view as before.
+only what's in reach is built or removed by hand. While there's something
+to build or paste, or the right button is down, a ring shows how far they
+reach. Everything else works from anywhere: inspecting, recipes, requests,
+docking, routes and jumps. On another ship's group (picked in the fleet
+panel) nothing is in reach, and W A S D pan the view as before.
+
+### Ghosts and removal marks
+
+What can't be built by hand at once is planned instead. A building placed
+out of reach, or one the player has none of, goes down as a ghost: the
+building drawn faint and tinted blue, with its settings (the last picked
+for its kind), costing nothing, doing nothing, and ignored by items. Every
+paste is all ghosts, and so is every building of a ship's copy (see The
+fleet). A ghost needs hull and no building or other ghost under it; a
+building put down by hand over one replaces it. Right click takes a ghost
+away, from anywhere.
+
+Right click on a building out of reach marks it for removal instead: a red
+cross over it (right click it again to clear the mark). A ghost may go over
+a marked building: it waits for it to go.
+
+Ten times a second, the nearest ghost or marked building the player
+reaches, on any ship of their group, is carried out: a marked building is
+removed into their inventory, with what it held, and a ghost is built from
+their inventory or, without one there, from the bridge of the ship it's
+on. So walking down a pasted line builds it as they go, and a factory that
+belts its own buildings into its bridge builds its own ghosts while they
+stand by. A ghost whose building neither has stays, outlined amber. The
+grid's top-left corner counts the ghosts and marks on the ships on screen,
+and what the ghosts lack ("6 ghosts: need 4 Transport belt").
 
 The player carries an inventory of their own, with no limit, apart from
 every bridge: the build palette's counts are theirs, and only they
@@ -274,11 +297,11 @@ launches it there; right click or Esc puts it away. Where no free port
 fits it, it's launched undocked.
 
 The same window builds a copy of any ship of the fleet ("Or a copy of"):
-a new ship in its layout with every building it has, where it has it, and
-their settings (never what they hold), and, ticked, the same freight route
-(stopped, to start from its bridge's inspector). It costs the layout's cost and one
-of each of its buildings, all from the player's inventory, and is placed the same
-way.
+a new ship in its layout with every building it has planned as a ghost,
+where it has it, with their settings (never what they hold), and, ticked,
+the same freight route (stopped, to start from its bridge's inspector). It
+costs only the layout's cost, from the player's inventory, and is placed
+the same way; the player walks across the dock to build it.
 
 Every ship keeps running while another is on screen; the fleet panel on the
 right has a row per ship, with where it is and how its route stands (amber

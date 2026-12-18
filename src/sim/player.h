@@ -20,6 +20,7 @@
 #include "sim/fleet.h"
 #include "sim/game_types.h"
 
+#include <cstdint>
 #include <optional>
 
 // How finely a position on a ship's grid is kept: this many units a cell.
@@ -81,6 +82,11 @@ void walk(Player& player, const Fleet& fleet, int dx, int dy);
 // `ship`: whether it's in their docked group, and the nearest point of
 // those cells is within kPlayerReach cells of the player's middle.
 bool reaches(const Player& player, const Fleet& fleet, int ship, GridPos min, GridSize size);
+// The square of the distance, in units, from the player's middle to the
+// nearest point of those cells, if they're in reach (else none): what
+// building ghosts goes by, nearest first.
+std::optional<std::int64_t> reach_distance(const Player& player, const Fleet& fleet, int ship, GridPos min,
+                                           GridSize size);
 
 // Where the player's middle is in the frame of ship `ship`'s grid, if it's
 // in their docked group.

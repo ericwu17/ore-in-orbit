@@ -62,6 +62,7 @@
 #include "sim/events.h"
 #include "sim/game_types.h"
 #include "sim/deliveries.h"
+#include "sim/ghosts.h"
 #include "sim/pack.h"
 #include "sim/recipes.h"
 #include "sim/sector.h"
@@ -156,6 +157,8 @@ struct FleetShip {
     // A jump under way: until it arrives, `sector` is still where it left.
     std::optional<Transit> transit = std::nullopt;
     Route route{};
+    // Its ghosts and removal marks (see ghosts.h).
+    Plans plans{};
 
     bool in_transit() const { return transit.has_value(); }
 };

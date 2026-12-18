@@ -64,6 +64,12 @@ std::optional<Blueprint> copy_region(const Ship& ship, GridPos a, GridPos b);
 // copy: with `at` set to where they are on it. Nullopt if it has none.
 std::optional<Blueprint> copy_ship(const Ship& ship);
 
+// Sets the building anchored at `at` (which must be there) to `want`'s
+// settings, changing only those that differ (each change refunds what it
+// held, as in the inspector). Returns how many recipes couldn't be set (not
+// allowed yet, or no longer): those are left as they are.
+int apply_settings(Ship& ship, GridPos at, const BlueprintBuilding& want);
+
 // What the blueprint's buildings cost: one of each.
 Inventory blueprint_cost(const Blueprint& blueprint);
 

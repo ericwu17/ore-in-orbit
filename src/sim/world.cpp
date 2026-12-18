@@ -149,6 +149,8 @@ void World::advance_tick() {
     if (!fleet.find(player.ship))
         player = spawn_player(fleet, fleet.flagship().id);
     walk(player, fleet, walk_x, walk_y);
+    if (current_tick % kPlanTicks == 0)
+        carry_out_plans();
 
     arrive();
     run_routes();
@@ -187,6 +189,57 @@ Building* World::storage_in_reach(int ship, GridPos p) {
     const std::optional<GridPos> anchor = s->ship.anchor_of(p);
     Building* b = s->ship.building_anchored_at(*anchor);
     return dynamic_cast<Bridge*>(b) || dynamic_cast<CargoHold*>(b) ? b : nullptr;
+}
+
+bool World::carry_out_plans() {
+    struct Job {
+        std::int64_t distance;
+        int ship;
+        GridPos at;
+        bool removal;
+    };
+    std::vector<Job> jobs;
+    for (const GroupMember& m : fleet.group_view(player.ship)) {
+        FleetShip& s = *fleet.find(m.id);
+        s.plans.tidy(s.ship);
+        if (s.plans.empty())
+            continue;
+        for (const int k : s.plans.get_marks()) {
+            const GridPos at = Plans::cell_of(k);
+            const Building* b = s.ship.building_anchored_at(at);
+            if (const auto d = reach_distance(player, fleet, s.id, at, b->footprint()))
+                jobs.push_back({*d, s.id, at, true});
+        }
+        for (const auto& [k, g] : s.plans.get_ghosts())
+            if (const auto d = reach_distance(player, fleet, s.id, g.offset, footprint_of(g.kind, g.facing)))
+                jobs.push_back({*d, s.id, g.offset, false});
+    }
+    // Nearest first; removals before ghosts as near, so they make way.
+    std::sort(jobs.begin(), jobs.end(), [](const Job& a, const Job& b) {
+        return a.distance != b.distance ? a.distance < b.distance : a.removal > b.removal;
+    });
+    Inventory& pack = fleet.get_pack().get_inventory();
+    for (const Job& job : jobs) {
+        FleetShip& s = *fleet.find(job.ship);
+        if (job.removal) {
+            if (s.ship.remove_building(job.at) != BuildResult::Ok)
+                continue;
+            s.plans.unmark(s.ship, job.at);
+            events.push({EventKind::MarkRemoved, s.id, s.sector, -1});
+            return true;
+        }
+        const BlueprintBuilding ghost = *s.plans.ghost_at(job.at);
+        Inventory& from = pack.count(ghost.kind) > 0 ? pack : s.ship.inventory();
+        if (from.count(ghost.kind) <= 0)
+            continue;
+        if (s.ship.place_from(from, ghost.kind, ghost.offset, ghost.facing) != BuildResult::Ok)
+            continue;
+        s.plans.unplan(ghost.offset);
+        apply_settings(s.ship, ghost.offset, ghost);
+        events.push({EventKind::GhostBuilt, s.id, s.sector, -1});
+        return true;
+    }
+    return false;
 }
 
 int World::take_items(int ship, GridPos p, ItemKind kind, int count) {
@@ -453,23 +506,14 @@ std::vector<ItemStack> World::copy_cost(int source) const {
     const FleetShip* s = fleet.find(source);
     if (!s || !s->ship.get_layout())
         return {};
-    Inventory cost;
-    cost.add(s->ship.get_layout()->cost);
-    if (const std::optional<Blueprint> copy = ::copy_ship(s->ship))
-        cost.add(blueprint_cost(*copy).stacks());
-    return cost.stacks();
+    return s->ship.get_layout()->cost;
 }
 
 FleetResult World::can_copy_ship(int from, int source) const {
     const FleetShip* s = fleet.find(source);
     if (!s || !s->ship.get_layout() || !fleet.find(from))
         return FleetResult::NoSuchShip;
-    const FleetResult result = fleet.can_launch(from, *s->ship.get_layout());
-    if (result != FleetResult::Ok && result != FleetResult::NotEnoughForLayout)
-        return result;
-    if (!fleet.find(from)->ship.stock().has(copy_cost(source)))
-        return FleetResult::NotEnoughToCopy;
-    return FleetResult::Ok;
+    return fleet.can_launch(from, *s->ship.get_layout());
 }
 
 FleetResult World::copy_ship(int from, int source, bool with_route, int* launched, std::optional<LaunchSpot> at) {
@@ -479,24 +523,16 @@ FleetResult World::copy_ship(int from, int source, bool with_route, int* launche
     const FleetShip& original = *fleet.find(source);
     const std::optional<Blueprint> buildings = ::copy_ship(original.ship);
     const std::vector<RouteStop> stops = original.route.stops;
-    Inventory& stock = fleet.find(from)->ship.stock();
     int id = 0;
     const FleetResult result = fleet.launch(from, *original.ship.get_layout(), &id, at);
     if (result != FleetResult::Ok)
         return result;
     FleetShip& copy = *fleet.find(id);
     if (buildings) {
-        // Launched undocked, it builds from its own bridge: hand it what
-        // the buildings take.
-        if (&copy.ship.stock() != &stock) {
-            const std::vector<ItemStack> cost = blueprint_cost(*buildings).stacks();
-            stock.take(cost);
-            copy.ship.inventory().add(cost);
-        }
-        // The same layout, empty, and paid for: it always fits.
-        const PasteResult pasted = paste(copy.ship, *buildings, *buildings->at);
-        assert(pasted.pasted && "a ship's copy didn't fit its own layout");
-        (void)pasted;
+        // The same layout, empty: every piece fits, as a ghost.
+        const PastePlan planned = paste_ghosts(copy.ship, copy.plans, *buildings, *buildings->at);
+        assert(planned.blocked == 0 && "a ship's copy didn't fit its own layout");
+        (void)planned;
     }
     if (with_route && !stops.empty())
         set_route(id, stops);

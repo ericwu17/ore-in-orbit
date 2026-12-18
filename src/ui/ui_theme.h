@@ -74,6 +74,10 @@ constexpr ImVec4 kPlayerVisor        = kTeal;
 constexpr ImVec4 kPlayerVisorGlint   = Rgb(196, 240, 244);
 constexpr ImVec4 kPlayerPack         = kAccent;
 constexpr ImVec4 kPlayerReach        = kSteelHover;
+// Ghosts (planned buildings) and removal marks.
+constexpr ImVec4 kGhost              = Rgb(96, 168, 255);
+constexpr ImVec4 kGhostLacking       = kAccent;
+constexpr ImVec4 kRemovalMark        = kBad;
 
 // Items on belts, by material family.
 constexpr ImVec4 kItemIron      = Rgb(150, 160, 174);

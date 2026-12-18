@@ -30,6 +30,11 @@ One directory per layer under `src/`; includes name their layer
     it each tick the way the UI last asked (`set_walk`), and moves items by
     hand between their pack and a bridge or cargo hold in reach
     (`take_items`, `put_items`).
+  - `ghosts.h/.cpp` — `Plans`: a ship's ghosts (planned buildings, as
+    blueprint pieces) and removal marks, where they can go, pasting a
+    blueprint as ghosts (`paste_ghosts`), and what they lack. Each
+    `FleetShip` keeps one; `World::carry_out_plans` builds and removes
+    them where the player reaches, every `kPlanTicks`.
   - `pack.h/.cpp` — `Pack`: the player's inventory, which every ship builds
     from (`Ship::stock`), and their hand-crafting queue. `Fleet` owns it.
   - `ship_layout.h/.cpp` — the `ShipLayout`s a ship is built in: each one's
@@ -48,8 +53,10 @@ One directory per layer under `src/`; includes name their layer
     `PlannedChanges`).
   - `build_history.h/.cpp` — `BuildHistory`: a ship's undo history, each
     action kept as what it changed at each building's top-left cell
-    (before and after, as blueprint pieces), and undoing the last one, all
-    or nothing.
+    (before and after, as blueprint pieces, with the ghosts and removal
+    marks it changed), and undoing the last one, all or nothing: with the
+    ship's `Plans` and the player's reach, what they don't reach through
+    ghosts and marks.
   - `war.h/.cpp` — the war effort's story and tables: the acts (briefing,
     report, requisitions) and the quota lines.
   - `tutorial.h/.cpp` — the tutorial (`Tutorial`, which a tutorial
@@ -113,7 +120,8 @@ One directory per layer under `src/`; includes name their layer
     menu.
   - `ui_grid.cpp` — the build grid, with its zoom / pan camera (one per
     ship, following the player on their group), the player's figure (pixel
-    art drawn in code) and their reach: building, removing, copying and pasting with the mouse.
+    art drawn in code) and their reach: building, removing, copying and pasting with the mouse,
+    and the ghosts and removal marks it plans (drawn over the buildings, and counted in a corner).
   - `ui_panels.cpp` — the left panel (Build, Craft and Items tabs over the
     craft queue, all the player's), the war effort's tracker, and the
     inspector window (with "By hand", taking and putting items).

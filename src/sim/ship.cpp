@@ -290,10 +290,14 @@ BuildResult Ship::can_place(ItemKind kind, GridPos p, Direction facing, const Pl
 }
 
 BuildResult Ship::place(ItemKind kind, GridPos p, Direction facing) {
-    const BuildResult result = can_place(kind, p, facing);
+    return place_from(stock(), kind, p, facing);
+}
+
+BuildResult Ship::place_from(Inventory& from, ItemKind kind, GridPos p, Direction facing) {
+    const BuildResult result = can_place(kind, p, facing, PlannedChanges{{}, from});
     if (result != BuildResult::Ok)
         return result;
-    const bool taken = stock().take(kind);
+    const bool taken = from.take(kind);
     assert(taken);
     (void)taken;
     add_building(p, make_building(kind, facing));

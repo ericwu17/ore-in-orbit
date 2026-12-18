@@ -337,8 +337,8 @@ void DrawHintBar(ImVec2 min, float width) {
             if (const char* name = SettingsName(*g_settings.copied))
                 ImGui::TextColored(theme::kAccent, "Holding: %s", name);
     } else if (g_build.selected) {
-        Hint("LMB", "build (within reach)");
-        Hint("RMB", "remove");
+        Hint("LMB", "build (out of reach: a ghost)");
+        Hint("RMB", "remove (out of reach: mark)");
         Hint(PanKeys().c_str(), "walk");
         if (is_rotatable(*g_build.selected)) {
             std::string facing = std::string("turn (now ") + DirectionName(g_build.facing) + ")";
@@ -710,7 +710,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         if (ActionPressed(Action::Encyclopedia))
             LookUpOrToggleEncyclopedia(hovered);
         if (ActionPressed(Action::Undo) && !g_map.shown)
-            UndoBuildAction(hovered, hovered_ship->id);
+            UndoBuildAction(world, hovered_ship->id);
     }
 
     // The mouse wheel zooms the grid; it never scrolls the page. The Shop

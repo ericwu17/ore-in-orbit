@@ -22,6 +22,7 @@
 // blueprint: the file name is just an id, the name is inside it.
 #pragma once
 
+#include "persistence/json_io.h"
 #include "sim/blueprint.h"
 
 #include <filesystem>
@@ -35,6 +36,10 @@
 constexpr int kBlueprintVersion = 2;
 
 std::string blueprint_to_string(const Blueprint& blueprint);
+// The same as JSON, for keeping in a save (a ship's ghosts); reading one
+// throws json_io::LoadError as blueprint_from_string reports.
+json_io::Json blueprint_to_json(const Blueprint& blueprint);
+Blueprint blueprint_from_json(const json_io::Json& j);
 // On failure, `error` says why.
 std::optional<Blueprint> blueprint_from_string(std::string_view text, std::string& error);
 

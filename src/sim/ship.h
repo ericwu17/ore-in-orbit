@@ -205,6 +205,9 @@ public:
     // top-left cell of its footprint. `facing` is used by rotatable
     // buildings only (and turns a non-square one's footprint).
     BuildResult place(ItemKind kind, GridPos p, Direction facing = Direction::North);
+    // place(), taking the building from `from` instead of the stock (a
+    // ghost built from its ship's bridge, see ghosts.h).
+    BuildResult place_from(Inventory& from, ItemKind kind, GridPos p, Direction facing);
     // Removes the building covering `p` (whole footprint), refunding it.
     BuildResult remove_building(GridPos p);
 

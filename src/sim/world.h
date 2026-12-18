@@ -110,6 +110,10 @@ const char* describe(JumpResult result);
 // needs the same map every time.
 constexpr std::uint64_t kDefaultMapSeed = 1;
 
+// How often the player builds a ghost or removes a marked building in reach
+// (see ghosts.h): ten a second.
+constexpr Tick kPlanTicks = kTicksPerSecond / 10;
+
 class World {
 private:
     // Saving and loading (persistence/save_file.cpp) reads and restores
@@ -187,6 +191,13 @@ public:
     // The bridge or cargo hold covering cell `p` of ship `ship`, if the
     // player can take from and put into it (one in reach); else null.
     Building* storage_in_reach(int ship, GridPos p);
+    // Carries out the nearest ghost or removal mark the player reaches, on
+    // any ship of their group (advance_tick does, every kPlanTicks): a
+    // marked building is removed into the pack, a ghost built from the pack
+    // or, without one there, from its ship's bridge, with its settings.
+    // What can't be done yet (nothing to build it from, or a building still
+    // in the way) is passed over. True if something was done.
+    bool carry_out_plans();
 
     // Whether the player reaches the cells from `min`, `size` across, on
     // ship `ship` (see player.h): building and removing need it.
@@ -211,16 +222,16 @@ public:
     // fuel; the sector is visited from now on.
     JumpResult jump(int ship, int sector);
 
-    // What a copy of ship `source` costs (copy_ship): its layout's cost and
-    // one of each of its buildings. Empty if there's no such ship.
+    // What a copy of ship `source` costs (copy_ship): its layout's cost
+    // (its buildings come as ghosts). Empty if there's no such ship.
     std::vector<ItemStack> copy_cost(int source) const;
     // Whether copy_ship(from, source, ...) would succeed (wherever it goes).
     FleetResult can_copy_ship(int from, int source) const;
     // Builds a copy of ship `source` (in any sector): a new ship in its
     // layout, launched from ship `from` as Fleet::launch does (docked at
-    // `at`, if given), with every building of `source`'s where it is there,
-    // with its settings (never what it holds), all paid for from `from`'s
-    // stock. With `with_route`, it's given `source`'s route too, stopped.
+    // `at`, if given), the layout paid for from the player's pack, with
+    // every building of `source`'s planned where it is there as a ghost,
+    // with its settings (see ghosts.h), for the player to build. With `with_route`, it's given `source`'s route too, stopped.
     // On success, `launched` (if given) is set to its id.
     FleetResult copy_ship(int from, int source, bool with_route, int* launched = nullptr,
                           std::optional<LaunchSpot> at = std::nullopt);

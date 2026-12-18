@@ -27,7 +27,7 @@ constexpr const char* kExtension = ".json";
 // hull; they still load, the hull left out.
 constexpr int kHullBlueprintVersion = 1;
 
-Json save_blueprint(const Blueprint& blueprint) {
+Json save_blueprint_impl(const Blueprint& blueprint) {
     Json buildings = Json::array();
     for (const BlueprintBuilding& b : blueprint.buildings) {
         Json j = {
@@ -120,7 +120,7 @@ void load_building(const Json& j, Blueprint& blueprint, std::vector<bool>& taken
     blueprint.buildings.push_back(b);
 }
 
-Blueprint load_blueprint(const Json& j) {
+Blueprint load_blueprint_impl(const Json& j) {
     if (!j.is_object())
         throw LoadError("not an Ore in Orbit blueprint");
     const auto format = j.find("format");
@@ -168,15 +168,23 @@ std::string lower(std::string s) {
 
 }  // namespace
 
+json_io::Json blueprint_to_json(const Blueprint& blueprint) {
+    return save_blueprint_impl(blueprint);
+}
+
+Blueprint blueprint_from_json(const json_io::Json& j) {
+    return load_blueprint_impl(j);
+}
+
 std::string blueprint_to_string(const Blueprint& blueprint) {
     // A name that isn't valid UTF-8 is written with replacement characters
     // rather than failing.
-    return save_blueprint(blueprint).dump(-1, ' ', false, Json::error_handler_t::replace);
+    return save_blueprint_impl(blueprint).dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
 std::optional<Blueprint> blueprint_from_string(std::string_view text, std::string& error) {
     try {
-        return load_blueprint(Json::parse(text.begin(), text.end()));
+        return load_blueprint_impl(Json::parse(text.begin(), text.end()));
     } catch (const LoadError& e) {
         error = e.what();
     } catch (const nlohmann::json::exception& e) {
