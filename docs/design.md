@@ -52,7 +52,7 @@ which fixes its hull's shape and size, its 6x6 bridge and its ion thrusters
 smallest. Every building (asteroid collectors, transport belts, machines)
 needs hull under it, and the hull never grows. Everything placed comes out of
 the player's inventory (below), and removing it gives it back (with anything
-stored inside it).
+stored inside it), as long as it all fits there.
 
 ### The player
 
@@ -105,23 +105,68 @@ a marked building: it waits for it to go.
 
 Ten times a second, the nearest ghost or marked building the player
 reaches, on any ship of their group, is carried out: a marked building is
-removed into their inventory, with what it held, and a ghost is built from
+removed into their inventory, with what it held (once there's room for it), and a ghost is built from
 their inventory or, without one there, from the bridge of the ship it's
 on. So walking down a pasted line builds it as they go, and a factory that
 belts its own buildings into its bridge builds its own ghosts while they
 stand by. A ghost whose building neither has stays, outlined amber. The
 grid's top-left corner counts the ghosts and marks on the ships on screen,
-and what the ghosts lack ("6 ghosts: need 4 Transport belt").
+and what the ghosts lack ("6 ghosts: need 4 Transport belt"), and when
+removals wait for room in the player's inventory.
 
-The player carries an inventory of their own, with no limit, apart from
-every bridge: the build palette's counts are theirs, and only they
-hand-craft (the Craft tab, or right click a palette icon), from what they
-carry, anywhere. A new game starts it with the starting kit (the fuel
-cells stay in the bridge). Belts still deliver into bridges and cargo
-holds, so items reach the player by hand: inspecting a bridge or cargo
-hold within reach shows "By hand", to take what it holds (1, 10 or all,
-or every building at once) or put in what they carry (a cargo hold takes
-only what it has room for).
+The player carries an inventory of their own, apart from every bridge:
+the build palette's counts are theirs, and only they hand-craft, from what
+they carry, anywhere. A new game starts it with the starting kit (the fuel
+cells stay in the bridge).
+
+### Inventories and stacks
+
+The player's inventory and every bridge's are made of slots, each holding
+a stack of one item, up to its stack size; what's held of an item fills as
+many slots as its stacks take, the last one partly. The player has 40
+slots; a bridge 36, one for each cell of its 6x6. (Cargo holds still take
+up to 100 items of any kind, in no slots.) The sizes are fixed for now.
+
+| Items | Stack |
+|---|---|
+| Iron and copper ore, silica, carbon, iridium ore | 50 |
+| Iron and copper plates, glass, steel, silicon, plastic | 100 |
+| Iridium plates | 50 |
+| Fuel cells (one stack is a skiff's jump) | 20 |
+| Gears, circuits | 100 |
+| Structural frames, advanced circuits | 50 |
+| Processors | 20 |
+| Transport and express belts | 100 |
+| Belt tunnels, junctions, routers, filter and reverse sorters | 50 |
+| Unloaders, cargo holds | 20 |
+| Asteroid collectors, solar furnaces, providers, refineries, Mk1 and Mk2 fabricators | 10 |
+| Tractor arrays, Mk3 fabricators | 5 |
+
+When an inventory is full:
+
+- A full bridge takes nothing more from belts (or unloaders, or a docked
+  lane): they back up, as into a full cargo hold.
+- Taking and putting by hand move only what fits.
+- A building is removed only if it and what it held all fit in the
+  player's inventory ("Your inventory is full"); a marked one waits.
+- A hand-craft that's done waits, its progress bar amber, until what it
+  makes fits.
+- A few refunds are given whatever the room: changing a machine's recipe or
+  a collector's target, cancelling a craft, the tutorial's grants, and
+  undo. An inventory past its slots (those, or a save from before the
+  slots) takes nothing more until it's back within them.
+
+E (or Inventory in the top bar) opens the inventory window: the player's
+slots, and hand-crafting beside them (click a recipe: 1, Shift: 5; right
+clicking a palette icon crafts one too). Clicking a building there picks
+it to build. The left panel is the build palette, with the craft queue
+always at its bottom.
+
+Belts still deliver into bridges and cargo holds, so items reach the
+player by hand: inspecting a bridge or cargo hold shows its slots, and
+within reach the player's beside them. Clicking a stack moves it across
+(Shift: every one of that item; right click: half the stack), and Take
+every building, Take all and Put all in move everything they can.
 
 ## Belts and machines
 
@@ -517,7 +562,7 @@ carries.
 
 ## The encyclopedia
 
-The encyclopedia (E, or the button beside the Shop) looks up anything in
+The encyclopedia (L, or the button beside the Shop) looks up anything in
 the game: every item and building, every tech and the ship layouts, by tab or by searching all of them at once (Enter opens the
 first match). Each entry says what it is and where it sits in the supply
 chain: what makes it (its recipes, with their times and the machines that

@@ -14,8 +14,8 @@ One directory per layer under `src/`; includes name their layer
     (`footprint_of`, e.g. 2x2 collectors), the collectors' rates and buffers
     (`CollectorSpec`), belts (`Conveyor`, `Tunnel`), unloaders and the
     storage they take from, providers, docking ports, machines and which recipes they run, the
-    `make_building` factory and `Inventory` (the bridges', the player's, and
-    building buffers).
+    `make_building` factory and `Inventory` (the bridges' and the player's,
+    in slots of `stack_size` each, and building buffers, with no limit).
   - `recipes.h/.cpp` — every `Recipe` (inputs, outputs, time, the
     `CraftCategory` of machine that makes it, and whether the player can
     hand-craft it); a building's cost is the recipe that makes its item.
@@ -35,8 +35,9 @@ One directory per layer under `src/`; includes name their layer
     blueprint as ghosts (`paste_ghosts`), and what they lack. Each
     `FleetShip` keeps one; `World::carry_out_plans` builds and removes
     them where the player reaches, every `kPlanTicks`.
-  - `pack.h/.cpp` — `Pack`: the player's inventory, which every ship builds
-    from (`Ship::stock`), and their hand-crafting queue. `Fleet` owns it.
+  - `pack.h/.cpp` — `Pack`: the player's inventory (`kPlayerSlots`), which
+    every ship builds from (`Ship::stock`), and their hand-crafting queue.
+    `Fleet` owns it.
   - `ship_layout.h/.cpp` — the `ShipLayout`s a ship is built in: each one's
     hull, bridge and engines, its cost, and the tech that unlocks it.
   - `sector.h/.cpp` — the `StarMap` of `Sector`s (links, what's left to
@@ -122,9 +123,12 @@ One directory per layer under `src/`; includes name their layer
     ship, following the player on their group, free in remote view), the player's figure (pixel
     art drawn in code) and their reach: building, removing, copying and pasting with the mouse,
     and the ghosts and removal marks it plans (drawn over the buildings, and counted in a corner).
-  - `ui_panels.cpp` — the left panel (Build, Craft and Items tabs over the
-    craft queue, all the player's), the war effort's tracker, and the
-    inspector window (with "By hand", taking and putting items).
+  - `ui_panels.cpp` — the left panel (the build palette over the craft
+    queue, both the player's), hand-crafting, the war effort's tracker, and
+    the inspector window.
+  - `ui_inventory.cpp` — slot inventories on screen: the inventory window
+    (E: the player's slots beside hand-crafting), and a bridge's or cargo
+    hold's slots beside the player's in its inspector, to move stacks.
   - `ui_shop.cpp` — the Shop: the full-screen tech tree, the research
     chains under it, and the details of what's picked.
   - `ui_war.cpp` — the story screens: a new game's opening briefing, and

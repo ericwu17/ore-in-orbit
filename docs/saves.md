@@ -50,6 +50,11 @@ stays there. A bridge's old craft queue is dropped, its ingredients back in
 that bridge, and the old "active" key is ignored, so this too came without
 a format change.
 
+Inventories are saved as counts of each item, as before their slots, so
+slots came without a format change either. A save holding more than an
+inventory's slots (from before them) loads over full: it then takes
+nothing more until it's emptied below its slots.
+
 A tutorial's game carries a `"tutorial"` key in its `"world"`: the step under
 way and its tasks done (by id, so reordering the steps doesn't break a
 save), the counts its checks compare with, the target sector, whether it's

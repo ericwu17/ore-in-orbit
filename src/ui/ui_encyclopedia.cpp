@@ -1,4 +1,4 @@
-// ui_encyclopedia.cpp — the encyclopedia window (E, or the button beside
+// ui_encyclopedia.cpp — the encyclopedia window (L, or the button beside
 // the Shop): every item, building, tech and ship layout, to
 // search and browse, each with what it is and where it sits in the supply
 // chain: what makes it, what it goes into, what unlocks it, and which

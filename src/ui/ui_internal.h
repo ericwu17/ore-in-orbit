@@ -10,16 +10,18 @@
 //                      (icon buttons, amount lines, searchable combos)
 //   ui_draw.cpp        drawing buildings, items and icons into a draw list
 //   ui_grid.cpp        the ship build grid: camera, building, copy and paste
-//   ui_panels.cpp      the bridge panel (left: build, craft, cargo), the war
-//                      effort's deliveries dropdown, the Shop; and the
-//                      inspector window
+//   ui_panels.cpp      the left panel (the build palette and craft queue),
+//                      hand-crafting, the war effort's deliveries dropdown;
+//                      and the inspector window
+//   ui_inventory.cpp   slot inventories: the inventory window (E), and moving
+//                      stacks to and from a bridge or cargo hold
 //   ui_fleet.cpp       the fleet panel (right) and windows, and the star map
 //   ui_blueprints.cpp  the Blueprints window (the library)
 //   ui_war.cpp         the story screen when an act is done, and the
 //                      tutorial's intro and outro
 //   ui_tutorial.cpp    the tutorial's checklist panel, and the arrows and
 //                      highlights pointing at the UI
-//   ui_encyclopedia.cpp the encyclopedia window (E): every item, tech and
+//   ui_encyclopedia.cpp the encyclopedia window (L): every item, tech and
 //                      ship, and their supply chains
 //   ui_menus.cpp       the main menu, the save list, the settings page and
 //                      the credits
@@ -115,6 +117,7 @@ enum class Action {
     Paste,
     Undo,
     Blueprints,
+    Inventory,  // the player's inventory and hand-crafting
     Encyclopedia,
     KeysList,
     TurnViewLeft,  // the ship view a quarter turn
@@ -188,13 +191,7 @@ struct BuildUiState {
     std::vector<GridPos> drag_placed;
     int drag_ship = 0;  // the ship the drag is on (of a docked group)
     bool show_keys = false;  // the keys overlay (?)
-    // The left panel's tab: what to build, hand-crafting, or the cargo.
-    enum class PanelTab {
-        Build,
-        Craft,
-        Cargo,
-    };
-    PanelTab tab = PanelTab::Build;
+    bool show_inventory = false;  // the inventory window (E)
 };
 extern BuildUiState g_build;
 
@@ -403,7 +400,7 @@ struct EncyclopediaEntry {
     bool operator==(const EncyclopediaEntry&) const = default;
 };
 
-// The encyclopedia window (E): the entry on show, the ones seen before and
+// The encyclopedia window (L): the entry on show, the ones seen before and
 // after it (back and forward), the list's tab and the search.
 struct EncyclopediaUiState {
     enum class Tab {
@@ -690,12 +687,15 @@ std::optional<ItemKind> ComboSearchItemOptions(std::optional<ItemKind> current);
 
 // ui_panels.cpp
 
-// The left panel, in three tabs: Build (an icon per placeable item with
-// its count: click to build it, right click to hand-craft one; then what is
-// selected, its facing and the settings new ones get, or while pasting, the
-// blueprint and what it costs), Craft (hand-crafting) and Cargo (everything
-// else in the inventory); and under them, always, the bridge's craft queue.
+// The left panel: the build palette (an icon per placeable item with its
+// count in the player's inventory: click to build it, right click to
+// hand-craft one; then what is selected, its facing and the settings new
+// ones get, or while pasting, the blueprint and what it costs), and under
+// it, always, the player's craft queue.
 void DrawBridgePanel(Fleet& fleet, Ship& ship, float width);
+// Hand-crafting: a button per hand-craftable recipe, by what it makes
+// (Materials, Components, Buildings), for the inventory window.
+void DrawHandCrafting(Pack& pack);
 // The top bar's Deliveries button: it can't be clicked, but hovering it
 // drops down the war effort's deliveries (scrolling past the screen's
 // bottom), every one taken at home: the act's requisitions and the quota
@@ -711,6 +711,20 @@ void DrawWarButton(World& world, const FleetShip& current);
 // picker; for the bridge, docking and its item requests, and under both
 // columns its ship's freight route.
 void DrawInspectorWindow(World& world, FleetShip& shown);
+
+// ui_inventory.cpp
+
+// Opens or closes the inventory window.
+void ToggleInventory();
+// The inventory window, while open (E, or the top bar's button): the
+// player's slots, and hand-crafting beside them. Clicking a building in it
+// picks it to build.
+void DrawInventoryWindow(World& world);
+// In the inspector of a bridge or cargo hold, at cell `p` of ship `ship`:
+// its slots, and while the player reaches it, theirs beside them, to move
+// stacks across by clicking (Shift: every stack of the item; right click:
+// half a stack).
+void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& storage);
 // The lane of a docked port whose pop-over is open (clicking the lane on
 // the grid opens it): which way that one lane carries items, and undocking
 // its ship. While the mouse is on the Undock button, the ships that would
@@ -829,11 +843,9 @@ struct AnchorId {
         TopBarShop,
         TopBarMap,
         TopBarDeliveries,
-        BuildTab,
-        CraftTab,
-        CargoTab,
+        TopBarInventory,
         PaletteSlot,         // `item`
-        CraftTabItem,        // `item`
+        CraftItem,           // `item`: its hand-craft button, in the inventory window
         InspectorRecipe,
         InspectorTarget,
         InspectorOnRequest,

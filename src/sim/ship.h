@@ -52,6 +52,7 @@ enum class BuildResult {
     NothingThere,      // no building to remove on that cell
     NotRemovable,      // the bridge or an engine: part of the layout
     OutOfReach,        // too far from the player (see player.h); Ship never says so
+    InventoryFull,     // no room in the stock for a removed building and what it held
 };
 
 // A short player-facing explanation ("Needs hull under every tile", ...).
@@ -208,8 +209,10 @@ public:
     // place(), taking the building from `from` instead of the stock (a
     // ghost built from its ship's bridge, see ghosts.h).
     BuildResult place_from(Inventory& from, ItemKind kind, GridPos p, Direction facing);
-    // Removes the building covering `p` (whole footprint), refunding it.
-    BuildResult remove_building(GridPos p);
+    // Removes the building covering `p` (whole footprint), refunding it and
+    // what it held to the stock: only if it all fits there, unless
+    // `even_if_full` (an undo, which puts back what was there).
+    BuildResult remove_building(GridPos p, bool even_if_full = false);
 
     // Hands one item to the building covering `to`, coming from the next
     // cell over, `from`; false (and no change) if it won't take it. A belt

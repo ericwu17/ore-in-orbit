@@ -24,11 +24,18 @@ bool Pack::cancel_craft(std::size_t index) {
     return true;
 }
 
+bool Pack::craft_waits_for_room() const {
+    return !queue.empty() && queue.front().elapsed >= queue.front().recipe->ticks &&
+           !inventory.fits(queue.front().recipe->outputs);
+}
+
 void Pack::tick() {
     if (queue.empty())
         return;
     CraftJob& job = queue.front();
-    if (++job.elapsed < job.recipe->ticks)
+    if (job.elapsed < job.recipe->ticks)
+        ++job.elapsed;
+    if (job.elapsed < job.recipe->ticks || !inventory.fits(job.recipe->outputs))
         return;
     inventory.add(job.recipe->outputs);
     hand_crafted.add(job.recipe->outputs);

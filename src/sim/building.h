@@ -51,14 +51,34 @@
 #include <utility>
 #include <vector>
 
-// Counts of each item: the bridge's inventory, and the buffers inside
-// buildings.
+// Counts of each item: the player's and the bridges' inventories, and the
+// buffers inside buildings.
+//
+// The player's and the bridges' have a number of slots, each holding up to
+// stack_size() of one item: what it holds of an item takes as many slots as
+// its stacks fill, the last one partly. The buffers have none (no limit).
+// add() never checks: what must respect the slots asks room_for() or fits()
+// first. A few refunds (a recipe changed, a craft cancelled, a tutorial
+// grant) are given whatever the room, so an inventory can be over full: it
+// then takes nothing more (room_for() is 0) until it's back within its slots.
 class Inventory {
 private:
     std::array<int, kItemKindCount> counts{};
+    int slot_limit = 0;  // 0: no limit
 
 public:
+    Inventory() = default;
+    explicit Inventory(int slots) : slot_limit(slots) {}
+
     int count(ItemKind kind) const { return counts[static_cast<std::size_t>(kind)]; }
+    // How many slots it has (0: no limit).
+    int slots() const { return slot_limit; }
+    // How many slots what it holds fills.
+    int slots_used() const;
+    // How many more of `kind` it has room for (a large number with no limit).
+    int room_for(ItemKind kind) const;
+    // Whether all of `stacks` would fit in it at once.
+    bool fits(const std::vector<ItemStack>& stacks) const;
     // All items, of every kind.
     int total() const;
     // One stack per kind held, in ItemKind order.
@@ -145,6 +165,8 @@ constexpr int kMaxRequest = 1'000'000;
 
 // The bridge's footprint is kBridgeSize square.
 constexpr int kBridgeSize = 6;
+// Its inventory's slots: one for each cell.
+constexpr int kBridgeSlots = kBridgeSize * kBridgeSize;
 
 class Bridge : public Building {
 private:
@@ -169,8 +191,9 @@ public:
     Bridge();
 
     bool removable() const override { return false; }
-    // The ship's core: belts deliver anything into the inventory.
-    bool accepts(ItemKind) const override { return true; }
+    // The ship's core: belts deliver anything into the inventory, while it
+    // has room.
+    bool accepts(ItemKind kind) const override { return inventory.room_for(kind) > 0; }
     void receive(ItemKind kind) override;
     const Inventory* storage() const override { return &inventory; }
     void unload(ItemKind kind) override;

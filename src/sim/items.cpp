@@ -101,3 +101,55 @@ ItemCategory item_category(ItemKind kind) {
         return ItemCategory::Material;
     return ItemCategory::Component;
 }
+
+// No default case, so a new ItemKind without a stack size is a -Wswitch
+// error.
+int stack_size(ItemKind kind) {
+    switch (kind) {
+    // Belts go down by the hundred; small logistics pieces often; machines
+    // one at a time.
+    case ItemKind::TransportBelt:     return 100;
+    case ItemKind::ExpressBelt:       return 100;
+    case ItemKind::BeltTunnel:        return 50;
+    case ItemKind::FilterSorter:      return 50;
+    case ItemKind::ReverseSorter:     return 50;
+    case ItemKind::Junction:          return 50;
+    case ItemKind::Router:            return 50;
+    case ItemKind::Unloader:          return 20;
+    case ItemKind::CargoHold:         return 20;
+    case ItemKind::Provider:          return 10;
+    case ItemKind::AsteroidCollector: return 10;
+    case ItemKind::TractorArray:      return 5;
+    case ItemKind::SolarFurnace:      return 10;
+    case ItemKind::Refinery:          return 10;
+    case ItemKind::FabricatorMk1:     return 10;
+    case ItemKind::FabricatorMk2:     return 10;
+    case ItemKind::FabricatorMk3:     return 5;
+    // Never carried (part of a ship's layout).
+    case ItemKind::IonThruster:       return 1;
+    case ItemKind::DockingPort:       return 1;
+    // Raw resources: bulky, so hauling them wants ships.
+    case ItemKind::IronOre:           return 50;
+    case ItemKind::CopperOre:         return 50;
+    case ItemKind::Silica:            return 50;
+    case ItemKind::Carbon:            return 50;
+    case ItemKind::IridiumOre:        return 50;
+    // Materials: a skiff's 100 iron plates are one stack.
+    case ItemKind::IronPlate:         return 100;
+    case ItemKind::CopperPlate:       return 100;
+    case ItemKind::Glass:             return 100;
+    case ItemKind::Steel:             return 100;
+    case ItemKind::Silicon:           return 100;
+    case ItemKind::IridiumPlate:      return 50;
+    case ItemKind::Plastic:           return 100;
+    // One stack is one jump of a skiff's two thrusters.
+    case ItemKind::FuelCell:          return 20;
+    case ItemKind::Gear:              return 100;
+    case ItemKind::Circuit:           return 100;
+    case ItemKind::StructuralFrame:   return 50;
+    case ItemKind::AdvancedCircuit:   return 50;
+    case ItemKind::Processor:         return 20;
+    case ItemKind::Count:             break;
+    }
+    return 1;
+}

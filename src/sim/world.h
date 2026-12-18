@@ -183,8 +183,8 @@ public:
     void set_walk(int dx, int dy);
     // Moving items by hand between the player's pack and the bridge or
     // cargo hold covering cell `p` of ship `ship`, within the player's
-    // reach: up to `count` of `kind`, as many as there are (taking) or as
-    // there's room for (putting). How many moved: none with no such
+    // reach: up to `count` of `kind`, as many as there are and the other
+    // side has room for (slots, see Inventory). How many moved: none with no such
     // storage there, or out of reach.
     int take_items(int ship, GridPos p, ItemKind kind, int count);
     int put_items(int ship, GridPos p, ItemKind kind, int count);

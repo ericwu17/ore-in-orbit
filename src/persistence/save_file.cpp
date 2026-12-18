@@ -488,7 +488,10 @@ struct SaveAccess {
         if (auto* port = dynamic_cast<DockPort*>(&b))
             port->set_mode(load_port_mode(j.at("mode")));
         if (auto* bridge = dynamic_cast<Bridge*>(&b)) {
-            bridge->inventory = load_inventory(j.at("inventory"));
+            // Over its slots, if the save is from before it had any: it
+            // then takes nothing more until it's emptied (see Inventory).
+            bridge->inventory = Inventory(kBridgeSlots);
+            bridge->inventory.add(load_inventory(j.at("inventory")).stacks());
             // Saves from before the player hand-crafted: a bridge's crafts
             // under way are dropped, their ingredients back in its
             // inventory (those of a recipe the game no longer knows lost).
@@ -719,7 +722,8 @@ struct SaveAccess {
     // The pack's crafts may only be of unlocked recipes, so `progress` comes
     // first.
     static void load_pack(const Json& j, Pack& pack, const Progress& progress) {
-        pack.inventory = load_inventory(j.at("inventory"));
+        pack.inventory = Inventory(kPlayerSlots);
+        pack.inventory.add(load_inventory(j.at("inventory")).stacks());
         const Json& jobs = load_array(j.at("queue"), "crafts");
         if (jobs.size() > kMaxSavedQueue)
             throw LoadError("too many crafts queued");
@@ -732,7 +736,8 @@ struct SaveAccess {
             if (!recipe->hand_craftable || !progress.unlocked(*recipe))
                 throw LoadError("the player can't craft " + job.at("recipe").dump());
             // A job finishes (and leaves the queue) when it reaches the
-            // recipe's ticks.
+            // recipe's ticks and what it makes fits; one saved waiting for
+            // room is a tick short of done.
             pack.queue.push_back({recipe, load_progress(job.at("elapsed"), recipe->ticks)});
         }
     }

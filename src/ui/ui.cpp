@@ -418,6 +418,10 @@ void DrawTopBar(World& world, bool& paused, float width) {
         ImGui::SetItemTooltip("Spend %s on new technology (the deliveries earn them): the tech tree", kPointsName);
         ImGui::SameLine();
     }
+    if (TopBarButton(theme::PixelIcon::Crate, "Inventory", Action::Inventory, g_build.show_inventory,
+                     "What you carry, in slots, and hand-crafting"))
+        ToggleInventory();
+    TutorialAnchor({.kind = AnchorId::Kind::TopBarInventory});
     if (TopBarButton(theme::PixelIcon::Encyclopedia, "Encyclopedia", Action::Encyclopedia, g_encyclopedia.shown,
                      "Look up any item, building, tech or ship, and its supply chain"))
         ToggleEncyclopedia();
@@ -490,6 +494,7 @@ void DrawKeysWindow() {
         {KeyName(Action::Paste), "Pick the last copy up to paste"},
         {KeyName(Action::Undo), "Undo the last build: placing, removing, a paste or a settings change"},
         {KeyName(Action::Blueprints), "Blueprint library"},
+        {KeyName(Action::Inventory), "Your inventory and hand-crafting"},
         {KeyName(Action::Encyclopedia), "Encyclopedia (over a building: look it up)"},
         {KeyName(Action::StarMap), "Star map"},
         {ships.c_str(), "Previous / next ship, in remote view"},
@@ -578,7 +583,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     // the docking port armed, or puts the copy / paste tool away, or the
     // building picked to place, then
     // closes what's open, one at a time:
-    // the Build a new ship window, the encyclopedia, the
+    // the Build a new ship window, the encyclopedia, the inventory, the
     // inspector, the keys overlay, the star map, the Blueprints window. Not when it closed a dropdown or tooltip popup:
     // ImGui already did that before we got here, so look at whether one was
     // open last frame.
@@ -616,6 +621,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             g_fleet.show_build = false;
         else if (g_encyclopedia.shown)
             ToggleEncyclopedia();
+        else if (g_build.show_inventory)
+            ToggleInventory();
         else if (g_build.inspected) {
             g_build.inspected.reset();
             g_build.inspected_building = nullptr;
@@ -715,6 +722,8 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
         }
         if (ActionPressed(Action::Blueprints))
             bp.show_library = !bp.show_library;
+        if (ActionPressed(Action::Inventory))
+            ToggleInventory();
         if (ActionPressed(Action::Encyclopedia))
             LookUpOrToggleEncyclopedia(hovered);
         if (ActionPressed(Action::Undo) && !g_map.shown)
@@ -736,6 +745,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
             DrawBlueprintLibrary(blueprints_dir);
             DrawBuildShipWindow(world, shown);
             DrawInspectorWindow(world, shown);
+            DrawInventoryWindow(world);
         }
         DrawEncyclopediaWindow(world, shown);
         DrawKeysWindow();

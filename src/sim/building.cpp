@@ -27,6 +27,41 @@ bool Inventory::take(ItemKind kind, int n) {
     return true;
 }
 
+namespace {
+
+int slots_for(int count, ItemKind kind) {
+    const int stack = stack_size(kind);
+    return (count + stack - 1) / stack;
+}
+
+}  // namespace
+
+int Inventory::slots_used() const {
+    int used = 0;
+    for (std::size_t i = 0; i < counts.size(); ++i)
+        used += slots_for(counts[i], static_cast<ItemKind>(i));
+    return used;
+}
+
+int Inventory::room_for(ItemKind kind) const {
+    if (slot_limit <= 0)
+        return 1 << 28;
+    const int used = slots_used();
+    if (used > slot_limit)
+        return 0;
+    const int stack = stack_size(kind);
+    const int partial = (stack - count(kind) % stack) % stack;
+    return partial + (slot_limit - used) * stack;
+}
+
+bool Inventory::fits(const std::vector<ItemStack>& stacks) const {
+    if (slot_limit <= 0)
+        return true;
+    Inventory after = *this;
+    after.add(stacks);
+    return after.slots_used() <= slot_limit;
+}
+
 int Inventory::total() const {
     int sum = 0;
     for (const int n : counts)
@@ -123,7 +158,8 @@ int machine_crafting_speed(ItemKind kind) {
 Building::Building(std::optional<ItemKind> k, Direction facing, GridSize s)
     : placed_by(k), dir(facing), size(s) {}
 
-Bridge::Bridge() : Building(std::nullopt, Direction::North, GridSize{kBridgeSize, kBridgeSize}) {}
+Bridge::Bridge()
+    : Building(std::nullopt, Direction::North, GridSize{kBridgeSize, kBridgeSize}), inventory(kBridgeSlots) {}
 
 void Bridge::receive(ItemKind kind) {
     inventory.add(kind);
