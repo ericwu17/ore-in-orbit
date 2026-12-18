@@ -192,7 +192,7 @@ into whatever they point at, the bridge included. Machines craft the recipe
 the player picks for them, and collectors gather what the player aims them
 at (click one on the grid).
 
-The bridge keeps item requests (click it on the grid): how many of an item
+The bridge keeps item requests (click it on the grid, then Requests): how many of an item
 to keep in its inventory. Any machine or collector can be set to run only
 while the bridge requests what it makes (a collector's target, a machine's
 recipe's product): while the bridge has fewer than it asks for, it runs, and
@@ -441,8 +441,9 @@ sideways and one upside down.
 ### Freight routes
 
 A ship's freight route is set in its bridge's inspector (click the
-bridge), under the docking and request settings; "Add to this ship's
-route" on a sector's map card adds a stop and opens it. A route has up to 8
+bridge, then Freight route, which opens it in the same window);
+"Add to this ship's route" on a sector's map card adds a stop and opens
+it there. A route has up to 8
 stops in sectors on the map, each with a condition for leaving it:
 
 - **Wait**: so many seconds.

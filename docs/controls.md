@@ -25,8 +25,11 @@
 - **Left click a building**: inspect it (in a window that keeps where you
   move it and how you size it); pick a machine's recipe, a collector's target or a sorter's,
   unloader's item, a docking port's lane, and whether a machine or collector runs only while the
-  bridge requests it. Inspecting the bridge lists its item requests, to
-  change, remove or add to.
+  bridge requests it. Inspecting the bridge shows only its slots and the
+  player's (see below), under which ships it's docked with, and three
+  buttons over them: Copy buildings, and Requests and Freight route, each
+  opening its own screen in the same window (its item requests, to change,
+  remove or add to; its ship's route), with Back to return to the slots.
   New machines, collectors, sorters,
   unloaders start with the settings last picked for their kind (but always run, not
   only on request).
@@ -41,7 +44,7 @@
   the player's inventory. The craft queue is always at the bottom of the
   left panel.
 - **Inspecting a bridge or cargo hold within reach**: its slots beside the
-  player's. Click a stack to move it across (Shift: every one of that
+  player's, always at full size (the window grows to fit them). Click a stack to move it across (Shift: every one of that
   item; right click: half the stack); Take every building, Take all and
   Put all in move everything that fits.
 - **Inspecting a machine or collector within reach**: click a stack of its
@@ -127,7 +130,7 @@ items in them, nor the hull (the ship's layout fixes that). A building
 partly inside the box comes whole; the bridge and the engines never come. R
 turns a copy while pasting.
 
-"Copy this ship's buildings" (in a bridge's inspector) copies the whole of a ship: every building on it. Pasted, it
+"Copy buildings" (in a bridge's inspector) copies the whole of a ship: every building on it. Pasted, it
 goes where it was, on whichever ship is under the mouse (every layout sits
 centered on the grid alike), so a hauler set up once can be laid out again
 on an empty one; it doesn't turn. Saved in the Blueprints window, it keeps

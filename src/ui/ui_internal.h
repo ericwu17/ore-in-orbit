@@ -436,6 +436,8 @@ const Building* InspectedBuilding(const Ship& ship, int ship_id);
 void Inspect(const Ship& ship, int ship_id, GridPos p);
 // Inspects ship `s`'s bridge.
 void InspectBridge(const FleetShip& s);
+// Inspects ship `s`'s bridge, open on its freight route.
+void InspectBridgeRoute(const FleetShip& s);
 
 // Back to building (from copying or pasting).
 void LeaveBlueprintTool();
@@ -724,8 +726,10 @@ void DrawInventoryWindow(World& world);
 // In the inspector of a bridge or cargo hold, at cell `p` of ship `ship`:
 // its slots, and while the player reaches it, theirs beside them, to move
 // stacks across by clicking (Shift: every stack of the item; right click:
-// half a stack).
+// half a stack). Its slots are always drawn at full size.
 void DrawStorageTransfer(World& world, int ship, GridPos p, const Building& storage);
+// How wide DrawStorageTransfer's two grids side by side are.
+float StorageTransferWidth();
 // In the inspector of a machine or collector, at cell `p` of ship `ship`
 // (nothing for any other building): its output buffer's stacks and, while
 // the player reaches it, taking them into their inventory by clicking
@@ -763,10 +767,9 @@ void BuildingDetails(const Building& b, bool in_tooltip);
 void DrawFleetPanel(World& world, float width);
 // The ship before or after the one shown (`step` -1 or 1), going round.
 void CycleShip(const Fleet& fleet, int step);
-// Docking, in ship `ship`'s bridge inspector: the ships docked with it and
-// whether its bridge is the active one, undocking each pair, and docking
-// another ship in its sector on either end.
-void DrawDocking(Fleet& fleet, const FleetShip& ship);
+// Which ships ship `ship` is docked with, for its bridge inspector's
+// heading: "Docked: A + B", or "Not docked".
+std::string DockedLabel(const Fleet& fleet, const FleetShip& ship);
 // A docking port's side, for the player: "left", "right", "top", "bottom".
 const char* PortName(DockSide side);
 // The freight route, in ship `current`'s bridge inspector: its stops, to
@@ -858,6 +861,8 @@ struct AnchorId {
         InspectorOnRequest,
         InspectorRequests,
         InspectorRoute,
+        InspectorRequestsButton,  // the bridge inspector's button to its requests
+        InspectorRouteButton,     // the bridge inspector's button to its freight route
         ShopTech,            // `index`: the tech
         ShopBuy,             // `index`: the tech picked
         MapSector,           // `index`: the sector

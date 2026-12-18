@@ -416,7 +416,7 @@ std::vector<TutorialStep> make_steps() {
                                delivered_from_bridge),
                   }),
         make_step("control", "Keeping a factory under control",
-                  "A factory left to run fills the bridge with things you don't need. Click the bridge and add an "
+                  "A factory left to run fills the bridge with things you don't need. Click the bridge, open Requests and add an "
                   "item request: how many of an item to keep. Then click a machine or collector and turn on "
                   "\"run only while requested\": it works only while the bridge holds fewer than asked for. To "
                   "set up several the same way, Shift+right-click one to copy its settings, and Shift+left-click "
@@ -474,7 +474,7 @@ std::vector<TutorialStep> make_steps() {
                   }),
         make_step("freight_route", "Freight routes",
                   "A ship with a freight route flies between sectors on its own. Undock the second ship, build a "
-                  "collector on it belted into its bridge, then give it a route from its inspector: a stop at a "
+                  "collector on it belted into its bridge, then give it a route (click its bridge, then Freight route): a stop at a "
                   "field, and a stop at Home (the star map's Add to this ship's route button adds one). Then "
                   "start it. The ship burns fuel on every jump, so keep fuel cells in its own bridge.",
                   {

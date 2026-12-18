@@ -1,5 +1,5 @@
 // ui_fleet.cpp — the fleet: the fleet panel (right) with a row per ship,
-// docking (in a bridge's inspector), the Route and Build a new ship windows,
+// what a bridge's inspector shows of docking, the Route and Build a new ship windows,
 // and the star map (see ui_internal.h).
 #include "ui/ui_internal.h"
 
@@ -300,23 +300,14 @@ const char* PortName(DockSide side) {
     return "left";
 }
 
-void DrawDocking(Fleet& fleet, const FleetShip& ship) {
+std::string DockedLabel(const Fleet& fleet, const FleetShip& ship) {
     const std::vector<int> group = fleet.group(ship.id);
-    theme::SubHeading("Docking");
-    if (group.size() > 1) {
-        std::string names;
-        for (const int id : group)
-            names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
-        ImGui::TextColored(theme::kTextDim, "Docked: %s", names.c_str());
-    } else {
-        ImGui::TextColored(theme::kTextDim, "Not docked. Docked ships pass items over belts, through their docking "
-                                            "ports, and can't jump.");
-    }
-    ImGui::TextColored(theme::kTextDim, "To dock, click a free docking port on the grid, then a port of another "
-                                        "ship. Click a lane of a docked port to set which way it carries items, or to undock.");
-    if (theme::Button(("Copy " + ship.name + "'s buildings").c_str(), ImVec2(-FLT_MIN, 0.0f)))
-        CopyWholeShip(ship);
-    ImGui::SetItemTooltip("Every building on it, with its settings, to paste onto another ship where it is on this one");
+    if (group.size() <= 1)
+        return "Not docked";
+    std::string names;
+    for (const int id : group)
+        names += (names.empty() ? "" : " + ") + fleet.find(id)->name;
+    return "Docked: " + names;
 }
 
 void DrawRouteEditor(World& world, FleetShip& current) {
@@ -869,7 +860,7 @@ void DrawSectorPanel(World& world, const FleetShip& current, int index, ImVec2 m
             stop.sector = index;
             stops.push_back(stop);
             world.set_route(current.id, stops);
-            InspectBridge(current);
+            InspectBridgeRoute(current);
         }
         ImGui::SetItemTooltip("A stop at %s on %s's freight route (opens its bridge, to edit the route)",
                               s.name.c_str(), current.name.c_str());
