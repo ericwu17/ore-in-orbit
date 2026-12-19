@@ -404,13 +404,14 @@ void AmountLine(const Icon& icon, const std::string& text, ImVec4 color, bool na
     ImGui::TextColored(color, "%s%s%s%s", text.c_str(), named ? " " : "", named ? IconName(icon) : "", suffix);
 }
 
-std::vector<ItemKind> BuildList(const Ship& ship) {
-    const Progress& progress = ship.get_bridge().get_progress();
+std::vector<ItemKind> BuildList(const Pack& pack) {
+    const Progress& progress = pack.get_progress();
+    const Inventory& carried = pack.get_inventory();
     std::vector<ItemKind> list;
     for (int i = 0; i < kItemKindCount; ++i) {
         const ItemKind kind = static_cast<ItemKind>(i);
         if (is_placeable(kind) &&
-            (progress.unlocked(kind) || ship.inventory().count(kind) > 0 || kind == g_build.selected))
+            (progress.unlocked(kind) || carried.count(kind) > 0 || kind == g_build.selected))
             list.push_back(kind);
     }
     return list;

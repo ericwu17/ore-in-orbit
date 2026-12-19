@@ -40,14 +40,14 @@ void DrawHeldBlueprint(const Ship& ship) {
 }
 
 // The build palette: the build list, then what's selected (or held to paste).
-void DrawBuildTab(Ship& ship, Pack& bridge) {
+void DrawBuildTab(Ship& ship, Pack& pack) {
     const float icon = ImGui::GetFrameHeight() * 1.9f;
-    const std::vector<ItemKind> list = BuildList(ship);
+    const std::vector<ItemKind> list = BuildList(pack);
     IconFlow flow;
     flow.Start(icon);
     for (std::size_t i = 0; i < list.size(); ++i) {
         const ItemKind kind = list[i];
-        const int count = bridge.get_inventory().count(kind);
+        const int count = pack.get_inventory().count(kind);
         const char* key =
             i < 9 ? KeyName(static_cast<Action>(static_cast<int>(Action::Build1) + static_cast<int>(i))) : nullptr;
         const std::string amount = ShortCount(count);
@@ -61,7 +61,7 @@ void DrawBuildTab(Ship& ship, Pack& bridge) {
         if (hand && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
             const int n = ImGui::GetIO().KeyShift ? 5 : 1;
             int queued = 0;
-            while (queued < n && bridge.queue_craft(*hand))
+            while (queued < n && pack.queue_craft(*hand))
                 ++queued;
             if (queued > 0)
                 PlayUi(audio::Sound::GameCraftQueued);
@@ -76,7 +76,7 @@ void DrawBuildTab(Ship& ship, Pack& bridge) {
                 ImGui::TextColored(theme::kTextDim, "Key %s", key);
             if (hand) {
                 ImGui::TextColored(theme::kTextDim, "Right click: hand-craft 1 (Shift: 5)");
-                RecipeDetails(*hand, &bridge.get_inventory());
+                RecipeDetails(*hand, &pack.get_inventory());
             } else {
                 ImGui::TextColored(theme::kTextDim, "Made in machines");
             }
@@ -112,7 +112,7 @@ void DrawBuildTab(Ship& ship, Pack& bridge) {
     }
 }
 
-void DrawHandCraftButtons(Pack& bridge, ItemCategory category);
+void DrawHandCraftButtons(Pack& pack, ItemCategory category);
 
 // How tall the craft queue is under the palette: a heading and two rows of
 // jobs, `icon` across.
@@ -123,8 +123,8 @@ float CraftQueueHeight(float icon) {
 
 // The player's craft queue: the job being crafted first, with its progress
 // along the bottom; clicking a job cancels it (a right click, the first).
-void DrawCraftQueue(Pack& bridge, float icon) {
-    const std::deque<CraftJob>& queue = bridge.craft_queue();
+void DrawCraftQueue(Pack& pack, float icon) {
+    const std::deque<CraftJob>& queue = pack.craft_queue();
     const std::string heading =
         queue.empty() ? std::string("Crafting") : "Crafting (" + std::to_string(queue.size()) + ")";
     theme::SectionHeading((heading + "###craft_queue").c_str());
@@ -149,7 +149,7 @@ void DrawCraftQueue(Pack& bridge, float icon) {
         ImGui::PushID(static_cast<int>(i));
         const ImVec2 job_min = ImGui::GetCursorScreenPos();
         const bool clicked = IconButton("##job", RecipeIcon(*job.recipe), icon, i == 0);
-        const bool waiting = i == 0 && bridge.craft_waits_for_room();
+        const bool waiting = i == 0 && pack.craft_waits_for_room();
         if (i == 0) {
             const float progress = static_cast<float>(job.elapsed) / static_cast<float>(job.recipe->ticks);
             const float h = std::max(3.0f, icon * 0.1f);
@@ -173,7 +173,7 @@ void DrawCraftQueue(Pack& bridge, float icon) {
         ImGui::SetItemTooltip("%zu more queued", queue.size() - shown);
     }
     if (cancel)
-        bridge.cancel_craft(*cancel);
+        pack.cancel_craft(*cancel);
 }
 
 }  // namespace
@@ -185,15 +185,15 @@ void DrawBridgePanel(Fleet& fleet, Ship& ship, float width) {
 
     ImGui::BeginChild("##bridge_panel", size, ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    Pack& bridge = fleet.get_pack();
+    Pack& pack = fleet.get_pack();
     // The palette, scrolling over the craft queue, which stays at the bottom.
     const float icon = ImGui::GetFrameHeight() * 1.6f;
     const float queue_h = CraftQueueHeight(icon);
     const float tab_h = std::max(ImGui::GetFrameHeight(), ImGui::GetContentRegionAvail().y - queue_h);
     ImGui::BeginChild("##panel_tab", ImVec2(0.0f, tab_h));
-    DrawBuildTab(ship, bridge);
+    DrawBuildTab(ship, pack);
     ImGui::EndChild();
-    DrawCraftQueue(bridge, icon);
+    DrawCraftQueue(pack, icon);
     ImGui::EndChild();
 }
 

@@ -123,7 +123,7 @@ and what the ghosts lack ("6 ghosts: need 4 Transport belt"), and when
 removals wait for room in the player's inventory.
 
 The player carries an inventory of their own, apart from every bridge:
-the build palette's counts are theirs, and only they hand-craft, from what
+the build palette's list and counts are theirs, and only they hand-craft, from what
 they carry, anywhere. A new game starts it with the starting kit (the fuel
 cells stay in the bridge).
 
