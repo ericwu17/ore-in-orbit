@@ -483,9 +483,13 @@ ImVec4 ButtonText(ButtonKind kind, bool disabled) {
 }
 
 // A button: `label` (and `icon` before it, if any) in a pixel frame. With
-// ImGui::ButtonEx's layout, so it lines up with text beside it.
+// ImGui::ButtonEx's layout, so it lines up with text beside it. With
+// `align_baseline` (ImGuiButtonFlags_AlignTextBaseLine), a button shorter
+// than a frame moves down to the line's text baseline, as ImGui::SmallButton
+// does, so it sits centered in a table row of framed text.
 bool FramedButton(const char* label, ImVec2 size_arg, ButtonKind kind, const PixelIcon* icon,
-                  std::optional<ImGuiDir> arrow = std::nullopt, bool clickable = true) {
+                  std::optional<ImGuiDir> arrow = std::nullopt, bool clickable = true,
+                  bool align_baseline = false) {
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     if (window->SkipItems)
         return false;
@@ -499,7 +503,9 @@ bool FramedButton(const char* label, ImVec2 size_arg, ButtonKind kind, const Pix
     const float gap = icon && text.x > 0.0f ? style.ItemInnerSpacing.x : 0.0f;
     const float content_w = arrow ? g.FontSize : icon_w + gap + text.x;
     const float content_h = std::max(icon ? 16.0f * icon_scale : 0.0f, text.y);
-    const ImVec2 pos = window->DC.CursorPos;
+    ImVec2 pos = window->DC.CursorPos;
+    if (align_baseline && style.FramePadding.y < window->DC.CurrLineTextBaseOffset)
+        pos.y += window->DC.CurrLineTextBaseOffset - style.FramePadding.y;
     const ImVec2 size = ImGui::CalcItemSize(size_arg, content_w + style.FramePadding.x * 2.0f,
                                             std::max(content_h, text.y) + style.FramePadding.y * 2.0f);
     const ImRect bb(pos, ImVec2(pos.x + size.x, pos.y + size.y));
@@ -563,7 +569,8 @@ void IconHoverButton(PixelIcon icon, const char* label, ButtonKind kind) {
 
 bool SmallButton(const char* label) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0.0f));
-    const bool pressed = FramedButton(label, ImVec2(0.0f, 0.0f), ButtonKind::Normal, nullptr);
+    const bool pressed = FramedButton(label, ImVec2(0.0f, 0.0f), ButtonKind::Normal, nullptr, std::nullopt, true,
+                                      /*align_baseline=*/true);
     ImGui::PopStyleVar();
     return pressed;
 }
