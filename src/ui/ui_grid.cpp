@@ -1221,7 +1221,8 @@ void KeepViewSteady(Camera& cam, Fleet& fleet, int shown, std::vector<Shown>& vi
 // The player is a little quadcopter drone. The simulation walks them at a
 // steady speed; the drone is drawn gliding after where they are (a spring,
 // a little under-damped: it eases off, and overshoots a touch as it
-// stops), tilted the way it's flying, bobbing as it hovers. The camera eases
+// stops), tilted the way it's flying (or, held still against the edge of
+// the hull, the way it's being flown), bobbing as it hovers. The camera eases
 // after the drone (it can't keep it exactly in the middle any more). All of
 // it is drawing only: reach and building go by where the simulation has
 // them.
@@ -1288,10 +1289,12 @@ ImVec2 HoverCamera() {
 }
 
 // Which way the drone tilts on screen (each -1, 0 or 1): toward the way it's
-// flying, to the nearest eighth of a turn, or level when it's (nearly) still.
-std::pair<int, int> DroneTilt(ImVec2 vel) {
+// flying, to the nearest eighth of a turn; when it's (nearly) still, toward
+// `held`, the way the keys fly it on screen (so it keeps leaning into an
+// edge of the hull it can't pass), or level if none are held.
+std::pair<int, int> DroneTilt(ImVec2 vel, GridPos held) {
     if (std::hypot(vel.x, vel.y) < kTiltSpeed)
-        return {0, 0};
+        return {held.x, held.y};
     const float angle = std::atan2(vel.y, vel.x);
     const int octant = (static_cast<int>(std::lround(angle / 0.78539816f)) + 8) % 8;
     static constexpr int kX[8] = {1, 1, 0, -1, -1, -1, 0, 1};
@@ -1487,11 +1490,14 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
             player_shown = &s;
     // In remote view, they stand still and the pan keys pan.
     const Shown* walker = g_fleet.remote ? nullptr : player_shown;
+    GridPos walking_on_screen{0, 0};  // which way the keys walk them, on screen
     {
         const ImVec2 keys = KeyPanDelta();  // which way the view would pan: the other way from walking
         const GridPos screen{keys.x < 0.0f ? 1 : keys.x > 0.0f ? -1 : 0, keys.y < 0.0f ? 1 : keys.y > 0.0f ? -1 : 0};
         const GridPos way = walker ? turn_step(screen, 4 - g_camera.turns) : GridPos{0, 0};
         world.set_walk(way.x, way.y);
+        if (walker)
+            walking_on_screen = screen;
         if (way.x != 0 || way.y != 0)
             TutorialSignalUi(TutorialSignal::Panned);
     }
@@ -1838,7 +1844,7 @@ void DrawShipGrid(World& world, int shown, ImVec2 avail) {
         }
         const ImVec2 drone(view_origin.x + g_hover.pos.x * cell, view_origin.y + g_hover.pos.y * cell);
         DrawBeams(draw, view, &drone, view_origin, cell);
-        const auto [tx, ty] = DroneTilt(g_hover.vel);
+        const auto [tx, ty] = DroneTilt(g_hover.vel, walking_on_screen);
         DrawDrone(draw, drone, cell, tx, ty);
     } else {
         DrawBeams(draw, view, nullptr, view_origin, cell);

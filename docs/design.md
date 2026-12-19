@@ -61,7 +61,8 @@ fleet's hulls, and every building placed or removed is placed or removed
 by it. A new game starts it just below the flagship's bridge. W A S D fly
 it, 8 cells a second, the way the keys point on screen (whichever way the
 view is turned). It's drawn gliding: it eases into a flight and drifts a
-touch past where it stops, tilts the way it's flying, and bobs as it
+touch past where it stops, tilts the way it's flying (and keeps leaning
+the way it's flown while held against the edge of a hull), and bobs as it
 hovers; the view eases after it, a little behind and looking ahead (it
 zooms about the point it looks at). The glide is only drawn: where it builds from, and its reach,
 go by where it really is. They walk anywhere on a ship's hull, its docking ports included, and
