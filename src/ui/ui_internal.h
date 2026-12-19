@@ -645,10 +645,11 @@ std::string Fraction(int have, int need);
 // nothing can be hovered.
 void AmountLine(const Icon& icon, const std::string& text, ImVec4 color, bool named, const char* suffix = "");
 
-// The placeable items in the build list: every one unlocked, plus any in
-// the inventory and the selected one, in a fixed order, so that the first
-// nine, which get the number keys, only move when a delivery unlocks more.
-std::vector<ItemKind> BuildList(const Ship& ship);
+// The placeable items in the build list: every one unlocked, plus any the
+// player carries in their pack and the selected one, in a fixed order, so
+// that the first nine, which get the number keys, only move when a tech
+// unlocks more or the player picks up a building they haven't unlocked.
+std::vector<ItemKind> BuildList(const Pack& pack);
 
 // The bridge's hand-crafting recipe for `kind`, or null if it's only made
 // in machines.

@@ -66,8 +66,9 @@
 - **[ / ]**: show the previous / next ship of the fleet in remote view (or
   click its row in the fleet panel; double-click a row to rename the ship).
 - **1–9**: pick the item to build. The palette lists every building
-  unlocked, in a fixed order (faded when the player has none), so
-  the keys stay put. **R** / **Shift+R**: turn what's being built (or a
+  unlocked, plus any the player carries that isn't, in a fixed order
+  (faded when the player has none), so the keys stay put: what a bridge
+  holds never adds or moves one. **R** / **Shift+R**: turn what's being built (or a
   blueprint being pasted) clockwise / back.
 - **Q** over a building: pick it to build, facing the same way and with its
   settings for new ones. **Q** anywhere else, or the selected item's key or

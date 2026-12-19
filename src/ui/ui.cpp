@@ -644,7 +644,6 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
     }
 
     FleetShip& current = CurrentShip(world.get_fleet());
-    Ship& ship = current.ship;
     // The ship under the mouse: the one shown, or one docked with it.
     FleetShip* hovered_ship = world.get_fleet().find(g_build.hover_ship);
     const std::vector<int> group = world.get_fleet().group(current.id);
@@ -667,7 +666,7 @@ void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesyst
                 ViewRemotely(current.id);
             ShowStarMap(false);
         }
-        const std::vector<ItemKind> list = BuildList(ship);
+        const std::vector<ItemKind> list = BuildList(world.get_fleet().get_pack());
         for (std::size_t i = 0; i < std::min<std::size_t>(list.size(), 9); ++i)
             if (ActionPressed(static_cast<Action>(static_cast<int>(Action::Build1) + static_cast<int>(i))))
                 ToggleSelected(list[i]);
