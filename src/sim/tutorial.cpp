@@ -297,20 +297,21 @@ TutorialStep make_step(const char* id, const char* title, const char* text, std:
 std::vector<TutorialStep> make_steps() {
     return {
         make_step("look_around", "Find your way around",
-                  "Your flagship is the ship in the middle of the screen, and the figure below its bridge is "
-                  "you, its engineer. Hold W A S D to walk the hull: the view follows you. Scroll the mouse "
+                  "Your flagship is the ship in the middle of the screen, and the little yellow drone below its "
+                  "bridge is you. Hold W A S D to fly it over the hull: the view stays on you. Scroll the mouse "
                   "wheel to zoom, and press , or . to turn the view a quarter. The bar along the bottom always "
                   "lists the keys that do something right now.",
                   {
                       by_signal("zoom", "Zoom with the mouse wheel", {Signal::Zoomed}),
-                      by_signal("pan", "Walk with W A S D", {Signal::Panned}),
+                      by_signal("pan", "Fly with W A S D", {Signal::Panned}),
                       by_signal("turn", "Turn the view with , or .", {Signal::TurnedView}),
                   }),
         make_step("starting_kit", "Your inventory and the bridge",
                   "You carry an inventory of your own, of 40 slots, each holding a stack of one item: every "
                   "building you place comes out of it, and the starting kit is in it. The bridge, the big square "
                   "in the middle of the ship, has 36 slots of its own: it's where your factory's belts deliver, "
-                  "and you take what it holds by hand. Press E to open your inventory and see what you carry.",
+                  "and you take what it holds by hand. Once every slot is full, it takes nothing more from its "
+                  "belts. Press E to open your inventory and see what you carry.",
                   {
                       by_signal("open_cargo", "Open your inventory (E), or click the bridge",
                                 {Signal::OpenedCargo, Signal::InspectedBridge}),
@@ -319,12 +320,12 @@ std::vector<TutorialStep> make_steps() {
                   "Click to place, right-click to remove, within your reach: the ring round you while you build. "
                   "Pick the transport belt in the build palette on the left (or press its number key), then click on the hull to "
                   "place one; hold the button and drag to lay a line, and press R to turn it first. Click "
-                  "beyond the ring and a ghost goes down instead: you build it as soon as you walk close. "
+                  "beyond the ring and a ghost goes down instead: your drone builds it as soon as you fly close. "
                   "Right-click any building to remove it: it goes back into your inventory, with whatever was "
                   "inside it, so a mistake costs nothing. Ctrl+Z undoes too.",
                   {
                       by_check("place_belt", "Place a transport belt", placed_belt),
-                      by_signal("plan_ghost", "Click beyond your reach to place a ghost, then walk to it",
+                      by_signal("plan_ghost", "Click beyond your reach to place a ghost, then fly to it",
                                 {Signal::PlannedGhost}),
                       by_signal("remove", "Right-click a building to remove it", {Signal::RemovedBuilding}),
                   }),
@@ -351,10 +352,10 @@ std::vector<TutorialStep> make_steps() {
                   },
                   {IronPlate, CopperPlate}),
         make_step("hand_crafting", "Hand-crafting",
-                  "You craft items by hand from what's in your own inventory. Walk up to the bridge, click it, "
+                  "You craft items by hand from what's in your own inventory. Fly up to the bridge, click it, "
                   "and click its iron and copper plates to take them. Then open your inventory (E) and click Gear (2 "
-                  "iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow. Later, "
-                  "we will see how to craft items in fabricators",
+                  "iron plates), then Circuit (an iron plate and a copper plate). Hand-crafting is slow: next, "
+                  "a fabricator will craft for you.",
                   {
                       by_signal("take_plates", "Take plates from the bridge (click it, then click them)",
                                 {Signal::TookItems}),
@@ -453,8 +454,10 @@ std::vector<TutorialStep> make_steps() {
         make_step("second_ship", "A second ship",
                   "More ships mean more room for factories. Open Build a new ship from the fleet panel, pick the "
                   "Skiff (you've been given what it costs), and launch it onto one of the flagship's docking "
-                  "ports. Switch to it with its tab, or [ and ], and build something on it: while docked, it "
-                  "builds from the flagship's bridge.",
+                  "ports. Fly across the docking port onto it and build something there: every ship builds "
+                  "from your inventory. To see a ship from afar, press V (or click its row in the fleet panel) "
+                  "for remote view: what you build there goes down as ghosts, for your drone to build once you "
+                  "fly over. V again brings you back.",
                   {
                       by_signal("open_build_ship", "Open Build a new ship", {Signal::OpenedBuildShip}),
                       by_check("launch", "Launch a Skiff", two_ships),
@@ -464,8 +467,9 @@ std::vector<TutorialStep> make_steps() {
         make_step("docking", "Docking",
                   "Docked ships pass items through the lanes of the ports they're docked at. Click a lane of the "
                   "docked port and set which way it carries items, then belt something into it to send it "
-                  "across. Undock from the same pop-up, then dock again: click a free docking port, and pick a "
-                  "port of the other ship to dock with. Docked ships can't jump: undock first.",
+                  "across. Undock from the same pop-up (you go with whichever ship you're aboard), then dock "
+                  "again: click a free docking port, and pick a port of the other ship to dock with. Docked "
+                  "ships can't jump: undock first.",
                   {
                       by_check("open_lane", "Open a lane between the two ships", lane_open),
                       by_check("send_across", "Send an item across", sent_across),
@@ -473,10 +477,13 @@ std::vector<TutorialStep> make_steps() {
                       by_check("dock_again", "Dock them again by clicking a free port", docked_again),
                   }),
         make_step("freight_route", "Freight routes",
-                  "A ship with a freight route flies between sectors on its own. Undock the second ship, build a "
-                  "collector on it belted into its bridge, then give it a route (click its bridge, then Freight route): a stop at a "
-                  "field, and a stop at Home (the star map's Add to this ship's route button adds one). Then "
-                  "start it. The ship burns fuel on every jump, so keep fuel cells in its own bridge.",
+                  "A ship with a freight route flies between sectors on its own. While it's still docked, fly "
+                  "onto the second ship and build a collector on it, belted into its bridge. It burns fuel on "
+                  "every jump from its own bridge, so take some fuel cells from the flagship's bridge, then click "
+                  "the second ship's bridge and click them in your slots to put them in. Fly back to the "
+                  "flagship, or you'll leave with the ship. Then give it a route (click its bridge, then Freight route): a stop at "
+                  "a field, and a stop at Home (the star map's Add to this ship's route button adds one). Start "
+                  "it, and it undocks on its own.",
                   {
                       by_check("miner", "Build a collector on the second ship, belted into its bridge", miner),
                       by_check("route", "Give it a route with a stop at a field and a stop at Home", field_route),
@@ -485,8 +492,9 @@ std::vector<TutorialStep> make_steps() {
                   {}, {{AsteroidCollector, 2}, {TransportBelt, 20}, {ItemKind::Unloader, 1}}),
         make_step("scaling_up", "Scaling up",
                   "Once part of a factory works, copy it rather than building it again. Press Ctrl+C and drag a "
-                  "box over the buildings to copy, then Ctrl+V to paste it, on this ship or another; the bridge "
-                  "must hold the buildings it needs. The Blueprint library (B) keeps copies to use later.",
+                  "box over the buildings to copy, then Ctrl+V to paste it, on this ship or another. A paste "
+                  "goes down as ghosts, which your drone builds from your inventory as you fly over them. The "
+                  "Blueprint library (B) keeps copies to use later.",
                   {
                       by_signal("copy", "Copy part of a ship", {Signal::CopiedBlueprint}),
                       by_signal("paste", "Paste it", {Signal::PastedBlueprint}),
@@ -780,8 +788,9 @@ void Tutorial::build_failed(BuildResult result) {
         offer_hint({kBuildNoHull, "Buildings go only on the ship's hull, whose shape its layout fixes.", 0, {}});
     else if (result == BuildResult::NoneInInventory)
         offer_hint({kBuildNoneLeft,
-                    "None of those left in your inventory. Hand-craft more in your inventory (E), right-click "
-                    "the palette icon, or take some from the bridge (click it, then click them).",
+                    "You have none of those, so it went down as a ghost: it's built once you have one. Hand-craft "
+                    "more in your inventory (E), right-click the palette icon, or take some from the bridge (click "
+                    "it, then click them).",
                     0,
                     {}});
 }

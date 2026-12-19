@@ -26,21 +26,23 @@ the outline. Nothing is locked: anything the game allows can be done, in
 any order, and tasks already done tick at once. A step done plays a short
 sound, and its grant, if it has one, lands in the player's inventory.
 
-The 18 steps: finding your way around (walking the player); the player's
-inventory and the bridge; placing and removing (click to place,
+The 18 steps: finding your way around (flying the player's drone); the
+player's inventory and the bridge; placing and removing (click to place,
 right-click to remove, and a ghost beyond reach); a first
 collector and belts; smelting; hand-crafting (taking plates from the
 bridge by hand first); assembly (a fabricator set to
 circuits, fed by two belts); hand-crafting more machines (two collectors, a
 solar furnace and a fabricator); the first delivery; the Shop (the tech
 tree: buying Unloading); unloaders; keeping a factory under control; the
-star map; jumping (to the carbon field and back); a second ship; docking;
-freight routes (starting one is enough); and scaling up (copying and
-pasting). Along the way, the
+star map; jumping (to the carbon field and back); a second ship (flying
+across to build on it, and remote view); docking; freight routes (fuel in
+the ship's own bridge; starting one is enough); and scaling up (copying
+and pasting, as ghosts). Along the way, the
 panel gives one-off hints when something goes wrong: a machine with no
 recipe, a collector with a full buffer or nothing to gather, an unloader
 with no storage behind it, a provider away from Home, a jump without the
-fuel for it or while docked, a building off the hull or none left to place.
+fuel for it or while docked, a building off the hull, or one placed in
+reach that went down as a ghost for want of it.
 After the last step, an outro says what comes next, then offers the main
 menu or keeping on playing: the world goes on as an ordinary game.
 

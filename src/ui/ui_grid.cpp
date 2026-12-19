@@ -428,14 +428,17 @@ void BuildDrag(World& world, Ship& ship, BuildHistory& history, const Placement&
         const Direction facing = pl.local_direction(build.facing);
         const GridPos anchor = AnchorAt(pl, pl.cell(p), footprint_of(kind, facing));
         const GridSize size = footprint_of(kind, facing);
-        if (!InReach(world, build.drag_ship, anchor, size) ||
-            ship.can_place(kind, anchor, facing) == BuildResult::NoneInInventory) {
+        const bool in_reach = InReach(world, build.drag_ship, anchor, size);
+        if (!in_reach || ship.can_place(kind, anchor, facing) == BuildResult::NoneInInventory) {
             history.touch_ghost(plans, anchor);
             result = plans.plan(ship, GhostPiece(kind, anchor, facing));
             if (result == BuildResult::Ok && plans.ghost_at(anchor)) {
                 build.drag_placed.push_back(anchor);
                 PlayUi(audio::Sound::BuildBlueprintPlace, 0.6f);
                 TutorialSignalUi(TutorialSignal::PlannedGhost);
+                // In reach, it's a ghost only for want of the building.
+                if (in_reach)
+                    TutorialBuildFailed(BuildResult::NoneInInventory);
             }
             prev = p;
             continue;

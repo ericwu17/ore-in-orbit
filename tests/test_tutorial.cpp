@@ -217,7 +217,7 @@ void test_signals() {
     assert(done(world, "open_shop"));
 }
 
-// Steps advance in order, each grant landing in the flagship's bridge once;
+// Steps advance in order, each grant landing in the player's inventory once;
 // skipping a step starts the next with its grant; skipping the last
 // finishes the tutorial.
 void test_steps_and_grants() {
