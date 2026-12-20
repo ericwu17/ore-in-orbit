@@ -192,9 +192,13 @@ bool bought_unloading(const TutorialContext& c) {
     return c.world.get_fleet().get_progress().bought(tech_index("Unloading"));
 }
 
+// An unloader against a bridge, set to take one item: one with none set
+// takes everything, fuel cells too, and jams the belt with what nothing
+// downstream takes.
 bool unloader_on_bridge(const TutorialContext& c) {
     return any_building(c.world, [](const FleetShip& s, GridPos p, const Building& b) {
-        return dynamic_cast<const Unloader*>(&b) && s.ship.unload_source(p) == &s.ship.get_bridge();
+        const auto* u = dynamic_cast<const Unloader*>(&b);
+        return u && u->get_filter() && s.ship.unload_source(p) == &s.ship.get_bridge();
     });
 }
 bool delivered_from_bridge(const TutorialContext& c) {
@@ -207,9 +211,19 @@ bool requested(const TutorialContext& c) {
             return true;
     return false;
 }
+// A machine or collector running only while requested, whose own product
+// its ship's bridge requests: one whose product isn't requested stays off
+// for good.
 bool only_when_requested(const TutorialContext& c) {
-    return any_of_type<Machine>(c.world, [](const Machine& m) { return m.get_only_when_requested(); }) ||
-           any_of_type<Collector>(c.world, [](const Collector& k) { return k.get_only_when_requested(); });
+    return any_building(c.world, [](const FleetShip& s, GridPos, const Building& b) {
+        const Bridge& bridge = s.ship.get_bridge();
+        if (const auto* m = dynamic_cast<const Machine*>(&b))
+            return m->get_only_when_requested() && m->get_recipe() &&
+                   bridge.request_for(m->get_recipe()->outputs.front().kind).has_value();
+        if (const auto* k = dynamic_cast<const Collector*>(&b))
+            return k->get_only_when_requested() && bridge.request_for(k->get_target()).has_value();
+        return false;
+    });
 }
 
 bool reached_target(const TutorialContext& c) {
@@ -221,7 +235,13 @@ bool carbon_there(const TutorialContext& c) {
     const FleetShip& flag = c.world.get_fleet().flagship();
     return t && flag.sector == *t && !flag.in_transit() && more_than_at_start(c, Carbon);
 }
-bool fuel_cells(const TutorialContext& c) { return machine_making(c.world, FuelCell); }
+// A fabricator has made a fuel cell: carbon reached it, not just its recipe
+// set.
+bool fuel_cells(const TutorialContext& c) {
+    return any_of_type<Machine>(c.world, [](const Machine& m) {
+        return m.get_recipe() && m.get_recipe()->outputs.front().kind == FuelCell && m.crafts_finished() > 0;
+    });
+}
 bool back_home(const TutorialContext& c) {
     if (!c.done("jump_there"))
         return false;
@@ -271,9 +291,25 @@ bool field_route(const TutorialContext& c) {
     }
     return false;
 }
+// Ship `s` holds enough fuel cells (in its thrusters and bridge) to charge
+// every thruster for a jump.
+bool fuelled(const FleetShip& s) {
+    int room = 0;
+    for (const Thruster* t : s.ship.thrusters())
+        room += t->room();
+    return !s.ship.thrusters().empty() && s.ship.inventory().count(FuelCell) >= room;
+}
+bool fuel_aboard(const TutorialContext& c) {
+    for (const std::unique_ptr<FleetShip>& s : c.world.get_fleet().get_ships())
+        if (!is_flagship(c.world, *s) && fuelled(*s))
+            return true;
+    return false;
+}
+// A route running on a ship the player isn't aboard: one started with the
+// player aboard takes them along.
 bool route_running(const TutorialContext& c) {
     for (const std::unique_ptr<FleetShip>& s : c.world.get_fleet().get_ships())
-        if (s->route.running)
+        if (s->route.running && c.world.get_player().ship != s->id)
             return true;
     return false;
 }
@@ -331,8 +367,11 @@ std::vector<TutorialStep> make_steps() {
                   }),
         make_step("first_collector", "First collector and belts",
                   "Asteroid collectors gather raw resources from the sector the ship is in. Place one on the "
-                  "hull, then lay a line of belts from it to the bridge, with the arrows pointing toward the "
-                  "bridge. A collector stops when its buffer is full, so always give it a belt out.",
+                  "hull, then lay a line of belts from it to the bridge. Belts carry items the way their arrows "
+                  "point, and a building puts its output on any belt beside it that leads away from it. Lay a "
+                  "line in one drag: it turns its corners as you go, while a belt placed on its own keeps the "
+                  "way it faced (R turns it). A collector stops when its buffer is full, so always give it a "
+                  "belt out. If a line stops, click its buildings: each says what it's waiting for.",
                   {
                       by_check("place_collector", "Place an asteroid collector", has_collector),
                       by_check("belt_to_bridge", "Belt its ore into the bridge", ore_in_bridge),
@@ -376,7 +415,8 @@ std::vector<TutorialStep> make_steps() {
         make_step("craft_machines", "More machines",
                   "The first delivery needs a bigger factory. In your inventory (E), hand-craft two asteroid "
                   "collectors, a solar furnace and a fabricator (right-clicking a building in the build palette "
-                  "crafts one too). Collectors and fabricators take plates, gears and circuits. A solar furnace "
+                  "crafts one too). Collectors and fabricators take plates, gears and circuits: craft the gears "
+                  "and circuits first, as hand-crafting makes only what you ask for. A solar furnace "
                   "takes silica and iron ore: aim a collector at silica and belt it into the bridge, with some "
                   "iron ore, then take them from the bridge by hand. Later on, set a fabricator to the machine you need and let it build them for you: "
                   "it's much faster than crafting each one by hand.",
@@ -390,8 +430,13 @@ std::vector<TutorialStep> make_steps() {
         make_step("first_delivery", "The first delivery",
                   "Home pays currency for deliveries, and currency buys new technology. Open the Deliveries list "
                   "on the top bar to see what's asked for. Place the provider, and belt the items asked for into "
-                  "it: it hands them over while the ship is at Home. Put the machines you just made to work on "
-                  "more plate and component lines, so the delivery fills faster.",
+                  "it: it hands them over while the ship is at Home. It can't be filled by hand, and the "
+                  "bridge's stock can't reach it until you have unloaders (two steps on), so belt your lines "
+                  "straight into it: a second belt out of a furnace sends it half the plates, and a fabricator "
+                  "set to Gear, fed from the iron line, makes the gears. Put the machines you just made to work "
+                  "on more lines, so it fills faster. A provider takes only what a delivery still wants: the "
+                  "rest waits on its belt. Once the act's deliveries are made, the standing quotas below them "
+                  "take your goods instead, and pay too.",
                   {
                       by_signal("open_deliveries", "Open the Deliveries list", {Signal::OpenedDeliveries}),
                       by_check("place_provider", "Place the provider", has_provider),
@@ -408,31 +453,40 @@ std::vector<TutorialStep> make_steps() {
                   }),
         make_step("unloaders", "Unloaders",
                   "An unloader takes items out of the bridge (or a cargo hold) behind it and puts them on the "
-                  "belt in front. Hand-craft one, place it against the bridge, facing away from it, and belt its "
-                  "output into the provider. Click it to choose which item it takes. Now the bridge's stock can "
-                  "feed deliveries and machines.",
+                  "belt in front. Hand-craft one, place it against the bridge, facing away from it, then click "
+                  "it and pick the item it takes, before you belt it anywhere: one with no item picked takes "
+                  "everything, fuel cells too. A belt carrying something nothing at its end will take is jammed "
+                  "for good: right-click its belts to pick them up, with what they carry, and lay them again. "
+                  "Belt the unloader into the provider. Now the bridge's stock can feed deliveries and "
+                  "machines.",
                   {
-                      by_check("place_unloader", "Place an unloader against the bridge", unloader_on_bridge),
+                      by_check("place_unloader", "Place an unloader against the bridge, set to one item",
+                               unloader_on_bridge),
                       by_check("deliver_from_bridge", "Unload from the bridge into the provider",
                                delivered_from_bridge),
                   }),
         make_step("control", "Keeping a factory under control",
-                  "A factory left to run fills the bridge with things you don't need. Click the bridge, open Requests and add an "
-                  "item request: how many of an item to keep. Then click a machine or collector and turn on "
-                  "\"run only while requested\": it works only while the bridge holds fewer than asked for. To "
-                  "set up several the same way, Shift+right-click one to copy its settings, and Shift+left-click "
-                  "the others to paste them.",
+                  "A factory left to run fills the bridge with things you don't need. Click the bridge, open "
+                  "Requests and add an item request: how many of an item to keep. Then click the machine or "
+                  "collector that makes that very item and turn on \"run only while requested\": it works only "
+                  "while the bridge holds fewer than asked for. Each follows its own product: a copper ore "
+                  "collector waits on a request for copper ore, not copper plate. To set up several the same "
+                  "way, Shift+right-click one to copy its settings, and Shift+left-click others doing the same "
+                  "job to paste them. A paste brings the recipe, or the ore gathered, along: pasted onto the "
+                  "wrong building, Ctrl+Z undoes it.",
                   {
                       by_check("request", "Set an item request on the bridge", requested),
                       by_check("only_when_requested",
-                               "Turn on \"run only while requested\" for a machine or collector", only_when_requested),
+                               "Turn on \"run only while requested\" where the bridge requests what it makes",
+                               only_when_requested),
                       by_signal("paste_settings", "Paste settings onto another building (Shift+click)",
                                 {Signal::PastedSettings}),
                   }),
         make_step("star_map", "The star map",
-                  "Every sector has its own reserves of each ore, and they run out. Open the star map (M), hover "
-                  "a sector to see what it holds, then click the carbon field nearest Home. Carbon is what fuel "
-                  "cells are made from.",
+                  "Every sector has its own reserves of each ore, and they run out. Home's are only a starter "
+                  "stock; every other sector has a field, a rich deposit of one ore that collectors gather 50% "
+                  "faster. Open the star map (M), hover a sector to see what it holds, then click the carbon "
+                  "field nearest Home. Carbon is what fuel cells are made from.",
                   {
                       by_signal("open_map", "Open the star map", {Signal::OpenedMap}),
                       by_signal("hover_sector", "Hover a sector to see its reserves", {Signal::HoveredSector}),
@@ -440,17 +494,19 @@ std::vector<TutorialStep> make_steps() {
                                 {Signal::SelectedTargetSector}),
                   }),
         make_step("jump", "Jumping",
-                  "A jump needs every thruster fully charged, and they refill from the fuel cells in the bridge. "
-                  "Always keep enough fuel cells to jump home again. With the carbon field picked on the star "
-                  "map, press Jump. Once there, aim a collector at carbon and belt it into the bridge, set a "
-                  "fabricator to Fuel cell to turn carbon into fuel, then jump back to Home.",
+                  "A jump needs every thruster fully charged, and they refill from the fuel cells in the bridge: "
+                  "a Skiff's jump takes 20. Always keep enough to jump home again. With the carbon field picked "
+                  "on the star map, press Jump. Once there, aim a collector at carbon and belt it into the "
+                  "bridge. To turn it into fuel, place an unloader against the bridge set to Carbon, belt it "
+                  "into a fabricator set to Fuel cell, and belt the cells back into the bridge. Then jump back "
+                  "to Home.",
                   {
                       by_check("jump_there", "Jump to the carbon field", reached_target),
                       by_check("gather_carbon", "Gather carbon there", carbon_there),
-                      by_check("fuel_cell", "Set a fabricator to Fuel cell", fuel_cells),
+                      by_check("fuel_cell", "Make a fuel cell in a fabricator", fuel_cells),
                       by_check("jump_home", "Jump back to Home", back_home),
                   },
-                  {Carbon}),
+                  {Carbon}, {{ItemKind::Unloader, 1}, {FabricatorMk1, 1}, {TransportBelt, 20}}),
         make_step("second_ship", "A second ship",
                   "More ships mean more room for factories. Open Build a new ship from the fleet panel, pick the "
                   "Skiff (you've been given what it costs), and launch it onto one of the flagship's docking "
@@ -466,8 +522,9 @@ std::vector<TutorialStep> make_steps() {
                   {}, {}, true),
         make_step("docking", "Docking",
                   "Docked ships pass items through the lanes of the ports they're docked at. Click a lane of the "
-                  "docked port and set which way it carries items, then belt something into it to send it "
-                  "across. Undock from the same pop-up (you go with whichever ship you're aboard), then dock "
+                  "docked port and set which way it carries items. To send something across, place an unloader "
+                  "against the flagship's bridge, set it to an item such as iron plate, and belt it into the "
+                  "lane. Undock from the lane's pop-up (you go with whichever ship you're aboard), then dock "
                   "again: click a free docking port, and pick a port of the other ship to dock with. Docked "
                   "ships can't jump: undock first.",
                   {
@@ -475,21 +532,24 @@ std::vector<TutorialStep> make_steps() {
                       by_check("send_across", "Send an item across", sent_across),
                       by_check("undock", "Undock the two ships", undocked),
                       by_check("dock_again", "Dock them again by clicking a free port", docked_again),
-                  }),
+                  },
+                  {}, {{ItemKind::Unloader, 1}, {TransportBelt, 20}}),
         make_step("freight_route", "Freight routes",
-                  "A ship with a freight route flies between sectors on its own. While it's still docked, fly "
-                  "onto the second ship and build a collector on it, belted into its bridge. It burns fuel on "
-                  "every jump from its own bridge, so take some fuel cells from the flagship's bridge, then click "
-                  "the second ship's bridge and click them in your slots to put them in. Fly back to the "
-                  "flagship, or you'll leave with the ship. Then give it a route (click its bridge, then Freight route): a stop at "
-                  "a field, and a stop at Home (the star map's Add to this ship's route button adds one). Start "
-                  "it, and it undocks on its own.",
+                  "A ship with a freight route flies between sectors on its own: this is how a fleet gathers ore "
+                  "once Home's runs low. While it's still docked, fly onto the second ship and build a collector "
+                  "on it, belted into its bridge. It burns fuel cells from its own bridge on every jump, so take "
+                  "at least 20 from the flagship's bridge (click it, then click them), click the second ship's "
+                  "bridge and click them in your slots to put them in. Then give it a route (click its bridge, "
+                  "then Freight route): a stop at a field, and a stop at Home (the star map's Add to this ship's "
+                  "route button adds one). Fly back to the flagship before you start it: it undocks on its own, "
+                  "and takes along whoever is aboard.",
                   {
                       by_check("miner", "Build a collector on the second ship, belted into its bridge", miner),
+                      by_check("fuel", "Put the fuel cells for a jump in its bridge", fuel_aboard),
                       by_check("route", "Give it a route with a stop at a field and a stop at Home", field_route),
-                      by_check("start_route", "Start the route", route_running),
+                      by_check("start_route", "Start the route from the flagship, not aboard", route_running),
                   },
-                  {}, {{AsteroidCollector, 2}, {TransportBelt, 20}, {ItemKind::Unloader, 1}}),
+                  {}, {{AsteroidCollector, 2}, {TransportBelt, 20}}),
         make_step("scaling_up", "Scaling up",
                   "Once part of a factory works, copy it rather than building it again. Press Ctrl+C and drag a "
                   "box over the buildings to copy, then Ctrl+V to paste it, on this ship or another. A paste "

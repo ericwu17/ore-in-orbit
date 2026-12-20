@@ -153,6 +153,10 @@ std::vector<AnchorId> AnchorsFor(const World& world, std::string_view step, std:
         return {};
     }
     if (step == "freight_route") {
+        // Starting the route takes along whoever is aboard.
+        const int aboard = world.get_player().ship;
+        if (task == "start_route" && aboard != world.get_fleet().flagship().id)
+            note = "You're aboard the second ship: fly back to the flagship before you start its route.";
         if (task == "route")
             return {At(Kind::InspectorRoute), At(Kind::MapAddToRoute), At(Kind::InspectorRouteButton)};
         return {};
@@ -341,6 +345,17 @@ void DrawTutorialPanel(World& world, ImVec2 grid_min, float banners_h) {
 
     if (!t.folded) {
         ImGui::TextColored(theme::kTextDim, "%s", step->text);
+        // What the step put in the player's inventory as it started, said
+        // so it isn't a surprise.
+        if (!step->grant.empty() || step->grant_skiff) {
+            std::string given = "In your inventory for this step: ";
+            for (std::size_t i = 0; i < step->grant.size(); ++i)
+                given += (i ? ", " : "") + std::to_string(step->grant[i].count) + " x " +
+                         LowerItemName(step->grant[i].kind);
+            if (step->grant_skiff)
+                given += step->grant.empty() ? "what a Skiff costs" : ", and what a Skiff costs";
+            ImGui::TextColored(theme::kTeal, "%s.", given.c_str());
+        }
         ImGui::Spacing();
         bool current_found = false;
         for (std::size_t i = 0; i < step->tasks.size(); ++i) {

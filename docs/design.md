@@ -24,7 +24,13 @@ top-bar button, an inspector setting, a sector on the map, a tech in the
 Shop. Nothing on the ship view itself is outlined, and nothing points at
 the outline. Nothing is locked: anything the game allows can be done, in
 any order, and tasks already done tick at once. A step done plays a short
-sound, and its grant, if it has one, lands in the player's inventory.
+sound, and its grant, if it has one, lands in the player's inventory; the
+panel says what it gave ("In your inventory for this step: 20 x transport
+belt..."). Tasks tick on what works, not on a setting alone: an unloader
+set to one item (one with none takes everything, fuel cells too), a
+machine or collector on request whose own product the bridge requests, a
+fuel cell actually made, the fuel for a jump in the second ship's bridge,
+and its route started with the player not aboard.
 
 The 18 steps: finding your way around (flying the player's drone); the
 player's inventory and the bridge; placing and removing (click to place,
@@ -34,16 +40,23 @@ bridge by hand first); assembly (a fabricator set to
 circuits, fed by two belts); hand-crafting more machines (two collectors, a
 solar furnace and a fabricator); the first delivery; the Shop (the tech
 tree: buying Unloading); unloaders; keeping a factory under control; the
-star map; jumping (to the carbon field and back); a second ship (flying
-across to build on it, and remote view); docking; freight routes (fuel in
-the ship's own bridge; starting one is enough); and scaling up (copying
-and pasting, as ghosts). Along the way, the
+star map; jumping (to the carbon field and back, making fuel cells from
+its carbon through an unloader and a fabricator); a second ship (flying
+across to build on it, and remote view); docking (an item unloaded from
+the flagship's bridge across a lane); freight routes (fuel in the ship's
+own bridge, started from the flagship; starting one is enough); and
+scaling up (copying and pasting, as ghosts). The texts also teach which
+way belts carry and how a line turns corners, that the provider can't be
+filled by hand (so the first delivery is belted from the lines), the
+standing quotas, how to clear a jammed belt, that a settings paste brings
+the recipe or ore along, why Home's ore runs out and the fields matter,
+and what a jump costs. Along the way, the
 panel gives one-off hints when something goes wrong: a machine with no
 recipe, a collector with a full buffer or nothing to gather, an unloader
 with no storage behind it, a provider away from Home, a jump without the
 fuel for it or while docked, a building off the hull, or one placed in
 reach that went down as a ghost for want of it.
-After the last step, an outro says what comes next, then offers the main
+After the last step, an outro says what comes next (including that Home's ore is a starter stock, and freight from the fields takes over), then offers the main
 menu or keeping on playing: the world goes on as an ordinary game.
 
 ## The ship
@@ -471,7 +484,12 @@ there, a port is taken, or the ships wouldn't fit), it waits, and after 5 second
 shows amber and says so. Started, it runs round them on its own: it waits
 out each stop, then heads for the next, jump by jump through the sectors
 between (the fewest jumps), each as soon as its thrusters are charged, on
-the fuel cells in its bridge. The map draws its route in teal with the
+the fuel cells in its bridge. Under Start the route, the route window
+warns before it's started when the ship is short of the fuel cells for a
+jump, and when the player is aboard (it takes them along). A running route
+bound elsewhere whose bridge can't charge its thrusters turns amber and
+says so ("Route stuck: bound for Eryis Reach, but 20 fuel cells short of a
+jump"), where one merely charging stays green. The map draws its route in teal with the
 stops numbered, and the bridge's inspector and its row in the fleet panel
 say where it's at ("at Tauos Expanse, 120
 Iron ore aboard, till 500 Iron ore aboard"). Jumping it by hand stops it.

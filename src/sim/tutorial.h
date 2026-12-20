@@ -52,8 +52,10 @@ constexpr std::uint64_t kTutorialMapSeed = 18;
 
 constexpr const char* kTutorialOutroText =
     "That's the whole loop: gather ore, smelt it, assemble it in fabricators, deliver it for currency, and "
-    "spend that in the Shop on new technology. Build new machines in fabricators rather than by hand, keep "
-    "every ship's fuel cells topped up so it can always jump home, and copy buildings to scale production.";
+    "spend that in the Shop on new technology. Build new machines in fabricators rather than by hand (set one "
+    "to the machine, belt it the parts, and take what it makes from the bridge), keep every ship's fuel cells "
+    "topped up so it can always jump home, and copy buildings to scale production. Home's ore is only a "
+    "starter stock: before it runs out, send ships on freight routes to haul from the fields.";
 
 // What only the UI can see the player do, reported to the tutorial with
 // World::signal_tutorial.

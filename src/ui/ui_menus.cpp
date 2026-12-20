@@ -186,7 +186,9 @@ SaveSelectResult DrawTutorialPage(MainMenuUiState& ui, std::string& message) {
     theme::SectionHeading("Tutorial");
     ImGui::PushTextWrapPos(0.0f);
     if (!ui.progress.empty()) {
-        ImGui::TextColored(theme::kTextDim, "A tutorial is in progress.");
+        ImGui::TextColored(theme::kTextDim, "%s",
+                           ui.progress.starts_with("Finished") ? "Your tutorial game is saved."
+                                                               : "A tutorial is in progress.");
         ImGui::TextUnformatted(ui.progress.c_str());
     }
     if (!message.empty())
