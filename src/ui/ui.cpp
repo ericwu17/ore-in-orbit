@@ -573,30 +573,44 @@ static void DrawGamePage(World& world, bool& paused) {
     DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
 }
 
-// A sector's raw resource ran low, or out (`e`): said over the grid. The
-// map's amber counts show the same, for those who look.
-static void ReportReserves(const World& world, const Event& e) {
-    if (e.sector < 0 || e.sector >= world.get_map().size())
+// Sectors' raw resources that ran low, or out (`happened`, this frame's
+// events): said over the grid, one sentence for each sector and kind, the
+// ores of each named together. The map's amber counts show the same, for
+// those who look.
+static void ReportReserves(const World& world, const std::vector<Event>& happened) {
+    std::string said;
+    for (const EventKind kind : {EventKind::ReservesGone, EventKind::ReservesLow})
+        for (int i = 0; i < world.get_map().size(); ++i) {
+            std::vector<ItemKind> ores;
+            for (const Event& e : happened)
+                if (e.kind == kind && e.sector == i)
+                    ores.push_back(e.item);
+            if (ores.empty())
+                continue;
+            const Sector& sector = world.get_map().at(i);
+            std::string list;
+            for (std::size_t o = 0; o < ores.size(); ++o)
+                list += (o == 0 ? "" : o + 1 == ores.size() ? " and " : ", ") + LowerItemName(ores[o]);
+            const std::string where = i == kHomeSector ? "Home" : sector.name;
+            said += (said.empty() ? "" : ". ") + where +
+                    (kind == EventKind::ReservesGone ? " has run out of " + list
+                     : ores.size() == 1 ? " is running low on " + list + ": " + Thousands(sector.left(ores[0])) + " left"
+                                        : " is running low on " + list);
+        }
+    if (said.empty())
         return;
-    const Sector& sector = world.get_map().at(e.sector);
-    const std::string where = e.sector == kHomeSector ? "Home" : sector.name;
-    const std::string ore = LowerItemName(e.item);
-    if (e.kind == EventKind::ReservesGone)
-        SetMessage(where + " has run out of " + ore + ". The star map (M) shows where there's more", theme::kWarnText);
-    else
-        SetMessage(where + " is running low on " + ore + ": " + Thousands(sector.left(e.item)) + " left",
-                   theme::kWarnText);
+    if (said.find("run out") != std::string::npos)
+        said += ". The star map (M) shows where there's more";
+    SetMessage(said, theme::kWarnText);
 }
 
 void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesystem::path& blueprints_dir) {
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
-    for (const Event& e : events) {
+    for (const Event& e : events)
         if (e.kind == EventKind::GhostBuilt || e.kind == EventKind::MarkRemoved)
             AddBuildBeam(e.ship, {e.x, e.y}, {e.w, e.h}, e.kind == EventKind::MarkRemoved);
-        if (e.kind == EventKind::ReservesLow || e.kind == EventKind::ReservesGone)
-            ReportReserves(world, e);
-    }
+    ReportReserves(world, events);
     BeginTutorialFrame(world);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
     // it again (or, there, the keyboard controls, then the settings); in the Shop, it closes the
