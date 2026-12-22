@@ -131,7 +131,7 @@ struct ResearchLine {
 constexpr int kResearchStepPercent = 10;
 constexpr int kResearchMaxLevel = 20;
 // Each level costs this many times the last.
-constexpr double kResearchCostGrowth = 1.5;
+constexpr double kResearchCostGrowth = 1.3;
 
 const ResearchLine& research_line(Research r);
 // The cost of line `r`'s level `level` (from 1).

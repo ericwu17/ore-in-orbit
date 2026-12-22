@@ -361,7 +361,7 @@ the cheapest tech they can afford, has made every act and bought the whole
 tree after about 15 rounds of them.
 
 What's left goes on levelled research, under the tree in the Shop: lines
-bought level by level, shown as a chain of 20, each level 10% better and half again as dear as
+bought level by level, shown as a chain of 20, each level 10% better and 30% dearer than
 the last (from 40 currency, up to level 20), each opened by a tech:
 
 - Mining yield (after Tractor beams): collectors and tractor arrays
@@ -369,8 +369,8 @@ the last (from 40 currency, up to level 20), each opened by a tech:
 - Assembly (after Fabrication): furnaces, fabricators and refineries
   craft faster.
 
-A player who buys the cheapest research they can has about ten levels of
-each by the time the map runs dry.
+A player who buys the cheapest research they can has about a dozen levels
+of each by the time the map runs dry.
 
 ## The fleet
 
