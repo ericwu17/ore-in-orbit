@@ -574,10 +574,15 @@ void Fleet::link(EventLog& events, const StarMap* map) {
             const std::optional<ItemKind> kind = provider->pass_on();
             if (!kind)
                 continue;
+            // The act's requisitions first, then the quotas: a quota never
+            // takes what the story still needs.
             const auto delivery = [&]() -> std::optional<std::size_t> {
-                if (map && !s->in_transit() && s->sector == kHomeSector)
-                    for (const std::size_t d : progress->open_deliveries())
-                        if (progress->wanted(d, *kind) > 0)
+                if (!map || s->in_transit() || s->sector != kHomeSector)
+                    return std::nullopt;
+                const std::vector<std::size_t> open = progress->open_deliveries();
+                for (const bool requisitions : {true, false})
+                    for (const std::size_t d : open)
+                        if ((progress->delivery(d).act >= 0) == requisitions && progress->wanted(d, *kind) > 0)
                             return d;
                 return std::nullopt;
             }();

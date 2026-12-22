@@ -308,7 +308,9 @@ quotas' goods, and the currency to spend:
 Bring a ship home, belt the goods into a provider on it, and the provider
 hands them straight over, 12 a second, and they're used up. A provider
 holds nothing: it only takes what the deliveries still want, so a surplus
-of one part waits on the belts and can't keep out another. Providers only
+of one part waits on the belts and can't keep out another. A good that both a
+requisition and a quota want goes to the requisition first, so the quotas
+never hold the story back. Providers only
 feed deliveries, and only at home: away from home they take nothing.
 
 Each delivery made pays out currency (a placeholder name, set in one place
