@@ -273,6 +273,11 @@ $(BUILD_DIR)/src/audio/embedded_sounds.o: $(SOUNDS_HEADER)
 clean:
 	rm -rf $(BUILD_DIR) $(EXE)
 
+# The balance analysis tools (tools/balance/README.md), built against the
+# headless simulation into build-balance/: never part of the default build.
+balance:
+	tools/balance/build.sh
+
 -include $(DEPS)
 
-.PHONY: all clean test FORCE
+.PHONY: all clean test balance FORCE

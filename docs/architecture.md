@@ -181,7 +181,11 @@ One directory per layer under `src/`; includes name their layer
   `.app`), `pixelart/` and `make_placeholder_sprites.py` (see
   [Sprites](assets.md#sprites)),
   `make_sounds.py` (see [Sounds](assets.md#sounds)), `home_reserves_model.py` (see
-  [Running out](design.md#running-out)) and `delete-claude-branches.sh` (deletes local `claude/*` branches;
+  [Running out](design.md#running-out)), `balance/` (the balance analysis: tables from the
+  game's data, ground truth from the real `World`, a whole-game model and
+  sensitivity sweeps, linked against `src/sim/` and built into `build-balance/`
+  by `make balance`, never by the default build; see `tools/balance/README.md`)
+  and `delete-claude-branches.sh` (deletes local `claude/*` branches;
   `--dry-run` lists them first).
 - `imgui/`, `implot/` — Dear ImGui and ImPlot, as git submodules.
 - `third_party/` — vendored single headers: nlohmann::json (saves,

@@ -7,6 +7,8 @@ todo*
 build/
 build-linux/
 build-windows/
+# the balance tools' builds (tools/balance/build.sh)
+build-balance/
 /ore-in-orbit
 /ore-in-orbit.exe
 # libraries built from source (static SDL3 on every platform, see tools/build_sdl.sh)
