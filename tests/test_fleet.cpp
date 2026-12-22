@@ -571,6 +571,59 @@ void test_shared_progress() {
     assert(progress.unlocked(ItemKind::Steel));
 }
 
+// A provider feeds the act's requisitions before the quotas: a good both
+// want goes to the requisition, even when the quota was posted first (as
+// every act's are after the first).
+void test_requisitions_first() {
+    World world;
+    Fleet& fleet = world.get_fleet();
+    Progress& progress = fleet.get_progress();
+    // Act 1 made, so act 2's requisitions come after the quotas.
+    for (const std::size_t d : progress.open_deliveries())
+        if (progress.delivery(d).act == 0)
+            for (const ItemStack& want : progress.delivery(d).wants)
+                progress.deliver(d, want.kind, progress.wanted(d, want.kind));
+    assert(progress.act() == 1);
+    std::optional<std::size_t> req;
+    std::optional<std::size_t> quota;
+    std::optional<ItemKind> kind;
+    for (const std::size_t q : progress.open_deliveries())
+        for (const std::size_t r : progress.open_deliveries())
+            for (const ItemStack& want : progress.delivery(r).wants)
+                if (!kind && q < r && progress.delivery(r).act >= 0 && progress.delivery(q).act < 0 &&
+                    progress.wanted(q, want.kind) > 0) {
+                    req = r;
+                    quota = q;
+                    kind = want.kind;
+                }
+    assert(kind && "a quota posted before a requisition, wanting one of its goods");
+
+    Ship& ship = world.flagship();
+    const GridPos at = place_somewhere(ship, ItemKind::Provider);
+    auto& provider = dynamic_cast<Provider&>(*ship.building_anchored_at(at));
+    // Every requisition's want of it, then the quota's.
+    const auto requisitions_want = [&] {
+        int n = 0;
+        for (const std::size_t d : progress.open_deliveries())
+            if (progress.delivery(d).act >= 0)
+                n += progress.wanted(d, *kind);
+        return n;
+    };
+    const auto feed = [&](int n) {
+        for (int fed = 0; fed < n; run(world, 1))
+            if (provider.accepts(*kind)) {
+                provider.receive(*kind);
+                ++fed;
+            }
+        run(world, kTicksPerSecond);
+    };
+    feed(requisitions_want());
+    assert(requisitions_want() == 0);
+    assert(progress.delivered(*quota, *kind) == 0);
+    feed(1);
+    assert(progress.delivered(*quota, *kind) == 1);
+}
+
 // Every ship ticks, not just the flagship.
 void test_every_ship_ticks() {
     World world;
@@ -607,6 +660,7 @@ int main() {
     test_pack();
     test_lane_moves_items();
     test_shared_progress();
+    test_requisitions_first();
     test_every_ship_ticks();
     test_rename();
     std::puts("test_fleet: all passed");

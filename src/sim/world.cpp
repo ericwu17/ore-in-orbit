@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <iterator>
 #include <utility>
 
 const char* describe(JumpResult result) {
@@ -49,6 +50,10 @@ Inventory aboard(const Ship& ship) {
         if (const auto* hold = dynamic_cast<const CargoHold*>(ship.building_anchored_at(p)))
             all.add(hold->get_stored().stacks());
     return all;
+}
+
+int most_aboard(const Ship& ship, ItemKind kind) {
+    return (ship.inventory().slots() + cargo_fill(ship).slots) * stack_size(kind);
 }
 
 CargoFill cargo_fill(const Ship& ship) {
@@ -127,6 +132,34 @@ void World::tutorial_build_failed(BuildResult result) {
         tutorial->build_failed(result);
 }
 
+// How sector `i`'s reserves of raw resource `r` (a kRawResources index)
+// stand on `map`: 2 while there are plenty, 1 once under a fifth of what it
+// started with, 0 once run out (or never there).
+namespace {
+int reserves_band(const StarMap& map, int i, std::size_t r) {
+    const int left = map.at(i).reserves[r];
+    if (left <= 0)
+        return 0;
+    return left * 5 < map.started_with(i, kRawResources[r]) ? 1 : 2;
+}
+}  // namespace
+
+void World::report_reserves() {
+    const bool watching = reserves_seen.size() == static_cast<std::size_t>(map.size());
+    if (!watching)
+        reserves_seen.assign(static_cast<std::size_t>(map.size()), {});
+    for (int i = 0; i < map.size(); ++i)
+        for (std::size_t r = 0; r < std::size(kRawResources); ++r) {
+            int& seen = reserves_seen[static_cast<std::size_t>(i)][r];
+            const int now = reserves_band(map, i, r);
+            if (watching && now < seen)
+                events.push({.kind = now == 0 ? EventKind::ReservesGone : EventKind::ReservesLow,
+                             .sector = i,
+                             .item = kRawResources[r]});
+            seen = now;
+        }
+}
+
 void World::report_engines() {
     std::erase_if(ready_seen, [&](const std::pair<int, bool>& seen) { return !fleet.find(seen.first); });
     for (const std::unique_ptr<FleetShip>& s : fleet.get_ships()) {
@@ -151,6 +184,7 @@ void World::advance_tick() {
     // over).
     fleet.tick(current_tick, events, &map);
     report_engines();
+    report_reserves();
     if (!fleet.find(player.ship))
         player = spawn_player(fleet, fleet.flagship().id);
     walk(player, fleet, walk_x, walk_y);

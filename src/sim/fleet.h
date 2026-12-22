@@ -37,8 +37,8 @@
 // Providers (buildings: see building.h) make the deliveries (see
 // deliveries.h): at home, where every delivery is taken, each provider
 // hands over what it's fed of what the open deliveries still want, one item
-// every kLinkTicks, and those items are used up (link). Anywhere else they
-// take nothing.
+// every kLinkTicks, and those items are used up (link): the act's
+// requisitions first, then the quotas. Anywhere else they take nothing.
 //
 // The deliveries are the fleet's: every bridge shares one Progress, so what
 // any ship delivers counts, and a recipe unlocked is unlocked on every ship.

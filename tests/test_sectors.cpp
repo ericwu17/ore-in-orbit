@@ -353,6 +353,42 @@ void test_shared_reserves() {
     assert(caught(alone) == 4);
 }
 
+// A sector's ore running low (under a fifth of what it started with), then
+// out, is reported once each, as it happens; not what was already so when
+// the game started (home's iridium).
+void test_reserves_reported() {
+    World world;
+    Ship& ship = world.flagship();
+    ship.stock().add(ItemKind::AsteroidCollector);
+    assert(ship.place(ItemKind::AsteroidCollector, kCollectorA) == BuildResult::Ok);
+    assert(ship.set_collector_target(kCollectorA, ItemKind::CopperOre));
+    const Tick interval = collector_spec(ItemKind::AsteroidCollector).interval;
+    const auto reported = [&](EventKind kind) {
+        std::vector<ItemKind> items;
+        for (const Event& e : world.take_events())
+            if (e.kind == kind && e.sector == 0)
+                items.push_back(e.item);
+        return items;
+    };
+    run(world, 1);
+    assert(reported(EventKind::ReservesLow).empty());
+
+    world.drain_sector(0, 3);
+    run(world, 1);
+    assert(reported(EventKind::ReservesLow).size() == 4);  // every ore home has
+    run(world, interval * 10);
+    const std::vector<Event> later = world.take_events();
+    std::vector<ItemKind> gone;
+    for (const Event& e : later) {
+        assert(e.kind != EventKind::ReservesLow);
+        if (e.kind == EventKind::ReservesGone)
+            gone.push_back(e.item);
+    }
+    assert(gone == std::vector<ItemKind>{ItemKind::CopperOre});
+    run(world, interval * 5);
+    assert(reported(EventKind::ReservesGone).empty());
+}
+
 }  // namespace
 
 int main() {
@@ -364,6 +400,7 @@ int main() {
     test_launch_in_sector();
     test_run_out();
     test_shared_reserves();
+    test_reserves_reported();
     std::puts("test_sectors: all passed");
     return 0;
 }

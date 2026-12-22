@@ -325,7 +325,14 @@ void BuildingDetails(const Building& b, bool in_tooltip) {
             char rate[32];
             std::snprintf(rate, sizeof(rate), "  (%.1f / min)", machine->crafts_per_minute());
             AmountLine(RecipeIcon(*recipe), recipe_name(*recipe), theme::kText, false, rate);
-            theme::ProgressBar(machine->craft_progress(), ImVec2(bar_w, 0.0f), machine->crafting() ? "" : "Waiting");
+            const bool blocked = machine->output_full();
+            theme::ProgressBar(machine->craft_progress(), ImVec2(bar_w, 0.0f),
+                               machine->crafting() ? ""
+                               : blocked           ? "Output full"
+                                                   : "Waiting");
+            if (blocked)
+                ImGui::TextColored(theme::kWarnText,
+                                   "Nothing is taking what it made: belt it away, or into a machine or bridge");
             ImGui::TextColored(theme::kTextDim, "Ingredients (per craft)");
             for (const ItemStack& s : recipe->inputs) {
                 const int have = machine->get_input().count(s.kind);

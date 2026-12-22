@@ -23,6 +23,9 @@ enum class EventKind {
     // The player.
     GhostBuilt,         // a ghost on ship `ship` was built (see ghosts.h)
     MarkRemoved,        // a building marked on ship `ship` was removed
+    // The star map.
+    ReservesLow,        // sector `sector`'s `item` fell under a fifth of what it started with
+    ReservesGone,       // sector `sector`'s `item` ran out
     // The tutorial (see tutorial.h).
     TutorialStepDone,   // every task of the tutorial's step was done
 };
@@ -38,6 +41,7 @@ struct Event {
     int y = 0;
     int w = 0;
     int h = 0;
+    ItemKind item = ItemKind::IronOre;  // ReservesLow, ReservesGone: the raw resource
 };
 
 class EventLog {

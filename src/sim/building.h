@@ -722,6 +722,10 @@ public:
     const Inventory& get_input() const { return input; }
     const Inventory& get_output() const { return output; }
     bool crafting() const { return work.has_value(); }
+    // Whether it can't start a craft because what it made already waits to
+    // go out (kOutputCrafts crafts' worth of a product): nothing next to it
+    // is taking it.
+    bool output_full() const;
     // How many crafts of its recipe it has finished since it was built or
     // loaded, or since it was last set to a different recipe.
     int crafts_finished() const { return crafts_done; }

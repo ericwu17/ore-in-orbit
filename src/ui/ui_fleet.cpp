@@ -633,6 +633,20 @@ void DrawRouteEditor(World& world, FleetShip& current) {
     }
 
     ImGui::Separator();
+    // A stop it could never fill up enough to leave.
+    ImGui::PushTextWrapPos(0.0f);
+    for (std::size_t i = 0; i < current.route.stops.size(); ++i) {
+        const RouteStop& stop = current.route.stops[i];
+        if (stop.depart != Depart::Holds || !stop.item || stop.limit)
+            continue;
+        if (const int most = most_aboard(current.ship, *stop.item); stop.count > most)
+            ImGui::TextColored(theme::kWarnText,
+                               "Stop %d waits to hold %s %s, but %s has room for %s at most: it would never "
+                               "leave. Lower the count, or build cargo holds",
+                               static_cast<int>(i) + 1, Thousands(stop.count).c_str(),
+                               LowerItemName(*stop.item).c_str(), current.name.c_str(), Thousands(most).c_str());
+    }
+    ImGui::PopTextWrapPos();
     if (f.route_error) {
         ImGui::TextColored(theme::kWarnText, "Not set yet: %s", describe(*f.route_error));
     } else {

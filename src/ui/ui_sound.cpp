@@ -59,6 +59,8 @@ std::optional<Cue> CueFor(const Event& e) {
     case EventKind::Arrived:           return std::nullopt;
     case EventKind::GhostBuilt:        return Cue{Sound::BuildPlace, 0.5f, Heard::OnShownShip};
     case EventKind::MarkRemoved:       return Cue{Sound::BuildRemove, 0.5f, Heard::OnShownShip};
+    case EventKind::ReservesLow:       return Cue{Sound::UiError, 0.5f, Heard::Anywhere};
+    case EventKind::ReservesGone:      return Cue{Sound::UiError, 0.7f, Heard::Anywhere};
     case EventKind::TutorialStepDone:  return Cue{Sound::GameTutorialStep, 1.0f, Heard::Anywhere};
     }
     return std::nullopt;
@@ -103,11 +105,14 @@ void PlayEventSounds(const World& world, const std::vector<Event>& events) {
     // The ship on screen, if it's still there (it may have just been lost).
     const FleetShip* shown = world.get_fleet().find(g_fleet.current);
     bool step_done = false;  // several tutorial steps done at once sound as one
+    bool reserves = false;   // and so do several ores running low or out
     for (const Event& e : events) {
         const std::optional<Cue> cue = CueFor(e);
         if (!cue)
             continue;
         if (e.kind == EventKind::TutorialStepDone && std::exchange(step_done, true))
+            continue;
+        if ((e.kind == EventKind::ReservesLow || e.kind == EventKind::ReservesGone) && std::exchange(reserves, true))
             continue;
         if (cue->heard == Heard::OnShownShip && (!shown || shown->id != e.ship))
             continue;

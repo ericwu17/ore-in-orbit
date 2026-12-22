@@ -194,7 +194,9 @@ every building, Take all and Put all in move everything they can.
 Inspecting a machine or collector shows its output: what it has made (or
 gathered) waiting to go out. Within reach, clicking a stack takes it into
 the player's inventory the same way, and Take all takes everything that
-fits; nothing goes back in by hand, and its ingredients stay put.
+fits; nothing goes back in by hand, and its ingredients stay put. A
+machine stops once four crafts' worth waits to go out; its inspector then
+says "Output full", and that nothing is taking what it made.
 
 ## Belts and machines
 
@@ -308,7 +310,9 @@ quotas' goods, and the currency to spend:
 Bring a ship home, belt the goods into a provider on it, and the provider
 hands them straight over, 12 a second, and they're used up. A provider
 holds nothing: it only takes what the deliveries still want, so a surplus
-of one part waits on the belts and can't keep out another. Providers only
+of one part waits on the belts and can't keep out another. A good that both a
+requisition and a quota want goes to the requisition first, so the quotas
+never hold the story back. Providers only
 feed deliveries, and only at home: away from home they take nothing.
 
 Each delivery made pays out currency (a placeholder name, set in one place
@@ -357,7 +361,7 @@ the cheapest tech they can afford, has made every act and bought the whole
 tree after about 15 rounds of them.
 
 What's left goes on levelled research, under the tree in the Shop: lines
-bought level by level, shown as a chain of 20, each level 10% better and half again as dear as
+bought level by level, shown as a chain of 20, each level 10% better and 30% dearer than
 the last (from 40 currency, up to level 20), each opened by a tech:
 
 - Mining yield (after Tractor beams): collectors and tractor arrays
@@ -365,8 +369,8 @@ the last (from 40 currency, up to level 20), each opened by a tech:
 - Assembly (after Fabrication): furnaces, fabricators and refineries
   craft faster.
 
-A player who buys the cheapest research they can has about ten levels of
-each by the time the map runs dry.
+A player who buys the cheapest research they can has about a dozen levels
+of each by the time the map runs dry.
 
 ## The fleet
 
@@ -463,7 +467,9 @@ it there. A route has up to 8
 stops in sectors on the map, each with a condition for leaving it:
 
 - **Wait**: so many seconds.
-- **Until it holds**: at least so many of an item.
+- **Until it holds**: at least so many of an item. The route window warns
+  when that's more than the ship could ever carry (every slot of its bridge
+  and cargo holds full of it), since it would never leave.
 - **Until it holds at most**: so many of an item (0: until it has none).
 - **Until cargo full**: every cargo hold aboard is full, a full stack in
   every slot. A ship with no cargo holds never leaves such a stop, and its
@@ -565,8 +571,10 @@ Every sector's resources run out. Each holds so many of each raw resource
 (the map shows how many are left, in amber once under a fifth), and every
 catch a collector makes there takes one; ships in the same sector share
 them. When one is gone it's gone for good: collectors aimed at it there
-stall (outlined in amber), and the game says so. When a field runs dry, it's
-the miners that move, not the factory.
+stall (outlined in amber). The game says so over the grid, with a sound,
+twice: when a sector's ore falls under a fifth of what it started with
+("Home is running low on copper ore: 340 left"), and when it runs out.
+When a field runs dry, it's the miners that move, not the factory.
 
 (`tools/home_reserves_model.py` modelled home's old amounts, from when home
 had every ore; it hasn't been redone for the starter stock.)

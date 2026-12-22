@@ -276,12 +276,14 @@ void test_machine_output_full() {
     const Recipe& gear = *recipe_for(ItemKind::Gear);
     assert(ship.set_recipe(p, &gear));
     const Machine& fab = machine_at(ship, p);
+    assert(!fab.output_full());
     for (Tick t = 0; t < gear.ticks * 10; ++t) {
         ship.insert_item({b1 + 3, b1 + 1}, {b1 + 4, b1 + 1}, ItemKind::IronPlate);
         world.advance_tick();
     }
     assert(fab.get_output().count(ItemKind::Gear) == kOutputCrafts);
     assert(!fab.crafting());
+    assert(fab.output_full());
     assert(fab.get_input().count(ItemKind::IronPlate) == 2 * kInputCrafts);
 }
 
