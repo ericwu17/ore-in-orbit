@@ -460,12 +460,16 @@ std::vector<ItemStack> Machine::set_recipe(const Recipe* r) {
 }
 
 bool Machine::can_start() const {
-    if (standby || !recipe || !input.has(recipe->inputs))
+    return !standby && recipe && input.has(recipe->inputs) && !output_full();
+}
+
+bool Machine::output_full() const {
+    if (work || !recipe)
         return false;
     for (const ItemStack& s : recipe->outputs)
         if (output.count(s.kind) + s.count > s.count * kOutputCrafts)
-            return false;
-    return true;
+            return true;
+    return false;
 }
 
 void Machine::tick() {

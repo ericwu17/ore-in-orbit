@@ -194,7 +194,9 @@ every building, Take all and Put all in move everything they can.
 Inspecting a machine or collector shows its output: what it has made (or
 gathered) waiting to go out. Within reach, clicking a stack takes it into
 the player's inventory the same way, and Take all takes everything that
-fits; nothing goes back in by hand, and its ingredients stay put.
+fits; nothing goes back in by hand, and its ingredients stay put. A
+machine stops once four crafts' worth waits to go out; its inspector then
+says "Output full", and that nothing is taking what it made.
 
 ## Belts and machines
 
