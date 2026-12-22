@@ -467,7 +467,9 @@ it there. A route has up to 8
 stops in sectors on the map, each with a condition for leaving it:
 
 - **Wait**: so many seconds.
-- **Until it holds**: at least so many of an item.
+- **Until it holds**: at least so many of an item. The route window warns
+  when that's more than the ship could ever carry (every slot of its bridge
+  and cargo holds full of it), since it would never leave.
 - **Until it holds at most**: so many of an item (0: until it has none).
 - **Until cargo full**: every cargo hold aboard is full, a full stack in
   every slot. A ship with no cargo holds never leaves such a stop, and its

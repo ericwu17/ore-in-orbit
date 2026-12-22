@@ -95,6 +95,10 @@ const char* describe(RouteResult result);
 int count_aboard(const Ship& ship, ItemKind kind);
 // Everything it carries so.
 Inventory aboard(const Ship& ship);
+// The most of `kind` it could ever carry so: a full stack of it in every
+// slot of its bridge and cargo holds (0 for an item it has no room for at
+// all). A route stop waiting to hold more than this never ends.
+int most_aboard(const Ship& ship, ItemKind kind);
 
 // What ship `ship`'s cargo holds hold between them: how many items, how
 // many of their slots those fill, out of how many in all (0 with none

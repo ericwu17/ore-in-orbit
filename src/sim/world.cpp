@@ -52,6 +52,10 @@ Inventory aboard(const Ship& ship) {
     return all;
 }
 
+int most_aboard(const Ship& ship, ItemKind kind) {
+    return (ship.inventory().slots() + cargo_fill(ship).slots) * stack_size(kind);
+}
+
 CargoFill cargo_fill(const Ship& ship) {
     CargoFill fill;
     bool all_full = true;

@@ -416,6 +416,19 @@ RouteStop when(int sector, Depart depart) {
 
 // Leaving when the cargo holds are full (stuck with none aboard), when
 // they're empty, or once nothing has come aboard or gone off for a while.
+// The most a ship could ever hold of an item: every slot of its bridge and
+// cargo holds full of it.
+void test_most_aboard() {
+    World world;
+    Ship& ship = world.flagship();
+    const int bridge = ship.inventory().slots() * stack_size(ItemKind::IronOre);
+    assert(most_aboard(ship, ItemKind::IronOre) == bridge);
+    const CargoHold& hold = place_hold(ship);
+    assert(most_aboard(ship, ItemKind::IronOre) ==
+           bridge + hold.get_stored().slots() * stack_size(ItemKind::IronOre));
+    assert(most_aboard(ship, ItemKind::Steel) > most_aboard(ship, ItemKind::IronOre));
+}
+
 void test_more_conditions() {
     {
         World world;
@@ -754,6 +767,7 @@ int main() {
     test_loaded_jump_time();
     test_route_stall();
     test_more_conditions();
+    test_most_aboard();
     test_time_limit();
     test_go_to_stop();
     test_save_conditions();
