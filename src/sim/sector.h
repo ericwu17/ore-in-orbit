@@ -85,6 +85,10 @@ public:
 
     // What every sector together has left of each raw resource.
     Reserves total_left() const;
+    // What sector `i` started with of `kind`: kHomeReserves at home,
+    // kFieldReserveFactor times kSectorReserves for its field, and
+    // kSectorReserves for anything else (its minor ore, if it has any of it).
+    int started_with(int i, ItemKind kind) const;
 
     // The neighbor of `from` on a shortest path (fewest jumps) to `to`;
     // nullopt if `from` is `to`, or either isn't on the map.

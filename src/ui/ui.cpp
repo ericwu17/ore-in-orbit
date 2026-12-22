@@ -573,12 +573,30 @@ static void DrawGamePage(World& world, bool& paused) {
     DrawHintBar(ImVec2(grid_min.x, grid_min.y + grid_avail.y + ImGui::GetStyle().ItemSpacing.y), grid_avail.x);
 }
 
+// A sector's raw resource ran low, or out (`e`): said over the grid. The
+// map's amber counts show the same, for those who look.
+static void ReportReserves(const World& world, const Event& e) {
+    if (e.sector < 0 || e.sector >= world.get_map().size())
+        return;
+    const Sector& sector = world.get_map().at(e.sector);
+    const std::string where = e.sector == kHomeSector ? "Home" : sector.name;
+    const std::string ore = LowerItemName(e.item);
+    if (e.kind == EventKind::ReservesGone)
+        SetMessage(where + " has run out of " + ore + ". The star map (M) shows where there's more", theme::kWarnText);
+    else
+        SetMessage(where + " is running low on " + ore + ": " + Thousands(sector.left(e.item)) + " left",
+                   theme::kWarnText);
+}
+
 void DrawPlaying(Screen& screen, World& world, bool& paused, const std::filesystem::path& blueprints_dir) {
     const std::vector<Event> events = world.take_events();
     PlayEventSounds(world, events);
-    for (const Event& e : events)
+    for (const Event& e : events) {
         if (e.kind == EventKind::GhostBuilt || e.kind == EventKind::MarkRemoved)
             AddBuildBeam(e.ship, {e.x, e.y}, {e.w, e.h}, e.kind == EventKind::MarkRemoved);
+        if (e.kind == EventKind::ReservesLow || e.kind == EventKind::ReservesGone)
+            ReportReserves(world, e);
+    }
     BeginTutorialFrame(world);
     // The pause key (Escape, unless rebound) opens the pause menu, or closes
     // it again (or, there, the keyboard controls, then the settings); in the Shop, it closes the

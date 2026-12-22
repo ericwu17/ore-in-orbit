@@ -36,6 +36,17 @@ Reserves StarMap::total_left() const {
     return left;
 }
 
+int StarMap::started_with(int i, ItemKind kind) const {
+    const std::optional<int> r = raw_resource_index(kind);
+    if (!r || i < 0 || i >= size())
+        return 0;
+    const auto at = static_cast<std::size_t>(*r);
+    if (i == kHomeSector)
+        return kHomeReserves[at];
+    return sectors[static_cast<std::size_t>(i)].field == kind ? kFieldReserveFactor * kSectorReserves[at]
+                                                                : kSectorReserves[at];
+}
+
 std::optional<int> StarMap::next_hop(int from, int to) const {
     if (from == to || from < 0 || to < 0 || from >= size() || to >= size())
         return std::nullopt;

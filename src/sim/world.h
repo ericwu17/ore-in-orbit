@@ -35,6 +35,7 @@
 #include "sim/ship.h"
 #include "sim/tutorial.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -141,6 +142,13 @@ private:
     std::vector<std::pair<int, bool>> ready_seen;
     // Reports the ships whose engines just became ready to jump.
     void report_engines();
+    // How each sector's reserves of each raw resource stood when last
+    // looked at, by sector then kRawResources index: 2 plenty, 1 low (under
+    // a fifth of what it started with), 0 run out (not saved: a reloaded
+    // game starts watching afresh, from where it stands).
+    std::vector<std::array<int, kRawResourceCount>> reserves_seen;
+    // Reports each sector's raw resources that just ran low, or out.
+    void report_reserves();
     // Ships whose jump is over arrive.
     void arrive();
     // Ships running a route head for their next stop, or wait at it (see

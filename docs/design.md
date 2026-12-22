@@ -567,8 +567,10 @@ Every sector's resources run out. Each holds so many of each raw resource
 (the map shows how many are left, in amber once under a fifth), and every
 catch a collector makes there takes one; ships in the same sector share
 them. When one is gone it's gone for good: collectors aimed at it there
-stall (outlined in amber), and the game says so. When a field runs dry, it's
-the miners that move, not the factory.
+stall (outlined in amber). The game says so over the grid, with a sound,
+twice: when a sector's ore falls under a fifth of what it started with
+("Home is running low on copper ore: 340 left"), and when it runs out.
+When a field runs dry, it's the miners that move, not the factory.
 
 (`tools/home_reserves_model.py` modelled home's old amounts, from when home
 had every ore; it hasn't been redone for the starter stock.)
