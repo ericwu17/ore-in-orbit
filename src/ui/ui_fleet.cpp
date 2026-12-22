@@ -55,6 +55,15 @@ constexpr const char* kDepartTips[kDepartCount] = {
     "Leave once nothing has come aboard or gone off (in its bridge and cargo holds) for so many seconds",
 };
 
+// How many fuel cells ship `ship` lacks, in its bridge, to charge every
+// thruster for a jump (0: enough).
+int FuelShort(const Ship& ship) {
+    int room = 0;
+    for (const Thruster* t : ship.thrusters())
+        room += t->room();
+    return std::max(0, room - ship.inventory().count(ItemKind::FuelCell));
+}
+
 // How ship `s`'s route stands, in a line.
 std::string RouteStatus(const World& world, const FleetShip& s) {
     const Route& route = s.route;
@@ -70,6 +79,9 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
         return "Route: on the way to " + name;
     if (s.sector != stop.sector) {
         const JumpResult can = world.can_jump(s.id, world.get_map().next_hop(s.sector, stop.sector).value_or(-1));
+        if (can == JumpResult::NotCharged && FuelShort(s.ship) > 0)
+            return "Route stuck: bound for " + name + ", but " + std::to_string(FuelShort(s.ship)) +
+                   " fuel cells short of a jump. Put some in its bridge";
         return "Route: bound for " + name + (can == JumpResult::NotCharged ? ", charging thrusters" : "");
     }
     const std::optional<int> at = world.route_progress(s.id);
@@ -118,7 +130,9 @@ std::string RouteStatus(const World& world, const FleetShip& s) {
 ImVec4 RouteStatusColor(const World& world, const FleetShip& s) {
     if (!s.route.running)
         return theme::kTextDim;
-    return world.route_stall(s.id) ? theme::kWarnText : theme::kGood;
+    // Stalled at a stop, or short of the fuel to leave.
+    return world.route_stall(s.id) || RouteStatus(world, s).starts_with("Route stuck") ? theme::kWarnText
+                                                                                       : theme::kGood;
 }
 
 }  // namespace
@@ -633,6 +647,16 @@ void DrawRouteEditor(World& world, FleetShip& current) {
             ImGui::EndDisabled();
             if (current.route.stops.size() < 2)
                 ImGui::TextColored(theme::kTextDim, "A route needs two stops or more");
+            // What starting it now would lead to, said before it does.
+            ImGui::PushTextWrapPos(0.0f);
+            if (const int short_by = FuelShort(current.ship); short_by > 0)
+                ImGui::TextColored(theme::kWarnText,
+                                   "It's %d fuel cells short of a jump: put some in its bridge, or it can't leave",
+                                   short_by);
+            if (world.get_player().ship == current.id)
+                ImGui::TextColored(theme::kWarnText,
+                                   "You're aboard: it takes you along. Fly to another ship first to stay behind");
+            ImGui::PopTextWrapPos();
         }
     }
     ImGui::PopID();

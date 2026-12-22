@@ -1082,7 +1082,7 @@ void test_tutorial_round_trip() {
     assert(loaded && error.empty());
     const Tutorial& tutorial = *loaded->world.get_tutorial();
     assert(std::string_view(tutorial.current_step()->id) == "freight_route");
-    assert(tutorial.task_done(0) && tutorial.task_done(1) && !tutorial.task_done(2));
+    assert(tutorial.task_done(0) && !tutorial.task_done(1) && tutorial.task_done(2) && !tutorial.task_done(3));
     assert(tutorial.count_at_start(ItemKind::Carbon) == 12);
     assert(tutorial.target_sector() == world.get_tutorial()->target_sector() && tutorial.target_sector());
     assert(!tutorial.finished());

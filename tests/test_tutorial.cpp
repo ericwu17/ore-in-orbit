@@ -245,6 +245,14 @@ void test_steps_and_grants() {
         assert(world.flagship().stock().count(c.kind) >= c.count);
     assert(world.flagship().stock().count(ItemKind::IronPlate) >= 500);
 
+    // Docking gives what sending an item across takes; the Skiff took the
+    // player's plates.
+    skip_to(world, "second_ship");
+    const Inventory before_docking = world.flagship().stock();
+    world.skip_tutorial_step();
+    assert(step_id(world) == "docking");
+    assert(world.flagship().stock().count(ItemKind::Unloader) == before_docking.count(ItemKind::Unloader) + 1);
+
     while (!tutorial(world).finished())
         world.skip_tutorial_step();
     assert(!tutorial(world).current_step());
@@ -424,6 +432,11 @@ void test_unloaders() {
     assert(!done(world, "place_unloader"));
     assert(ship.remove_building(at(24, 16)) == BuildResult::Ok);
     assert(ship.place(ItemKind::Unloader, at(24, 16), Direction::East) == BuildResult::Ok);
+    // With no item picked, it would take everything, fuel cells too.
+    assert(ship.set_filter(at(24, 16), std::nullopt));
+    world.check_tutorial();
+    assert(!done(world, "place_unloader"));
+    assert(ship.set_filter(at(24, 16), ItemKind::IronPlate));
     world.check_tutorial();
     assert(done(world, "place_unloader") && !done(world, "deliver_from_bridge"));
     run(world, kTicksPerSecond);
@@ -441,11 +454,16 @@ void test_control() {
     World world = World::tutorial_game();
     skip_to(world, "control");
     Ship& ship = world.flagship();
-    ship.get_bridge().set_request(ItemKind::IronOre, 50);
+    ship.get_bridge().set_request(ItemKind::IronPlate, 50);
     assert(ship.place(ItemKind::AsteroidCollector, at(12, 16)) == BuildResult::Ok);
     world.check_tutorial();
     assert(done(world, "request") && !done(world, "only_when_requested"));
+    // An iron ore collector waits on iron ore requested, not iron plate: it
+    // would stay off for good.
     assert(ship.set_only_when_requested(at(12, 16), true));
+    world.check_tutorial();
+    assert(!done(world, "only_when_requested"));
+    ship.get_bridge().set_request(ItemKind::IronOre, 50);
     world.check_tutorial();
     assert(done(world, "only_when_requested"));
     world.signal_tutorial(TutorialSignal::PastedSettings);
@@ -475,11 +493,15 @@ void test_star_map_and_jump() {
 
     FleetShip& flag = world.get_fleet().flagship();
     Ship& ship = flag.ship;
-    // Fuel cells, any time.
+    // Fuel cells, any time: once one is made, not just the recipe set.
     assert(ship.place(ItemKind::FabricatorMk1, at(10, 22)) == BuildResult::Ok);
     assert(ship.set_recipe(at(10, 22), recipe_for(ItemKind::FuelCell)));
     // Carbon at home doesn't count.
     collector_into_bridge(ship, ItemKind::Carbon);
+    run(world, 10 * kTicksPerSecond);
+    assert(!done(world, "fuel_cell") && !done(world, "gather_carbon") && !done(world, "jump_there"));
+    for (int i = 0; i < 2; ++i)
+        assert(ship.insert_item(at(10, 22), at(9, 22), ItemKind::Carbon));
     run(world, 10 * kTicksPerSecond);
     assert(done(world, "fuel_cell") && !done(world, "gather_carbon") && !done(world, "jump_there"));
     assert(hops[static_cast<std::size_t>(*target)] == 1);
@@ -535,12 +557,14 @@ void test_fleet_steps() {
 
     // The miner: undocked, it builds from its own bridge.
     assert(fleet.undock(second));
-    other.inventory().add(ItemKind::FuelCell, 200);
     collector_into_bridge(other, ItemKind::IronOre);
     world.check_tutorial();
     assert(!done(world, "miner"));
     run(world, 10 * kTicksPerSecond);
-    assert(done(world, "miner") && !done(world, "route"));
+    assert(done(world, "miner") && !done(world, "fuel") && !done(world, "route"));
+    other.inventory().add(ItemKind::FuelCell, 200);
+    world.check_tutorial();
+    assert(done(world, "fuel"));
     const int field = world.get_map().at(kHomeSector).neighbors.front();
     assert(world.get_map().at(field).field);
     RouteStop home;
@@ -551,7 +575,15 @@ void test_fleet_steps() {
     assert(world.set_route(second, {home, away}) == RouteResult::Ok);
     world.check_tutorial();
     assert(done(world, "route") && !done(world, "start_route"));
+    // Started with the player aboard, it would take them along: not yet.
+    const Player on_flagship = world.get_player();
+    Player aboard = on_flagship;
+    aboard.ship = second;
+    world.set_player(aboard);
     assert(world.run_route(second, true));
+    world.check_tutorial();
+    assert(!done(world, "start_route"));
+    world.set_player(on_flagship);
     world.check_tutorial();
     // Started is enough: no need to wait for a loop.
     assert(step_id(world) == "scaling_up");
