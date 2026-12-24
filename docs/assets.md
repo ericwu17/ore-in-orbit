@@ -108,3 +108,9 @@ To add a sound: add it to `tools/make_sounds.py`, run it, list it in
 `src/audio/sounds.h` (`make test` fails until the two agree), and play it
 with `ui::PlayUi()` for a player's action, or from `CueFor()` in
 `src/ui/ui_sound.cpp` for a new simulation event (`src/sim/events.h`).
+
+## Store screenshots
+
+`steam/screenshots/` holds the Steam store page's screenshots (1920x1080
+PNGs). Its `README.md` says what each one shows and how they were taken.
+They aren't built into the game.
